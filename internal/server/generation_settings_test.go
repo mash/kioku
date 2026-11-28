@@ -78,7 +78,7 @@ func TestRemovedRetryEndpointLeavesFailedJobUnchanged(t *testing.T) {
 func TestGenerationBrowserWithoutPersonalConnection(t *testing.T) {
 	t.Parallel()
 	f, token, p, _ := managedFixture(t)
-	req, _ := http.NewRequest("GET", f.url+"/"+p.Namespace, nil)
+	req, _ := http.NewRequest("GET", f.url+"/"+p.Namespace+"/jobs", nil)
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Kioku-Client-Version", "dev")
 	resp, err := f.client.Do(req)

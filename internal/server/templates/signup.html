@@ -1,0 +1,8 @@
+{{define "body"}}<h1>アカウントを作成</h1>
+<p>ユーザースラッグは個人組織の URL に使います。登録後は変更できません。</p>
+{{if .Error}}<p role="alert">{{.Error}}</p>{{end}}
+<form method="post" action="/auth/signup">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<label>ユーザースラッグ <input name="slug" type="text" value="{{.Slug}}" required maxlength="63" pattern="[a-z0-9]+(-[a-z0-9]+)*" autocapitalize="none" spellcheck="false"></label>
+<p><button type="submit">アカウントを作成</button></p>
+</form>{{end}}

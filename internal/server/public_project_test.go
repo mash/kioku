@@ -79,7 +79,7 @@ func TestPublicProjectAPIRejectsIDSelectors(t *testing.T) {
 	}
 }
 
-func TestProjectPageShowsFiveRecentGenerations(t *testing.T) {
+func TestProjectPageLinksToGenerationHistory(t *testing.T) {
 	t.Parallel()
 	f, token, p := orgProject(t)
 	fixtureCheck(t, f.stateStore.Write(t.Context(), func(q *store.Queries) error {
@@ -105,9 +105,14 @@ func TestProjectPageShowsFiveRecentGenerations(t *testing.T) {
 		t.Fatal(out.Code, out.Body.String())
 	}
 	body := out.Body.String()
-	if got := strings.Count(body, ">生成ジョブ</a>"); got != 5 {
-		t.Fatalf("recent job count = %d", got)
+	if !strings.Contains(body, `href="/`+p.Namespace+`/jobs">生成ジョブ</a>`) || strings.Contains(body, "/api/projects/"+p.Namespace+"/jobs/") {
+		t.Fatal("project page must link to history without exposing its rows")
 	}
+	out = browserPage(t, f, "/"+p.Namespace+"/jobs", token)
+	if out.Code != 200 {
+		t.Fatal(out.Code, out.Body)
+	}
+	body = out.Body.String()
 	for _, id := range []string{"view-child", "view-consumed"} {
 		if code := f.request("GET", "/api/projects/"+p.Namespace+"/jobs/"+id, token, nil, nil); code != 404 {
 			t.Fatalf("child job %s became public: %d", id, code)

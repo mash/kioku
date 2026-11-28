@@ -412,3 +412,66 @@ func TestE2EUserSlugChoiceAndReservation(t *testing.T) {
 	}
 	e.expect(e.call("POST", "/api/orgs", otherToken, map[string]string{"slug": "chosen"}), 201, nil)
 }
+
+func TestAssetsSignupAndLoginReturn(t *testing.T) {
+	t.Parallel()
+	var cipher *auth.Cipher
+	e := newConfiguredE2E(t, func(s *Server) {
+		cipher = s.Cipher
+		s.Config.Providers = testOAuthProviders(t, s.Config.BaseURL, map[string]oauthTestLogin{
+			"assets": {subject: "assets", email: "assets@example.com"},
+		})
+	})
+	page := e.signupCallback("google", "assets")
+	e.expect(page, http.StatusOK, nil)
+	if !strings.Contains(page.Body.String(), `name="slug" type="text" value="user-assets"`) {
+		t.Error("assets email did not get a nonreserved default")
+	}
+	res := e.submitSignup(page, "assets")
+	if res.Code != http.StatusBadRequest || !strings.Contains(res.Header().Get("Content-Type"), "text/html") ||
+		!strings.Contains(res.Body.String(), "予約語は使えません") {
+		t.Errorf("explicit assets signup returned %d (%s)", res.Code, res.Header().Get("Content-Type"))
+	}
+
+	for _, target := range []string{"/assets/x", "/api/x"} {
+		t.Run(target, func(t *testing.T) {
+			req := httptest.NewRequest("GET", target, nil)
+			if got := headerFor(req, "").LoginURL; got != "/?return=%2F" {
+				t.Errorf("login URL = %s", got)
+			}
+			for _, path := range []string{"/", "/auth/google/start"} {
+				if got := e.call("GET", path+"?return="+url.QueryEscape(target), "", nil); got.Code != http.StatusBadRequest {
+					t.Errorf("%s returned %d", path, got.Code)
+				}
+			}
+			callback := e.oauthCallbackRequest("/auth/google/start", "old-state", "")
+			sealed, err := cipher.SealOAuthCookie(auth.OAuthCookie{Provider: "google", Verifier: auth.Token(), ReturnPath: &target, Expires: time.Now().Add(time.Minute).UnixMilli()})
+			if err != nil {
+				t.Fatal(err)
+			}
+			callback.Header.Del("Cookie")
+			callback.AddCookie(&http.Cookie{Name: "kioku_oauth", Value: sealed})
+			query := callback.URL.Query()
+			query.Set("state", auth.Hash(sealed))
+			callback.URL.RawQuery = query.Encode()
+			if got := e.do(callback); got.Code != http.StatusBadRequest || got.Header().Get("Location") != "" {
+				t.Errorf("sealed callback returned %d, Location %q", got.Code, got.Header().Get("Location"))
+			}
+
+			pending := e.signupCallback("google", "old-signup"+strings.ReplaceAll(target, "/", "-"))
+			e.expect(pending, http.StatusOK, nil)
+			form := signupFormRequest(t, e.url, pending.Result().Cookies(), pending.Body.String(), "existing-pending")
+			cookie, err := form.Cookie("kioku_signup")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := e.signupSQL().ExecContext(t.Context(), `UPDATE sessions SET data=json_set(data,'$.return_path',?) WHERE id=?`, target, auth.Hash(cookie.Value)); err != nil {
+				t.Fatal(err)
+			}
+			got := e.do(form)
+			if got.Code != http.StatusBadRequest || !strings.HasPrefix(got.Header().Get("Content-Type"), "text/html") {
+				t.Errorf("persisted signup returned %d (%s)", got.Code, got.Header().Get("Content-Type"))
+			}
+		})
+	}
+}

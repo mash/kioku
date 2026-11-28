@@ -75,7 +75,7 @@ func TestWikiBrowserAccess(t *testing.T) {
 					if !strings.Contains(body, `class="login"`) {
 						t.Fatal("missing login")
 					}
-				} else if !strings.Contains(body, "ログイン済み") {
+				} else if !strings.Contains(body, ">プロジェクト一覧</a>") || strings.Contains(body, `class="login"`) {
 					t.Fatal("missing authenticated header")
 				}
 			})
@@ -175,7 +175,7 @@ func TestWikiLoginRoundTrip(t *testing.T) {
 		t.Fatal("missing session")
 	}
 	// Logging in alone must not grant membership in the requested project.
-	if page := browserPage(t, f, target, session); page.Code != 404 || !strings.Contains(page.Body.String(), "ログイン済み") {
+	if page := browserPage(t, f, target, session); page.Code != 404 || !strings.Contains(page.Body.String(), ">プロジェクト一覧</a>") || strings.Contains(page.Body.String(), `class="login"`) {
 		t.Fatal(page.Code, page.Body)
 	}
 	for _, endpoint := range []string{"/?return=", "/auth/google/start?return="} {

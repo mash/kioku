@@ -61,6 +61,7 @@ func jobRestrictedRoutes() []string {
 		"POST /api/orgs",
 		"GET /api/orgs",
 		"GET /{org}/{slug}",
+		"GET /{org}/{slug}/jobs",
 		"GET /{org}/{slug}/views/{view}",
 		"GET /api/projects/{org}/{slug}/usage",
 		"GET /api/projects/{org}/{slug}/audit",
@@ -101,6 +102,7 @@ func TestJobTokenRouteAudit(t *testing.T) {
 		"POST /webhooks/anthropic": "Anthropic signature authentication; not wrapped",
 		"GET /metrics":             "Dedicated metrics credential; not wrapped",
 		"GET /healthz":             "Public liveness only; not wrapped",
+		"GET /assets/{file}":       "Public embedded fonts and license; no credential lookup",
 	}
 	allowed := []string{agentInputRoute, agentOutputRoute}
 	source, err := os.ReadFile("server.go")

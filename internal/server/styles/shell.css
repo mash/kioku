@@ -1,0 +1,44 @@
+
+@font-face{font-family:"Geist Sans";src:url("/assets/geist-sans.woff2") format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:"Geist Mono";src:url("/assets/geist-mono.woff2") format("woff2");font-weight:100 900;font-display:swap}
+:root{
+  color-scheme:light dark;
+  --bg:#ffffff;--fg:#171717;--muted:#4d4d4d;--link:#0064e2;--line:#e6e6e6;--control-line:#909090;--surface:#fafafa;
+  --jp:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic","Noto Sans JP";
+  --sans:"Geist Sans",var(--jp),system-ui,sans-serif;
+  --mono:"Geist Mono",var(--jp),ui-monospace,monospace;
+}
+@media(prefers-color-scheme:dark){
+  :root{--bg:#0a0a0a;--fg:#ededed;--muted:#a1a1a1;--link:#50a8ff;--line:#2e2e2e;--control-line:#626262;--surface:#151515}
+}
+html{background:var(--bg);color:var(--fg)}
+body{font:16px/1.7 var(--sans);max-width:1050px;margin:36px auto;padding:0 24px;background:var(--bg);overflow-wrap:anywhere}
+a{color:var(--link);text-underline-offset:.18em}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px 24px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin-bottom:28px;padding-bottom:14px}
+header nav{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.brand{font-weight:700;letter-spacing:-.035em;color:var(--fg);text-decoration:none}
+.namespace{margin-inline-start:.8rem;font-family:var(--mono)}
+.login,button{border:1px solid var(--line);border-radius:6px;padding:5px 14px;background:var(--surface);color:var(--fg);text-decoration:none}
+button{font:inherit;cursor:pointer}
+button:disabled{cursor:default;opacity:.65}
+input:not([type=hidden]),textarea,select{font:inherit;max-width:100%;box-sizing:border-box;padding:.3em .5em;border:1px solid var(--control-line);border-radius:6px;background:var(--bg);color:var(--fg)}
+textarea{resize:vertical}
+select{overflow-wrap:normal}
+:focus-visible{outline:3px solid var(--link);outline-offset:3px}
+.not-found{text-align:center;padding:48px 0}
+.error-code{font-size:64px;font-weight:700;margin:0}
+h1,h2,h3{line-height:1.3;letter-spacing:-.03em}
+h1{font-size:30px}
+h2{margin-top:32px}
+small,.muted{color:var(--muted)}
+.project-card,pre{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.project-card + .project-card{margin-top:8px}
+pre,code,kbd,samp{font-family:var(--mono)}
+pre{font-size:14px;overflow:auto;white-space:pre}
+pre code{overflow-wrap:normal}
+.table-scroll{max-width:100%;overflow:auto}
+table{width:100%;border-collapse:collapse}
+td,th{text-align:left;border-bottom:1px solid var(--line);padding:10px 8px}
+.badge{background:var(--surface);border:1px solid var(--line);padding:2px 8px;border-radius:6px}
+summary{cursor:pointer}
+@media(max-width:500px){body{margin-block:24px;padding-inline:16px}}

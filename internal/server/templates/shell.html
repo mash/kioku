@@ -1,0 +1,6 @@
+<!doctype html>
+<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{.Title}} · kioku</title>
+<style>{{template "shell.css"}}</style>
+<header><div><a class="brand" href="/">kioku</a>{{with .Header}}{{with .Namespace}} <small class="namespace">{{.}}</small>{{end}}{{end}}</div>{{with .Header}}<nav aria-label="アカウント">{{if .LoggedIn}}<a href="/">プロジェクト一覧</a>{{else}}<a class="login" href="{{.LoginURL}}">ログイン</a>{{end}}</nav>{{end}}</header>
+<main>{{template "body" .Data}}</main>
+</html>

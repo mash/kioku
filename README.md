@@ -331,9 +331,25 @@ go vet ./...
 go build ./...
 ```
 
-CLI/API/MCP の inbox 受付、単一実行、出力の source_url 検査、公開・再起動・再試行、容量制限・GC、ジョブトークンの秘密の非露出、認証・権限・バックアップ、Markdown／SVG の安全性をテストします。CIにもブラウザは不要です。
+CLI/API/MCP の inbox 受付、単一実行、出力の source_url 検査、公開・再起動・再試行、容量制限・GC、ジョブトークンの秘密の非露出、認証・権限・バックアップ、Markdown／SVG の安全性をテストします。通常の Go テストではブラウザーは不要です。画面試験は専用の CI ジョブで実行します。
 
 Google／GitHub のログインと Managed Agents はモック、S3 は TLS テストサーバーで検証します。実サービスのログインと生成は、各アプリの登録と資格情報を設定して手順書の実セッションで検証してください。ローカルテストは実サービスの検証を含みません。
+
+### Web 画面の比較
+
+ローカルと CI は同じ [Linux arm64 コンテナ](tools/screenshots/Dockerfile)を使います。Debian trixie、Go 1.27.3、Chromium `156.0.8078.114-1~deb13u1`、日本語フォント `1:20240730+repack1-1` を固定しています。ローカルでは arm64 をネイティブに実行できる Docker を使ってください。
+
+```bash
+make screenshots                      # 現在のチェックアウトを 136 枚撮影し、DOM を検証
+make screenshots-diff BASE=main        # 同じコンテナで main と撮り比べる（BASE の既定値は main）
+make screenshots-diff BASE=HEAD~1      # 直前のコミットと撮り比べる
+```
+
+撮影画像はコミットしません。既定では実行ごとに `bin/.screenshots/` の下に保存します。単独撮影の保存先を変えるには `KIOKU_SCREENSHOT_OUT` を指定してください。
+
+比較ではシステムの一時ディレクトリに BASE の worktree を作り、終了時に削除します。BASE に撮影テストがなければ、現在のチェックアウトのみ撮影します。比較先の `index.html` と `changed=N same=M missing=K` が出力されます。画像の差分はレビュー用です。撮影枚数、DOM、代替書体、View 作成の検証は失敗するとテストが落ちます。
+
+CI では push 直前のコミット、または対象 ref の親コミットと比較します。画像と比較レポートは `web-screenshots-*` アーティファクト、比較の集計はジョブサマリーで確認できます。
 
 ## Organizations
 

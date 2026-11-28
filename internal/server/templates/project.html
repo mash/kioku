@@ -1,0 +1,32 @@
+{{define "body"}}
+<style>{{template "project.css"}}</style>
+<div class="project-columns">
+  <section aria-label="Wiki">
+    {{if not .Published}}<p>Wiki はまだありません。</p>{{end}}
+    {{if .Body}}<article class="wiki-body">{{.Markdown}}</article>{{end}}
+    {{if .Files}}<details><summary>原文とファイル</summary>
+      {{if .Selected}}<pre class="wiki-source">{{.Body}}</pre>{{end}}
+      <ul class="wiki-files">{{range .Files}}<li><a href="?file={{.}}">{{.}}</a></li>{{end}}</ul>
+    </details>{{end}}
+  </section>
+  <aside class="views-sidebar" aria-labelledby="views-title">
+    <h2 id="views-title">Views</h2>
+    {{if .CanEdit}}
+    <details class="view-settings">
+      <summary aria-label="View を追加">＋</summary>
+      <form method="post" action="/api/projects/{{.Project.Namespace}}/views" data-view-action="POST">
+        <label>タイトル <input name="title" required></label>
+        <label>プロンプト <textarea name="prompt" required></textarea></label>
+        <button type="button" data-preset-title="" data-preset-prompt="">自由入力</button>
+        {{range .Presets}}<button type="button" data-preset-title="{{.Title}}" data-preset-prompt="{{.Prompt}}">{{.Label}}</button> {{end}}
+        <p><button>保存</button></p>
+        <p role="alert"></p>
+      </form>
+    </details>
+    {{end}}
+    <ul>{{range .Views}}<li><a href="/{{$.Project.Namespace}}/views/{{.Slug}}">{{.Title}}</a>{{if or .Status .Error .GeneratedAt}} · <small>{{.Status}}{{if .Error}}{{if .Status}} · {{end}}{{.Error}}{{end}}{{if .GeneratedAt}}{{if or .Status .Error}} · {{end}}{{.GeneratedAt.Format "2006-01-02 15:04 UTC"}}{{end}}</small>{{end}}</li>{{else}}<li>View はまだありません</li>{{end}}</ul>
+    <p><a href="/{{.Project.Namespace}}/jobs">生成ジョブ</a></p>
+  </aside>
+</div>
+{{if .CanEdit}}<script>{{template "view-settings.js"}}</script>{{end}}
+{{end}}

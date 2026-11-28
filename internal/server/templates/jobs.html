@@ -1,0 +1,20 @@
+{{define "body"}}
+<style>{{template "jobs.css"}}</style>
+<p><a href="/{{.Namespace}}">← Wiki</a></p>
+<h1>生成ジョブ</h1>
+<form class="jobs-budget" method="post" action="/api/projects/{{.Namespace}}/generate">
+  <label>セッション予算（USD） <input name="budget_usd" type="number" min="0.50" max="{{.MaxBudget}}" step="0.01" value="0.50" required></label>
+  <button>生成する</button>
+</form>
+{{if .Recent}}
+<div class="table-scroll" tabindex="0" role="region" aria-label="生成ジョブ履歴"><table aria-label="ジョブ履歴">
+  <thead><tr><th scope="col">ジョブ ID</th><th scope="col">状態</th><th scope="col">作成日時</th><th scope="col">エラー</th></tr></thead>
+  <tbody>{{range .Recent}}<tr>
+    <td><a href="/api/projects/{{$.Namespace}}/jobs/{{.ID}}">{{.ID}}</a></td>
+    <td>{{.Status}}</td>
+    <td>{{.Created.Format "2006-01-02 15:04 UTC"}}</td>
+    <td>{{if .Error}}{{.Error}}{{else}}—{{end}}</td>
+  </tr>{{end}}</tbody>
+</table></div>
+{{else}}<p>生成ジョブはまだありません</p>{{end}}
+{{end}}

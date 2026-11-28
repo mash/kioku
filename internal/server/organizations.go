@@ -16,7 +16,7 @@ import (
 func validSlug(s string) bool { return model.ValidSlug(s) }
 func reservedNamespace(s string) bool {
 	switch s {
-	case "api", "auth", "invite", "projects", "healthz", "mcp", "metrics", "oauth", "webhooks", "settings", "billing":
+	case "api", "assets", "auth", "invite", "projects", "healthz", "mcp", "metrics", "oauth", "webhooks", "settings", "billing":
 		return true
 	}
 	return false

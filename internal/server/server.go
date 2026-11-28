@@ -99,7 +99,7 @@ func New(c Config, stateStore catalog, b blob.Store, key *auth.Cipher) *Server {
 }
 
 // Keep form-action last so a page can add a specific allowed form destination.
-const pageCSP = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+const pageCSP = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; font-src 'self'; form-action 'self'"
 
 func (s *Server) Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -172,7 +172,9 @@ func (s *Server) routes() {
 
 	s.mux.HandleFunc("POST /api/orgs", s.wrap(s.createOrganization, true))
 	s.mux.HandleFunc("GET /api/orgs", s.wrap(s.organizations, true))
+	s.mux.HandleFunc("GET /assets/{file}", s.assetsPage)
 	s.mux.HandleFunc("GET /{org}/{slug}", s.web(s.namespacePage, true))
+	s.mux.HandleFunc("GET /{org}/{slug}/jobs", s.web(s.jobsPage, true))
 	s.mux.HandleFunc("GET /{org}/{slug}/views/{view}", s.web(s.viewPage, true))
 
 	s.mux.HandleFunc("GET /metrics", s.metrics)

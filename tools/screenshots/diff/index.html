@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kioku Web screenshot diff</title>
+<style>
+body { font: 1rem/1.5 system-ui, sans-serif; margin: 2rem; color-scheme: light dark; }
+.comparison { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+figure { margin: 0; }
+figcaption { margin-bottom: .25rem; font-weight: 600; }
+img { display: block; max-width: 100%; }
+</style>
+<h1>Kioku Web screenshot diff</h1>
+<p><code>{{.Summary}}</code></p>
+{{if .Changed}}
+<p>Colored pixels mark differences. Select any image to see it at full size.</p>
+{{range .Changed}}
+<section>
+  <h2>{{.}}</h2>
+  <div class="comparison">
+    <figure><figcaption>Before</figcaption><a href="before/{{.}}"><img src="before/{{.}}" alt="Before" loading="lazy"></a></figure>
+    <figure><figcaption>After</figcaption><a href="after/{{.}}"><img src="after/{{.}}" alt="After" loading="lazy"></a></figure>
+    <figure><figcaption>Diff</figcaption><a href="delta/{{.}}"><img src="delta/{{.}}" alt="Pixel diff" loading="lazy"></a></figure>
+  </div>
+</section>
+{{end}}
+{{end}}
+{{if .Missing}}
+<h2>Missing captures</h2>
+<ul>{{range .Missing}}<li>{{.Name}} (missing from {{.Side}})</li>{{end}}</ul>
+{{end}}
+</html>

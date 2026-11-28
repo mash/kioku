@@ -46,3 +46,18 @@ release:
 	python3 codex-plugin/tools/package.py --binaries bin/release --output dist/codex --version "$(VERSION)" --commit "$(COMMIT)"
 	cp dist/codex/kioku-codex_*.tar.gz dist/codex/kioku-codex-npm_*.tgz dist/
 	@cd dist && { sha256sum kioku-codex_*.tar.gz kioku-codex-npm_*.tgz 2>/dev/null || shasum -a 256 kioku-codex_*.tar.gz kioku-codex-npm_*.tgz; } >> SHA256SUMS.txt
+
+# Use the same pinned arm64 runner for local and CI captures.
+.PHONY: screenshots-image screenshots screenshots-diff
+SCREENSHOT_IMAGE ?= kioku-screenshots:arm64-go1.27.3-chromium156.0.8078.114
+SCREENSHOT_CACHE ?= bin/.screenshot-cache/arm64
+BASE ?= main
+
+screenshots-image:
+	docker build --platform linux/arm64 -t "$(SCREENSHOT_IMAGE)" tools/screenshots
+
+screenshots: screenshots-image
+	sh tools/screenshots/capture.sh "$(SCREENSHOT_IMAGE)" "$(SCREENSHOT_CACHE)"
+
+screenshots-diff: screenshots-image
+	sh tools/screenshots/capture.sh "$(SCREENSHOT_IMAGE)" "$(SCREENSHOT_CACHE)" "$(BASE)"

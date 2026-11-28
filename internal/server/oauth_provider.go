@@ -168,18 +168,6 @@ func (s *Server) authorizationRequest(r *http.Request) (store.OAuthClientRow, er
 	return client, err
 }
 
-const connectorConsent = `{{define "body"}}<h1>Authorize Kioku connector</h1>
-<p>Signed in as {{.Email}}</p>
-{{if .Problem}}<p role="alert">{{.Problem}}</p>{{end}}
-{{if .Projects}}{{if .Name}}<p>Connector name (provided by the app): <bdi>{{.Name}}</bdi></p>{{end}}
-<p>The authorization code will be sent to <strong><code dir="ltr">{{.CallbackOrigin}}</code></strong>.
-Only allow this destination if you trust it to read and search the wikis, add sources, and issue kioku CLI login codes for the projects you select.</p>
-<form method="post" action="{{.Action}}"><input type="hidden" name="consent_user" value="{{.UserID}}">
-<fieldset><legend>Select at least one project</legend>
-{{range .Projects}}<div><label><input type="checkbox" name="namespace" value="{{.Namespace}}"> {{.Namespace}}</label></div>{{end}}
-</fieldset><button type="submit">Allow</button></form>
-{{else}}<p>You have no projects to share. Create or join a Kioku project, then connect again.</p>{{end}}{{end}}`
-
 func (s *Server) oauthAuthorize(w http.ResponseWriter, r *http.Request, _ string) error {
 	r.Body = http.MaxBytesReader(w, r.Body, 16<<20)
 	if err := r.ParseForm(); err != nil {
@@ -269,7 +257,7 @@ func (s *Server) oauthAuthorize(w http.ResponseWriter, r *http.Request, _ string
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(status)
 		}
-		return render(w, "Authorize connector", data, connectorConsent, headerFor(r, session.UserID))
+		return render(w, "Authorize connector", data, connectorConsentTemplate, headerFor(r, session.UserID))
 	}
 	var provider fosite.OAuth2Provider
 	var request fosite.AuthorizeRequester

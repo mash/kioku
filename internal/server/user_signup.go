@@ -49,15 +49,6 @@ func (s *Server) beginSignup(q *store.Queries, token string, pending auth.OAuthC
 	return q.InsertSession(store.SessionRow{ID: auth.Hash(token), Kind: "signup", Status: "pending", UserID: uid, Created: now.UnixMilli(), Expires: now.Add(10 * time.Minute).UnixMilli(), Data: raw})
 }
 
-const signupTemplate = `{{define "body"}}<h1>アカウントを作成</h1>
-<p>ユーザースラッグは個人組織の URL に使います。登録後は変更できません。</p>
-{{if .Error}}<p role="alert">{{.Error}}</p>{{end}}
-<form method="post" action="/auth/signup">
-<input type="hidden" name="csrf" value="{{.CSRF}}">
-<label>ユーザースラッグ <input name="slug" type="text" value="{{.Slug}}" required maxlength="63" pattern="[a-z0-9]+(-[a-z0-9]+)*" autocapitalize="none" spellcheck="false"></label>
-<p><button type="submit">アカウントを作成</button></p>
-</form>{{end}}`
-
 func signupPage(w http.ResponseWriter, status int, csrf, slug, problem, loopbackOrigin string) error {
 	// A form POST needs a same-origin Origin and may redirect to the registered CLI listener.
 	w.Header().Set("Referrer-Policy", "same-origin")

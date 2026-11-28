@@ -1,0 +1,20 @@
+
+.project-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(15rem,26%);gap:2rem;align-items:start}
+.views-sidebar{border-left:1px solid var(--line);padding-left:1.25rem}
+.views-sidebar h2{margin:0}
+.views-sidebar ul,.wiki-files{padding-inline-start:1.2rem}
+.views-sidebar li,.wiki-files li{margin-bottom:.5rem}
+.wiki-body :is(p,h1,h2,h3,h4,h5,h6){max-width:40em;max-width:40ic}
+.wiki-body :is(blockquote,ul,ol):not(:has(pre,table)){max-width:40em;max-width:40ic}
+.wiki-body :is(h1,h2){border-bottom:1px solid var(--line);padding-bottom:.3em}
+.wiki-body > :first-child{margin-top:0}
+.wiki-body img{max-width:100%;height:auto}
+.wiki-source{white-space:pre-wrap;overflow-wrap:anywhere}
+.project-columns section > details{border-top:1px solid var(--line);margin-top:2rem;padding-top:.85rem}
+.view-settings label{display:block;margin:.6rem 0}
+.view-settings input,.view-settings textarea{width:100%}
+.view-settings textarea{min-height:8rem}
+@media(max-width:760px){
+  .project-columns{grid-template-columns:minmax(0,1fr)}
+  .views-sidebar{border-left:0;border-top:1px solid var(--line);padding:1rem 0}
+}

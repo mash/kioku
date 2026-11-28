@@ -120,6 +120,14 @@ func TestCLIFullWorkflow(t *testing.T) {
 	}
 	must("whoami")
 	must("org", "create", "test-org")
+	var stdout, stderr bytes.Buffer
+	reserved := exec.CommandContext(t.Context(), binary, "-C", config, "--server", ts.URL, "org", "create", "assets")
+	reserved.Stdout, reserved.Stderr = &stdout, &stderr
+	var exit *exec.ExitError
+	if err := reserved.Run(); !errors.As(err, &exit) || exit.ExitCode() != 1 || stdout.Len() != 0 ||
+		!strings.HasPrefix(stderr.String(), "kioku: ") || !strings.Contains(stderr.String(), "reserved route names are unavailable") {
+		t.Fatalf("reserved organization: err=%v stdout=%q stderr=%q", err, stdout.String(), stderr.String())
+	}
 	must("-n", "test-org/test-project", "project", "create")
 	must("project", "share", "list")
 	must("project", "share", "invite", "bob@example.com")

@@ -2,8 +2,14 @@ package server
 
 import (
 	"context"
+	"fmt"
+	"time"
+
 	"strings"
 	"testing"
+
+	"github.com/mash/kioku/internal/auth"
+	"github.com/mash/kioku/internal/store"
 )
 
 func createTestOrg(t *testing.T, f *fixture, token, slug string) string {
@@ -92,4 +98,38 @@ func TestManagedBudgetCapsTheSession(t *testing.T) {
 	if j.Status != "failed" || !strings.Contains(j.Error, "below 50 cents") || len(ma.Requests()) != before {
 		t.Fatal("small budget started a session", j.Status, j.Error)
 	}
+}
+
+func TestAssetsSlugReserved(t *testing.T) {
+	t.Parallel()
+	f := setupWithWorker(t, false)
+	owner := f.login("owner@example.com")
+	check := func() {
+		t.Helper()
+		var problem map[string]string
+		if status := f.request("POST", "/api/orgs", owner, map[string]string{"slug": "assets"}, &problem); status != 400 || problem["error"] != "organization slug must be lowercase letters/numbers with single hyphens; reserved route names are unavailable" {
+			t.Errorf("reserved organization: %d %v", status, problem)
+		}
+	}
+	check()
+	if err := f.stateStore.Write(t.Context(), func(q *store.Queries) error {
+		uid := fixtureSessionsGet(t, q, auth.Hash(owner)).UserID
+		for i := range 19 {
+			id := fmt.Sprintf("reserved-fixture-%02d", i)
+			slug := id
+			if i == 0 {
+				slug = "assets"
+			}
+			if err := q.PutOrganization(store.OrganizationRow{ID: id, Slug: slug, Data: store.OrganizationData{Name: slug, Created: time.Now().UnixMilli()}}); err != nil {
+				return err
+			}
+			if err := q.PutOrganizationOwner(id, uid); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	check()
 }

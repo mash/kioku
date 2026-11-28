@@ -42,12 +42,71 @@ jobs:
             mapfile -t packages < <(go list ./... | grep -v '^github.com/mash/kioku/internal/server$')
             go test -race -count=1 "${packages[@]}"
           else
-            # Discover every Test, Example and Fuzz seed; partition without omissions.
+            # The screenshot job owns the browser tests; partition everything else.
             go test -race -list . ./internal/server > "$RUNNER_TEMP/server-tests"
-            pattern=$(awk -v shard="${SUITE#server-}" '/^(Test|Example|Fuzz)[[:alnum:]_]*$/ { if (n++ % 4 == shard) { printf "%s%s", sep, $0; sep="|" } }' "$RUNNER_TEMP/server-tests")
+            pattern=$(awk -v shard="${SUITE#server-}" '
+              /^TestWeb(Screenshots|FontFallback|ViewCreationBrowser)$/ { next }
+              /^(Test|Example|Fuzz)[[:alnum:]_]*$/ {
+                if (n++ % 4 == shard) { printf "%s%s", sep, $0; sep="|" }
+              }
+            ' "$RUNNER_TEMP/server-tests")
             test -n "$pattern"
             go test -race -count=1 -run "^($pattern)$" ./internal/server
           fi
+  web-screenshots:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Capture browser screenshots and compare with base
+        env:
+          CHECK_REF: ${{ inputs.ref }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          GITHUB_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == push && "$CHECK_REF" == "$GITHUB_SHA" ]]; then
+            base="$PUSH_BEFORE"
+            if [[ "$base" =~ ^0+$ ]]; then base=; fi
+          else
+            base="$(git rev-parse --verify HEAD^ 2>/dev/null || true)"
+          fi
+          if [[ -n "$base" ]] && ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            # A force-pushed base may be absent even with full history.
+            auth="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w 0)"
+            echo "::add-mask::$auth"
+            if ! GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader" \
+              GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth" git fetch --no-tags --depth=1 origin "$base"; then
+              base=
+            fi
+          fi
+          log="$RUNNER_TEMP/web-screenshots.log"
+          if [[ -n "$base" ]]; then
+            make screenshots-diff BASE="$base" | tee "$log"
+          else
+            echo 'No base revision available; capturing HEAD only.' | tee "$log"
+            make screenshots | tee -a "$log"
+          fi
+      - name: Summarize screenshot comparison
+        if: always()
+        shell: bash
+        run: |
+          log="$RUNNER_TEMP/web-screenshots.log"
+          if [[ -f "$log" ]]; then
+            grep -E '^(changed=[0-9]+ same=[0-9]+ missing=[0-9]+$|No (base revision|screenshot harness) )' \
+              "$log" >> "$GITHUB_STEP_SUMMARY" || true
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: web-screenshots-${{ github.run_attempt }}
+          path: bin/.screenshots/
+          include-hidden-files: true
+          if-no-files-found: ignore
   vet:
     runs-on: ubuntu-latest
     steps:

@@ -20,7 +20,7 @@ func (a *App) deleteSources(args []string) (err error) {
 			continue
 		}
 		if strings.HasPrefix(src, source.LocalSource) {
-			return messageError("delete.invalid_local_key", nil)
+			return errors.New("delete: use the full local key (kioku:local/ followed by 64 hexadecimal digits)")
 		}
 		if _, err := parseCaptureSource(src); err != nil {
 			return err
@@ -42,7 +42,7 @@ func (a *App) deleteSources(args []string) (err error) {
 		unlock()
 		for _, src := range args {
 			if removed[src] {
-				if _, writeErr := fmt.Fprintln(a.Out, a.text("delete.removed", messageArgs{"Source": src})); writeErr != nil {
+				if _, writeErr := fmt.Fprintf(a.Out, "removed %s\n", src); writeErr != nil {
 					err = errors.Join(err, writeErr)
 					return
 				}
@@ -82,7 +82,7 @@ func (a *App) deleteSources(args []string) (err error) {
 			authorized = true
 		}
 		if _, requestErr := a.postPut(endpoint, model.PutRequest{Remove: true, SourceURL: src}, nil); requestErr != nil {
-			err = errors.Join(err, &cliMessageError{key: "delete.remove_failed", args: messageArgs{"Source": src}, cause: requestErr})
+			err = errors.Join(err, fmt.Errorf("remove %s: %w", src, requestErr))
 			continue
 		}
 		removed[src] = true

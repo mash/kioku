@@ -1104,7 +1104,7 @@ print('backgrounded · 1a2b3c4d')
                                 CAPTURE_FIXTURE_CLI=str(self.cli))
                 output = self.hook(event, cwd=str(root))
                 self.assertEqual(output, '')
-                wait_until(lambda: (metadata / 'capture.log').exists() and 'claude logs 1a2b3c4d で見る。' in (metadata / 'capture.log').read_text())
+                wait_until(lambda: (metadata / 'capture.log').exists() and 'Run claude logs 1a2b3c4d to view it.' in (metadata / 'capture.log').read_text())
                 wait_until(lambda: not (metadata / 'capture.lock').exists())
                 self.assertEqual(queue.read_text(), '')
                 self.assertEqual((metadata / 'capture.log').stat().st_mode & 0o777, 0o600)
@@ -1167,17 +1167,17 @@ print('backgrounded · 1a2b3c4d')
                     self.assertEqual(json.loads((metadata / 'capture.lock').read_text())['bg_id'], '5e6f7a8b')
                     self.assertIn('\t1\tqueued\t', (metadata / 'queue.tsv').read_text())
                 for name in ('failed', 'exhausted'):
-                    self.assertIn(f'org/{name} で受付済みにならなかった資料 1 件', message)
+                    self.assertIn(f'Kioku: 1 source(s) were not accepted for org/{name}.', message)
                 for name in ('busy', 'empty'):
                     self.assertNotIn(f'org/{name}', message)
                 self.assertEqual(self.state_path.read_bytes(), before)
 
                 obj = json.loads(self.hook('SessionStart', source=source, cwd=str(self.work)))
-                self.assertNotIn('capture を起動した', obj['systemMessage'])
-                self.assertIn('org/failed で受付済みにならなかった資料 1 件', obj['systemMessage'])
+                self.assertNotIn('Started kioku-capture', obj['systemMessage'])
+                self.assertIn('Kioku: 1 source(s) were not accepted for org/failed.', obj['systemMessage'])
                 obj = json.loads(self.hook('Stop', cwd=str(self.work)))
-                self.assertIn('受付済みにならなかった資料 1 件', obj['systemMessage'])
-                self.assertNotIn('capture 実行中', obj['systemMessage'])
+                self.assertIn('1 source(s) were not accepted', obj['systemMessage'])
+                self.assertNotIn('capture is already running', obj['systemMessage'])
 
     def test_late_stop_launcher_failure_is_visible_at_next_hook(self):
         root = self.work / 'project'
@@ -1195,7 +1195,7 @@ print('backgrounded · 1a2b3c4d')
 
         launcher.write_text("#!/bin/sh\nprintf 'backgrounded · 5e6f7a8b\n'\n")
         output = json.loads(self.hook('Stop', cwd=str(root)))
-        self.assertIn('起動に失敗', output['systemMessage'])
+        self.assertIn('Kioku: Could not start capture for org/project.', output['systemMessage'])
         self.assertTrue(json.loads(marker.read_text())['reported'])
         self.assertEqual(json.loads((metadata / 'capture.lock').read_text())['bg_id'], '5e6f7a8b')
         status = subprocess.run([str(self.cli), '-C', str(root), 'status'],
@@ -1249,7 +1249,7 @@ else:
         self.fake_claude('#!/bin/sh\nprintf "fixture failure\\n" >&2\nexit 1\n')
 
         output = self.hook('SessionStart', source='startup', cwd=str(root))
-        self.assertIn('起動に失敗', json.loads(output)['systemMessage'])
+        self.assertIn('Kioku: Could not start capture for org/project.', json.loads(output)['systemMessage'])
         queue.write_text('')
         output = self.hook('SessionStart', source='startup', cwd=str(root))
         self.assertEqual(output, (self.root / 'prompts/hook-start.txt').read_text())
@@ -1263,7 +1263,7 @@ else:
         catalog.write_text(json.dumps({'projects': [dict(project, namespace='org/old')]}))
 
         output = self.hook('SessionStart', source='startup', cwd=str(root))
-        self.assertIn('起動に失敗', json.loads(output)['systemMessage'])
+        self.assertIn('Kioku: Could not start capture for org/old.', json.loads(output)['systemMessage'])
         status = subprocess.run([str(self.cli), '-C', str(root), 'status'],
                                 capture_output=True, text=True, env=self.env)
         self.assertIn('.kioku/config', json.loads(status.stdout)['last_capture_launch_error'])

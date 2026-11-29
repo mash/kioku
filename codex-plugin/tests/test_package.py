@@ -98,6 +98,9 @@ class PackageTests(unittest.TestCase):
         selection = (plugin / 'skills/kioku/references/selection.md').read_text()
         self.assertIn('In Claude Code, pull all other projects first', selection)
         self.assertIn('--description "Description"', selection)
+        for guide in (text, selection):
+            self.assertIn('project create --description "$DESCRIPTION" --wiki-language "$WIKI_LANGUAGE"', guide)
+            self.assertIn("the user's conversation language as a BCP 47 tag (e.g. `ja` or `en-GB`)", guide)
         capture = (plugin / 'skills/kioku/references/capture.md').read_text()
         self.assertIn('In a Claude Code capture session', capture)
         self.assertIn('put file:///PATH', capture)

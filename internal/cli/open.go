@@ -19,7 +19,7 @@ func (a *App) open() error {
 	}
 	_, _ = fmt.Fprintln(a.Out, target)
 	if err := openBrowser(a.Config.Server, target); err != nil {
-		_, _ = fmt.Fprintln(a.Err, a.text("open.browser_failed", messageArgs{"Detail": a.errorText(err)}))
+		_, _ = fmt.Fprintf(a.Err, "Could not open the browser. Paste the displayed URL into your browser: %s\n", err)
 	}
 	return nil
 }

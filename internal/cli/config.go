@@ -75,7 +75,7 @@ func readRegularAt(dirFD int, path string, limit int64) ([]byte, os.FileInfo, er
 		return nil, nil, err
 	}
 	if !info.Mode().IsRegular() {
-		return nil, nil, messageError("error.regular_file_expected", messageArgs{"Path": path})
+		return nil, nil, fmt.Errorf("expected a regular file: %s", path)
 	}
 	var r io.Reader = f
 	if limit >= 0 {
@@ -123,7 +123,7 @@ func (a *App) readProjectConfig() (Config, error) {
 
 func (a *App) descriptionFlag(f *flag.FlagSet) {
 	a.description = nil
-	f.Func("description", a.text("flag.description", nil), func(value string) error {
+	f.Func("description", "project description in projects.json", func(value string) error {
 		a.description = &value
 		return nil
 	})
@@ -133,7 +133,7 @@ func (a *App) descriptionFlag(f *flag.FlagSet) {
 // replace a different binding. Credentials are never serialized into this file.
 func (a *App) saveProjectConfig() error {
 	if !validNamespace(a.Config.Namespace) {
-		return messageError("error.invalid_namespace", nil)
+		return errors.New("invalid namespace")
 	}
 	current, err := a.readProjectConfig()
 	if err != nil {
@@ -171,7 +171,7 @@ func (a *App) credentialPath() string {
 }
 func (a *App) loadCredentials() error {
 	if info, err := os.Lstat(a.AuthDir); err == nil && (!info.IsDir() || info.Mode()&os.ModeSymlink != 0) {
-		return messageError("error.auth_dir_type", nil)
+		return errors.New("authentication directory must be a real directory")
 	} else if err != nil && !os.IsNotExist(err) {
 		return err
 	}
@@ -187,7 +187,7 @@ func (a *App) loadCredentials() error {
 		return err
 	}
 	if c.Server != a.Config.Server {
-		return messageError("error.credential_origin", nil)
+		return errors.New("credential origin mismatch")
 	}
 	a.Config.Token = c.Token
 	return nil

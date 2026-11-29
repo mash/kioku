@@ -194,4 +194,4 @@ func (a *App) syncWiki() (syncResult, error) {
 	return result, errors.Join(failures...)
 }
 
-var errSyncForbidden = messageError("error.project_access_lost", nil)
+var errSyncForbidden = errors.New("project access lost")

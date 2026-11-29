@@ -54,10 +54,11 @@ Show the draft to the user and pass it to the CLI with `--description "$DESCRIPT
 If an existing project's Wiki is not local yet, do the normal pull and read it before drafting.
 If several entries lack descriptions, show the drafts together for confirmation.
 
+When creating a project, pass the user's conversation language as a BCP 47 tag (e.g. `ja` or `en-GB`) with `--wiki-language`.
 For a creation request, confirm the description, then run:
 
 ```sh
-kioku -n "$NAMESPACE" project create --description "$DESCRIPTION"
+kioku -n "$NAMESPACE" project create --description "$DESCRIPTION" --wiki-language "$WIKI_LANGUAGE"
 ```
 
 After creation, proceed with normal retrieval. Save an existing project's description at the next pull.

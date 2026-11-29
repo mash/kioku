@@ -1,5 +1,7 @@
 package cli
 
+import "errors"
+
 func (a *App) share(args []string) error {
 	p, err := a.projectPath()
 	if err != nil {
@@ -18,6 +20,6 @@ func (a *App) share(args []string) error {
 	case "remove":
 		return a.shareRemove(args, p)
 	default:
-		return messageError("share.unknown_command", nil)
+		return errors.New("unknown share command")
 	}
 }

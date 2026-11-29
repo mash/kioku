@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -17,7 +18,6 @@ import (
 )
 
 type App struct {
-	cliLocale
 	backgroundPull   bool
 	AuthDir          string
 	Dir              string
@@ -51,15 +51,7 @@ func defaultAuthDir() (string, error) {
 	return filepath.Join(home, ".config", "kioku", "auth"), nil
 }
 
-func Run(ctx context.Context, args []string, out, errOut io.Writer) (result error) {
-	locale := terminalLocale()
-	defer func() {
-		if result != nil {
-			if text := locale.errorText(result); text != result.Error() {
-				result = displayedError{text: text, error: result}
-			}
-		}
-	}()
+func Run(ctx context.Context, args []string, out, errOut io.Writer) error {
 	if len(args) == 1 && args[0] == "version" {
 		return json.NewEncoder(out).Encode(buildinfo.Info())
 	}
@@ -74,38 +66,34 @@ func Run(ctx context.Context, args []string, out, errOut io.Writer) (result erro
 	if err != nil {
 		return err
 	}
-	global := locale.flags("kioku", errOut)
-	dir := global.String("C", ".", locale.text("flag.directory", nil))
-	project := global.String("n", "", locale.text("flag.namespace", nil))
-	server := global.String("server", os.Getenv("KIOKU_SERVER"), locale.text("flag.server", nil))
-	if err = parseFlags(global, args); err != nil {
+	global := newFlagSet("kioku", errOut)
+	dir := global.String("C", ".", "working directory (before command)")
+	project := global.String("n", "", "project namespace ORG/PROJECT (before command)")
+	server := global.String("server", os.Getenv("KIOKU_SERVER"), "server origin (before command)")
+	if err = global.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			return locale.printHelp(out, "help")
+			return printHelp(out, commandHelp)
 		}
 		return err
 	}
 	commands := global.Args()
 	if len(commands) == 0 || commands[0] == "help" {
-		return locale.printHelp(out, "help")
+		return printHelp(out, commandHelp)
 	}
 	if commands[0] == "view" && (len(commands) == 1 ||
 		len(commands) == 2 && slices.Contains([]string{"help", "--help", "-h"}, commands[1])) {
-		return locale.printHelp(out, "help.view")
+		return printHelp(out, viewHelp)
 	}
 	if len(commands) >= 2 && commands[0] == "capture" && commands[1] == "fetch" {
 		return fetchCommand(ctx, commands[2:], out)
 	}
 	if commands[0] == "session" && (len(commands) < 2 || commands[1] != "select") {
-		return locale.runSession(commands[1:], out, errOut)
-	}
-	if commands[0] == "session" || (len(commands) >= 2 && commands[0] == "capture" && (commands[1] == "put" || commands[1] == "result")) {
-		locale = cliLocale{}
+		return runSession(commands[1:], out, errOut)
 	}
 	if os.Getenv("KIOKU_AGENT_TOKEN") != "" {
-		return messageError("cli.agent_token", nil)
+		return errors.New("KIOKU_AGENT_TOKEN is no longer supported; unset it and use kioku agent login")
 	}
 	a := &App{
-		cliLocale:      locale,
 		AuthDir:        authDir,
 		backgroundPull: os.Getenv("KIOKU_SESSION_PULL") == "background",
 		Client:         &http.Client{Timeout: 2 * time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
@@ -121,7 +109,7 @@ func Run(ctx context.Context, args []string, out, errOut io.Writer) (result erro
 	var origin string
 	if projectSet {
 		if !validNamespace(*project) {
-			return messageError("cli.invalid_namespace", nil)
+			return errors.New("-n namespace must be organization/project")
 		}
 		a.projectNamespace = *project
 		if setLanguage && !serverSet {
@@ -162,7 +150,7 @@ func Run(ctx context.Context, args []string, out, errOut io.Writer) (result erro
 		return err
 	}
 	if !info.IsDir() {
-		return messageError("cli.not_directory", nil)
+		return errors.New("working directory must be a directory")
 	}
 	local, err := a.readProjectConfig()
 	if err != nil {
@@ -170,10 +158,10 @@ func Run(ctx context.Context, args []string, out, errOut io.Writer) (result erro
 	}
 	if projectSet {
 		if local.Server != "" && (local.Server != origin || local.Namespace != *project) {
-			return messageError("cli.binding_conflict", nil)
+			return errors.New("-n conflicts with .kioku/config; working directory is already bound to a different project")
 		}
 		if local.Server == "" && !allowsUnboundProject(commands) {
-			return messageError("cli.unbound_target", messageArgs{"Namespace": *project})
+			return fmt.Errorf("no project configured; run kioku -n %s pull first", *project)
 		}
 	}
 	a.Config = local
@@ -185,7 +173,7 @@ func Run(ctx context.Context, args []string, out, errOut io.Writer) (result erro
 	}
 	if origin != "" {
 		if local.Server != "" && local.Server != origin {
-			return messageError("cli.server_conflict", nil)
+			return errors.New("server conflicts with .kioku/config")
 		}
 		a.Config.Server = origin
 	}
@@ -255,7 +243,7 @@ func (a *App) selectCredential(allowExpiredAgent bool) error {
 
 func (a *App) dispatch(args []string) error {
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" {
-		return a.printHelp(a.Out, "help")
+		return printHelp(a.Out, commandHelp)
 	}
 	switch args[0] {
 	case "session":
@@ -295,7 +283,7 @@ func (a *App) dispatch(args []string) error {
 	case "open":
 		return a.open()
 	default:
-		return messageError("cli.unknown_command", messageArgs{"Command": strconv.Quote(args[0])})
+		return fmt.Errorf("unknown command %s; run kioku help", strconv.Quote(args[0]))
 	}
 }
 

@@ -1,7 +1,6 @@
 package l10n
 
 import (
-	"cmp"
 	"strings"
 )
 
@@ -40,23 +39,6 @@ func SignupTag(headers []string) string {
 		return tag
 	}
 	return English
-}
-
-// ParseCLILocale returns the UI language and the full tag for a new project's Wiki.
-func ParseCLILocale(lcAll, lcMessages, lang string) (ui, tag string) {
-	locale := cmp.Or(lcAll, lcMessages, lang)
-	if end := strings.IndexAny(locale, ".@"); end >= 0 {
-		locale = locale[:end]
-	}
-	tag, err := NormalizeTag(strings.ReplaceAll(locale, "_", "-"))
-	if err != nil {
-		return English, English
-	}
-	base, _, _ := strings.Cut(tag, "-")
-	if base == Japanese {
-		return Japanese, tag
-	}
-	return English, tag
 }
 
 func bestLanguageRange(headers []string, filter func(string) string) string {

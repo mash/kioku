@@ -12,16 +12,11 @@ import (
 	"time"
 )
 
-func TestPluginSeparatesEnglishModelContextFromLocalizedNotices(t *testing.T) {
-	for _, tc := range []struct {
-		locale, notice string
-	}{
-		{"en_US.UTF-8", "1 source(s) were not accepted for org/p"},
-		{"ja_JP.UTF-8", "org/p で受付済みにならなかった資料 1 件"},
-	} {
-		t.Run(tc.locale, func(t *testing.T) {
+func TestPluginSeparatesEnglishModelContextFromEnglishNotices(t *testing.T) {
+	for _, locale := range []string{"en_US.UTF-8", "ja_JP.UTF-8"} {
+		t.Run(locale, func(t *testing.T) {
 			home := sessionTestEnv(t)
-			t.Setenv("LC_ALL", tc.locale)
+			t.Setenv("LC_ALL", locale)
 			a := projectEntryApp(t)
 			a.AuthDir = filepath.Join(home, ".config/kioku/auth")
 			a.Config.Namespace = "org/p"
@@ -32,7 +27,7 @@ func TestPluginSeparatesEnglishModelContextFromLocalizedNotices(t *testing.T) {
 				t.Helper()
 				input := strings.NewReader(`{"session_id":"session-1","hook_event_name":"SessionStart","source":"` + source + `"}`)
 				var out, stderr bytes.Buffer
-				app := &App{Out: &out, Err: &stderr, cliLocale: terminalLocale()}
+				app := &App{Out: &out, Err: &stderr}
 				if err := app.sessionHook([]string{"--prompts", "../../prompts"}, input); err != nil || stderr.Len() != 0 {
 					t.Fatal(err, stderr.String())
 				}
@@ -66,7 +61,7 @@ func TestPluginSeparatesEnglishModelContextFromLocalizedNotices(t *testing.T) {
 				t.Fatal(err, got)
 			}
 			if result.Hook.Event != "SessionStart" || !strings.Contains(result.Hook.Text, "pull not yet run") ||
-				!strings.Contains(result.Notice, tc.notice) || strings.Contains(result.Hook.Text, result.Notice) ||
+				result.Notice != "Kioku: 1 source(s) were not accepted for org/p. Run kioku -C "+shellQuote(a.Dir)+" status for details" || strings.Contains(result.Hook.Text, result.Notice) ||
 				strings.Contains(got, "private fixture reason") || strings.Contains(got, rows[0].Source) {
 				t.Fatal(got)
 			}
@@ -145,7 +140,7 @@ func TestSessionStartIgnoresBlockedCaptureLog(t *testing.T) {
 	done := make(chan string, 1)
 	go func() {
 		// An absent cwd prevents a late launcher after unblocking the old code.
-		done <- sessionStartCapture(sessionHookInput{Cwd: filepath.Join(a.Dir, "absent")}, now, cliLocale{language: "en"})
+		done <- sessionStartCapture(sessionHookInput{Cwd: filepath.Join(a.Dir, "absent")}, now)
 	}()
 	select {
 	case message := <-done:
@@ -182,7 +177,7 @@ func TestStopHookIsSilentWhileCaptureRuns(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := &sessionState{Server: defaultServer, Namespace: a.Config.Namespace, Mode: "local", Path: a.Dir}
-	if message := stopHook(sessionHookInput{Event: "Stop", Cwd: a.Dir}, s, now, cliLocale{}); message != "" {
+	if message := stopHook(sessionHookInput{Event: "Stop", Cwd: a.Dir}, s, now); message != "" {
 		t.Fatal(message)
 	}
 }
@@ -371,7 +366,7 @@ func TestStopAndSessionEndHook(t *testing.T) {
 	})
 
 	a := projectEntryApp(t)
-	if msg := stopHook(sessionHookInput{Event: "Stop", Cwd: a.Dir}, nil, time.Now(), cliLocale{}); msg != "" {
+	if msg := stopHook(sessionHookInput{Event: "Stop", Cwd: a.Dir}, nil, time.Now()); msg != "" {
 		t.Fatal(msg)
 	}
 }

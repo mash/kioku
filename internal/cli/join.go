@@ -1,16 +1,18 @@
 package cli
 
 import (
+	"errors"
+
 	"github.com/mash/kioku/internal/model"
 )
 
 func (a *App) join(args []string) error {
 	if a.projectNamespace != "" {
-		return messageError("project.join_with_namespace", nil)
+		return errors.New("-n cannot be used with project join; use cwd or -C")
 	}
-	f := a.flags("project join", a.Err)
+	f := newFlagSet("project join", a.Err)
 	a.descriptionFlag(f)
-	if err := parseFlags(f, args); err != nil {
+	if err := f.Parse(args); err != nil {
 		return err
 	}
 	args = f.Args()
@@ -27,7 +29,7 @@ func (a *App) join(args []string) error {
 		return err
 	}
 	if current.Server != "" {
-		return messageError("project.already_configured", nil)
+		return errors.New("working directory is already configured")
 	}
 	if err := a.preflightProjectStorage(); err != nil {
 		return err

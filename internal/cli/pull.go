@@ -11,9 +11,9 @@ import (
 func (a *App) pull() error { return a.pullCommand(nil) }
 
 func (a *App) pullCommand(args []string) (resultErr error) {
-	f := a.flags("pull", a.Err)
+	f := newFlagSet("pull", a.Err)
 	a.descriptionFlag(f)
-	if err := parseFlags(f, args); err != nil {
+	if err := f.Parse(args); err != nil {
 		return err
 	}
 	if f.NArg() != 0 {
@@ -27,7 +27,7 @@ func (a *App) pullCommand(args []string) (resultErr error) {
 	}
 	var outputErr error
 	if !result.changed() && err == nil {
-		_, outputErr = fmt.Fprintln(a.Out, a.text("pull.up_to_date", nil))
+		_, outputErr = fmt.Fprintln(a.Out, "Up to date.")
 	} else {
 		outputErr = a.print(result)
 	}
@@ -61,7 +61,7 @@ func (a *App) bindPullProject(namespace string) (model.ProjectEntry, error) {
 		return model.ProjectEntry{}, err
 	}
 	if current.Server != "" && (current.Server != a.Config.Server || current.Namespace != namespace) {
-		return model.ProjectEntry{}, messageError("project.other_binding", nil)
+		return model.ProjectEntry{}, errors.New("working directory is already bound to a different project")
 	}
 	if err := a.checkUnboundMirror(); err != nil {
 		return model.ProjectEntry{}, err
@@ -79,5 +79,5 @@ func (a *App) bindPullProject(namespace string) (model.ProjectEntry, error) {
 			return project, nil
 		}
 	}
-	return model.ProjectEntry{}, messageError("project.not_member", messageArgs{"Namespace": namespace})
+	return model.ProjectEntry{}, fmt.Errorf("project %s not found, or you are not a member", namespace)
 }

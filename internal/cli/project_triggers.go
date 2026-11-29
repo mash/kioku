@@ -22,7 +22,7 @@ func normalizeTriggers(words []string) ([]string, error) {
 		original := word
 		word = strings.TrimSpace(word)
 		if word == "" || strings.ContainsAny(original, "\t\r\n") {
-			return nil, messageError("project.invalid_trigger", messageArgs{"Word": strconv.Quote(original)})
+			return nil, fmt.Errorf("project triggers: invalid word %s", strconv.Quote(original))
 		}
 		key := triggerKey(word)
 		if !seen[key] {
@@ -64,8 +64,8 @@ func (a *App) projectTriggers(args []string) error {
 	}
 	value := strings.Join(words, ", ")
 	if value == "" {
-		value = a.text("project.no_triggers", nil)
+		value = "(none)"
 	}
-	_, err = fmt.Fprintln(a.Out, a.text("project.triggers", messageArgs{"Namespace": a.Config.Namespace, "Words": value}))
+	_, err = fmt.Fprintf(a.Out, "%s triggers: %s\n", a.Config.Namespace, value)
 	return err
 }

@@ -21,7 +21,7 @@ func (a *App) capturePut(args []string) error {
 	f.SetOutput(io.Discard)
 	captureToken := captureTokenFlag(f)
 	src := f.String("source", "", "capture snapshot source")
-	if err := parseFlags(f, args); err != nil {
+	if err := f.Parse(args); err != nil {
 		return err
 	}
 	if f.NArg() != 1 || *captureToken == "" || *src == "" {
@@ -109,7 +109,7 @@ func (a *App) captureResult(args []string) error {
 	token := captureTokenFlag(f)
 	result := f.String("result", "", "capture result")
 	reason := f.String("reason", "", "reason for the result")
-	if err := parseFlags(f, args); err != nil || f.NArg() != 1 || *token == "" {
+	if err := f.Parse(args); err != nil || f.NArg() != 1 || *token == "" {
 		return usage
 	}
 	switch *result {

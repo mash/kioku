@@ -1,5 +1,7 @@
 package cli
 
+import "errors"
+
 func (a *App) agent(args []string) error {
 	if len(args) == 0 {
 		return usageError("kioku agent login CODE | list|revoke")
@@ -18,6 +20,6 @@ func (a *App) agent(args []string) error {
 	case "revoke":
 		return a.agentRevoke(args, base)
 	default:
-		return messageError("agent.unknown_command", nil)
+		return errors.New("unknown agent command")
 	}
 }

@@ -31,7 +31,7 @@ func readEntryFiles(p string) ([]entryFile, error) {
 			return nil, err
 		}
 		if !info.Mode().IsRegular() {
-			return nil, messageError("error.regular_file_expected", messageArgs{"Path": path})
+			return nil, fmt.Errorf("expected a regular file: %s", path)
 		}
 		f, err := os.Open(path)
 		if err != nil {

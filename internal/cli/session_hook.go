@@ -41,10 +41,10 @@ func (a *App) sessionHook(args []string, input io.Reader) error {
 	if os.Getenv(captureModeEnv) == "1" {
 		return nil
 	}
-	f := a.flags("session hook", a.Err)
-	event := f.String("event", "", a.text("flag.hook_event", nil))
-	promptDir := f.String("prompts", "", a.text("flag.hook_prompts", nil))
-	if err := parseFlags(f, args); err != nil {
+	f := newFlagSet("session hook", a.Err)
+	event := f.String("event", "", "hook event (defaults to the input event)")
+	promptDir := f.String("prompts", "", "plugin prompt directory")
+	if err := f.Parse(args); err != nil {
 		return err
 	}
 	if f.NArg() != 0 || *promptDir == "" || (*event != "" && !allowedHookEvent(*event)) {
@@ -74,7 +74,7 @@ func (a *App) sessionHook(args []string, input io.Reader) error {
 	}
 	s, _ := readSession(path, now)
 	if in.Event == "Stop" || in.Event == "SessionEnd" {
-		return writeHookOutput(a.Out, in.Event, "", stopHook(in, s, now, a.cliLocale))
+		return writeHookOutput(a.Out, in.Event, "", stopHook(in, s, now))
 	}
 	return writeHookOutput(a.Out, in.Event, promptHook(in, s, *promptDir, now), "")
 }
@@ -90,7 +90,7 @@ func (a *App) sessionStartHook(in sessionHookInput, path, promptDir string, now 
 		}
 	}
 	if path != "" {
-		message = sessionStartCapture(in, now, a.cliLocale)
+		message = sessionStartCapture(in, now)
 	}
 	if additionalContext == "" {
 		data, err := os.ReadFile(filepath.Join(promptDir, contextPrompt))
@@ -333,15 +333,15 @@ func startBackgroundPull(in sessionHookInput, p projectEntry, exe string) error 
 	return startProcess(c, 0)
 }
 
-func stopHook(in sessionHookInput, s *sessionState, now time.Time, locale cliLocale) string {
+func stopHook(in sessionHookInput, s *sessionState, now time.Time) string {
 	if s == nil || s.Mode != "local" || !filepath.IsAbs(in.Cwd) {
 		return ""
 	}
 	p := projectEntry{Server: s.Server, Namespace: s.Namespace, Path: s.Path}
-	return projectCaptureNotice(in, p, now, locale)
+	return projectCaptureNotice(in, p, now)
 }
 
-func sessionStartCapture(in sessionHookInput, now time.Time, locale cliLocale) string {
+func sessionStartCapture(in sessionHookInput, now time.Time) string {
 	authDir, err := defaultAuthDir()
 	if err != nil {
 		return ""
@@ -353,13 +353,13 @@ func sessionStartCapture(in sessionHookInput, now time.Time, locale cliLocale) s
 	messages := make([]string, len(catalog.Projects))
 	var launches sync.WaitGroup
 	for i, p := range catalog.Projects {
-		launches.Go(func() { messages[i] = projectCaptureNotice(in, p, now, locale) })
+		launches.Go(func() { messages[i] = projectCaptureNotice(in, p, now) })
 	}
 	launches.Wait()
 	return strings.Join(slices.DeleteFunc(messages, func(s string) bool { return s == "" }), "\n")
 }
 
-func projectCaptureNotice(in sessionHookInput, p projectEntry, now time.Time, locale cliLocale) string {
+func projectCaptureNotice(in sessionHookInput, p projectEntry, now time.Time) string {
 	a := &App{Dir: p.Path}
 	queued, failed, err := readHookQueueCounts(a.queuePath())
 	if err != nil {
@@ -401,10 +401,10 @@ func projectCaptureNotice(in sessionHookInput, p projectEntry, now time.Time, lo
 		}
 	}
 	if launchFailed {
-		messages = append(messages, locale.text("hook.capture_launch_failed", messageArgs{"Namespace": p.Namespace, "Path": shellQuote(p.Path)}))
+		messages = append(messages, fmt.Sprintf("Kioku: Could not start capture for %s. Check kioku -C %s status and capture.log", p.Namespace, shellQuote(p.Path)))
 	}
 	if failed != 0 {
-		messages = append(messages, locale.text("hook.capture_unsaved", messageArgs{"Namespace": p.Namespace, "Count": failed, "Path": shellQuote(p.Path)}))
+		messages = append(messages, fmt.Sprintf("Kioku: %d source(s) were not accepted for %s. Run kioku -C %s status for details", failed, p.Namespace, shellQuote(p.Path)))
 	}
 	return strings.Join(messages, "\n")
 }

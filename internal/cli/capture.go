@@ -453,25 +453,25 @@ func (a *App) captureRun(cwd string, now time.Time) (err error) {
 		if reason == "" {
 			reason = runErr.Error()
 		}
-		return messageError("capture.launch_failed", messageArgs{"Detail": reason})
+		return fmt.Errorf("capture run: claude --bg failed: %s", reason)
 	}
 	launched = true
 	if errors.Is(runErr, exec.ErrWaitDelay) {
-		_, _ = fmt.Fprintln(a.Err, a.text("capture.open_pipes_warning", nil))
+		_, _ = fmt.Fprintln(a.Err, "warning: capture launcher exited but output pipes remained open; session may be running")
 	}
 	id := ""
 	if match := captureBackgroundID.FindStringSubmatch(stdout.String()); len(match) > 1 {
 		id = match[1]
 	}
 	if id == "" {
-		_, _ = fmt.Fprintln(a.Err, a.text("capture.missing_id_warning", nil))
-		_, err := fmt.Fprintln(a.Out, a.text("capture.started_missing_id", messageArgs{"Namespace": a.Config.Namespace, "Count": len(rows)}))
+		_, _ = fmt.Fprintln(a.Err, "warning: capture background id could not be parsed; lock retained until all results arrive or it expires")
+		_, err := fmt.Fprintf(a.Out, "Started kioku-capture in the background (%s, %d sources, ID unknown). Check capture.log.\n", a.Config.Namespace, len(rows))
 		return err
 	}
 	if err := a.recordCaptureID(path, lock.Token, id); err != nil {
 		return err
 	}
-	_, err = fmt.Fprintln(a.Out, a.text("capture.started", messageArgs{"Namespace": a.Config.Namespace, "Count": len(rows), "ID": id}))
+	_, err = fmt.Fprintf(a.Out, "Started kioku-capture in the background (%s, %d sources, ID %s). Run claude logs %s to view it.\n", a.Config.Namespace, len(rows), id, id)
 	return err
 }
 func (a *App) recordCaptureID(path, token, id string) error {

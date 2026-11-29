@@ -129,6 +129,20 @@ func TestCLIFullWorkflow(t *testing.T) {
 		!strings.HasPrefix(stderr.String(), "kioku: ") || !strings.Contains(stderr.String(), "reserved route names are unavailable") {
 		t.Fatalf("reserved organization: err=%v stdout=%q stderr=%q", err, stdout.String(), stderr.String())
 	}
+	for _, tag := range []string{"ja_JP", ""} {
+		stdout.Reset()
+		stderr.Reset()
+		invalid := exec.CommandContext(t.Context(), binary, "-C", config, "--server", ts.URL, "-n", "test-org/test-project", "project", "create", "--wiki-language", tag)
+		invalid.Env = append(os.Environ(), "LC_ALL=ja_JP.UTF-8")
+		invalid.Stdout, invalid.Stderr = &stdout, &stderr
+		if err := invalid.Run(); !errors.As(err, &exit) || exit.ExitCode() != 1 || stdout.Len() != 0 ||
+			stderr.String() != "kioku: invalid wiki_language: expected a BCP 47 language tag\n" {
+			t.Fatalf("invalid wiki language %q: err=%v stdout=%q stderr=%q", tag, err, stdout.String(), stderr.String())
+		}
+		if _, err := os.Stat(filepath.Join(config, ".kioku", "config")); !os.IsNotExist(err) {
+			t.Fatalf("invalid wiki language %q changed the local binding: %v", tag, err)
+		}
+	}
 	must("-n", "test-org/test-project", "project", "create")
 	must("project", "share", "list")
 	must("project", "share", "invite", "bob@example.com")

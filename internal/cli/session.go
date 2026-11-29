@@ -167,7 +167,7 @@ func (a *App) recordSession(lastPullResult sessionPullResult) {
 	now := time.Now().UTC()
 	err := a.saveSessionSelection(sid, namespace, now, lastPullResult)
 	if err != nil && a.Err != nil {
-		_, _ = fmt.Fprintln(a.Err, a.text("session.state_warning", messageArgs{"Detail": a.errorText(err)}))
+		_, _ = fmt.Fprintf(a.Err, "warning: could not update session state: %s\n", err)
 	}
 }
 
@@ -275,13 +275,13 @@ func (a *App) session(args []string) error {
 	case "hook":
 		return a.sessionHook(args[1:], os.Stdin)
 	default:
-		return messageError("session.unknown_command", messageArgs{"Command": strconv.Quote(args[0])})
+		return fmt.Errorf("unknown session command %s", strconv.Quote(args[0]))
 	}
 }
 
 // Session utilities require neither a project directory nor credentials.
-func (l cliLocale) runSession(args []string, out, errOut io.Writer) error {
-	err := (&App{cliLocale: l, Out: out, Err: errOut}).session(args)
+func runSession(args []string, out, errOut io.Writer) error {
+	err := (&App{Out: out, Err: errOut}).session(args)
 	if errors.Is(err, flag.ErrHelp) {
 		return nil
 	}

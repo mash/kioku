@@ -70,8 +70,8 @@ func TestPutReportsEachAcceptedFile(t *testing.T) {
 }
 
 func TestPutRequiresPath(t *testing.T) {
-	a := &App{Err: io.Discard, cliLocale: cliLocale{language: "en"}}
-	if err := a.put(nil); err == nil || a.errorText(err) != "usage: "+putCommand {
+	a := &App{Err: io.Discard}
+	if err := a.put(nil); err == nil || err.Error() != "usage: "+putCommand {
 		t.Fatal(err)
 	}
 }

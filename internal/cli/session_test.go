@@ -133,7 +133,7 @@ func TestSessionStoragePathsRetentionAndPermissions(t *testing.T) {
 func TestSessionPullRecordsSuccessFailureAndNoID(t *testing.T) {
 	sessionTestEnv(t)
 	a, _, _, status := syncFixture(t)
-	a.cliLocale = cliLocale{language: "en"}
+
 	if err := a.pull(); err != nil {
 		t.Fatal(err)
 	}
@@ -325,7 +325,7 @@ func TestSessionUnreadableStatePreservesSelection(t *testing.T) {
 		t.Skip("root bypasses filesystem permissions")
 	}
 	sessionTestEnv(t)
-	a := &App{Config: Config{Server: defaultServer, Namespace: "org/p"}, Dir: "/tmp/project", cliLocale: cliLocale{language: "en"}}
+	a := &App{Config: Config{Server: defaultServer, Namespace: "org/p"}, Dir: "/tmp/project"}
 	a.recordSessionPull(nil)
 	path, _ := sessionPath("session-1")
 	before, err := os.ReadFile(path)

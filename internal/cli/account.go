@@ -1,6 +1,9 @@
 package cli
 
-import "strconv"
+import (
+	"fmt"
+	"strconv"
+)
 
 func (a *App) account(args []string) error {
 	if len(args) == 0 {
@@ -20,7 +23,7 @@ func (a *App) account(args []string) error {
 	case "delete":
 		return a.accountDelete(args)
 	default:
-		return messageError("account.unknown_command", messageArgs{"Command": strconv.Quote(args[0])})
+		return fmt.Errorf("unknown account command %s", strconv.Quote(args[0]))
 	}
 }
 

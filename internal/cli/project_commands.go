@@ -1,6 +1,9 @@
 package cli
 
-import "strconv"
+import (
+	"fmt"
+	"strconv"
+)
 
 func (a *App) project(args []string) error {
 	if len(args) == 0 {
@@ -26,6 +29,6 @@ func (a *App) project(args []string) error {
 	case "audit":
 		return a.audit()
 	default:
-		return messageError("project.unknown_command", messageArgs{"Command": strconv.Quote(args[0])})
+		return fmt.Errorf("unknown project command %s", strconv.Quote(args[0]))
 	}
 }

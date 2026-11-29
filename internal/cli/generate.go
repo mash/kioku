@@ -5,10 +5,10 @@ import (
 )
 
 func (a *App) generate(args []string) error {
-	flags := a.flags("generate", a.Err)
-	wait := flags.Bool("wait", false, a.text("flag.wait_generation", nil))
-	rewrite := flags.Bool("rewrite", false, a.text("flag.rewrite", nil))
-	if err := parseFlags(flags, args); err != nil {
+	flags := newFlagSet("generate", a.Err)
+	wait := flags.Bool("wait", false, "wait for wiki generation and pull the revision")
+	rewrite := flags.Bool("rewrite", false, "rewrite all non-source Wiki pages")
+	if err := flags.Parse(args); err != nil {
 		return err
 	}
 	if flags.NArg() != 0 {

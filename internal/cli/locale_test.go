@@ -26,7 +26,7 @@ func useTerminalLocale(t *testing.T, all, messages, lang string) {
 	t.Setenv("LANGUAGE", "ja")
 }
 
-func TestPutEmptyDirectoryUsesTerminalLanguageWithoutMutation(t *testing.T) {
+func TestPutEmptyDirectoryIsEnglishWithoutMutation(t *testing.T) {
 	projectRunHome(t)
 	dir, empty := t.TempDir(), t.TempDir()
 	a := &App{Dir: dir, Config: Config{Server: defaultServer, Namespace: "org/p"}}
@@ -38,11 +38,11 @@ func TestPutEmptyDirectoryUsesTerminalLanguageWithoutMutation(t *testing.T) {
 	if err := os.WriteFile(name, config, 0600); err != nil {
 		t.Fatal(err)
 	}
-	for lang, want := range map[string]string{"en_US.UTF-8": "No new files to submit.\n", "ja": "新しい投入ファイルはありません。\n"} {
+	for _, lang := range []string{"en_US.UTF-8", "ja_JP.UTF-8"} {
 		t.Run(lang, func(t *testing.T) {
 			useTerminalLocale(t, "", "", lang)
 			out, stderr, err := runProjectCLI("-C", dir, "put", empty)
-			if err != nil || stderr != "" || out != want {
+			if err != nil || stderr != "" || out != "No new files to submit.\n" {
 				t.Fatalf("stdout=%q stderr=%q err=%v", out, stderr, err)
 			}
 			if data, err := os.ReadFile(name); err != nil || !bytes.Equal(data, config) {
@@ -55,61 +55,68 @@ func TestPutEmptyDirectoryUsesTerminalLanguageWithoutMutation(t *testing.T) {
 	}
 }
 
-func TestEarlyHelpAndUsageUseCLILocale(t *testing.T) {
+func TestHelpUsageAndFlagErrorsAreEnglish(t *testing.T) {
 	projectRunHome(t)
 	t.Chdir(t.TempDir())
-	for _, test := range []struct{ lang, usage, header, eflag string }{
-		{"ja", "使い方:", "共有プロジェクト", "未定義のフラグ"},
-		{"en", "usage:", "shared project context", "flag provided but not defined"},
-	} {
-		t.Run(test.lang, func(t *testing.T) {
-			useTerminalLocale(t, "", "", test.lang)
+	for _, lang := range []string{"en", "ja"} {
+		t.Run(lang, func(t *testing.T) {
+			useTerminalLocale(t, "", "", lang)
 			out, stderr, err := runProjectCLI("put")
-			if out != "" || stderr != "" || err == nil || err.Error() != test.usage+" kioku put PATH... | kioku put file:///PATH" {
+			if out != "" || stderr != "" || err == nil || err.Error() != "usage: kioku put PATH... | kioku put file:///PATH" {
 				t.Fatalf("put stdout=%q stderr=%q err=%v", out, stderr, err)
 			}
 			out, stderr, err = runProjectCLI("-h")
-			if err != nil || !strings.Contains(out, test.header) || !strings.Contains(stderr, "-server") {
+			if err != nil || !strings.Contains(out, "shared project context") || !strings.Contains(out, "project create [--description TEXT] [--wiki-language TAG]") ||
+				!strings.Contains(out, "defaults to en when omitted") || !strings.Contains(stderr, "-server") {
 				t.Fatalf("help stdout=%q stderr=%q err=%v", out, stderr, err)
 			}
 			out, stderr, err = runProjectCLI("view", "help")
-			if err != nil || stderr != "" || !strings.Contains(out, "kioku [-n ORG/PROJECT] view COMMAND") ||
-				(test.lang == "ja" && !strings.HasPrefix(out, "使い方:")) {
+			if err != nil || stderr != "" || !strings.HasPrefix(out, "Usage: kioku [-n ORG/PROJECT] view COMMAND") {
 				t.Fatalf("view help stdout=%q stderr=%q err=%v", out, stderr, err)
 			}
 			out, stderr, err = runProjectCLI("--what")
-			if out != "" || !strings.Contains(stderr, test.eflag) || err == nil || !strings.Contains(err.Error(), test.eflag) {
+			if out != "" || !strings.Contains(stderr, "flag provided but not defined: -what") || err == nil || !strings.Contains(err.Error(), "flag provided but not defined: -what") {
 				t.Fatalf("flag stdout=%q stderr=%q err=%v", out, stderr, err)
 			}
 		})
 	}
 }
 
-func TestProjectCreateUsesLocalePrecedenceAndKeepsMachineReadableLines(t *testing.T) {
+func TestProjectCreateWikiLanguageIgnoresLocale(t *testing.T) {
 	projectRunHome(t)
-	for _, test := range []struct {
-		all, messages, lang, tag string
-		fail                     bool
+	for _, tc := range []struct {
+		name     string
+		locale   [4]string
+		explicit bool
+		failSave bool
 	}{
-		{"", "", "ja_JP.UTF-8", "ja-JP", false},
-		{"", "en-GB", "ja", "en-GB", false},
-		{"C.UTF-8", "ja", "ja", "en", false},
-		{"POSIX", "", "ja", "en", false},
-		{"invalid locale", "ja", "ja", "en", false},
-		{"", "", "", "en", false},
-		{"ja", "", "", "ja", true},
-		{"en", "", "", "en", true},
+		{name: "no locale"},
+		{name: "LC_ALL only", locale: [4]string{"ja_JP.UTF-8", "", "", ""}},
+		{name: "LC_MESSAGES only", locale: [4]string{"", "fr_CA.UTF-8", "", ""}},
+		{name: "LANG only", locale: [4]string{"", "", "de_DE.UTF-8", ""}},
+		{name: "LANGUAGE only", locale: [4]string{"", "", "", "es:ja"}},
+		{name: "explicit tag without locale", explicit: true},
+		{name: "explicit tag with locale", locale: [4]string{"ja_JP.UTF-8", "fr", "de", "es:ja"}, explicit: true},
+		{name: "save failure", failSave: true},
 	} {
-		t.Run(fmt.Sprintf("%s/%s/%s/%v", test.all, test.messages, test.lang, test.fail), func(t *testing.T) {
-			useTerminalLocale(t, test.all, test.messages, test.lang)
+		t.Run(tc.name, func(t *testing.T) {
+			for i, key := range []string{"LC_ALL", "LC_MESSAGES", "LANG", "LANGUAGE"} {
+				t.Setenv(key, tc.locale[i])
+			}
+			const tag = "EN-gb"
+			want := map[string]string{"name": "org/created"}
+			if tc.explicit {
+				want["wiki_language"] = tag
+			}
 			dir := t.TempDir()
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				var input map[string]string
 				if err := json.NewDecoder(r.Body).Decode(&input); err != nil || r.Method != http.MethodPost ||
-					r.URL.Path != "/api/projects" || (len(input) != 2 || input["name"] != "org/created" || input["wiki_language"] != test.tag) {
-					t.Errorf("create request %s %s %v %v", r.Method, r.URL.Path, input, err)
+					r.URL.Path != "/api/projects" || len(input) != len(want) ||
+					input["name"] != want["name"] || input["wiki_language"] != want["wiki_language"] {
+					t.Errorf("create request %s %s %v, want POST /api/projects %v: %v", r.Method, r.URL.Path, input, want, err)
 				}
-				if test.fail {
+				if tc.failSave {
 					if err := os.Mkdir(filepath.Join(dir, ".kioku", "config"), 0700); err != nil {
 						t.Error(err)
 					}
@@ -118,12 +125,13 @@ func TestProjectCreateUsesLocalePrecedenceAndKeepsMachineReadableLines(t *testin
 				_, _ = fmt.Fprint(w, `{"namespace":"org/created"}`)
 			}))
 			defer server.Close()
-			out, stderr, err := runProjectCLI("--server", server.URL, "-C", dir, "-n", "org/created", "project", "create", "--description", "local only")
-			if test.fail {
+			args := []string{"--server", server.URL, "-C", dir, "-n", "org/created", "project", "create", "--description", "local only"}
+			if tc.explicit {
+				args = append(args, "--wiki-language", tag)
+			}
+			out, stderr, err := runProjectCLI(args...)
+			if tc.failSave {
 				want := "saving .kioku/config failed"
-				if test.tag == "ja" {
-					want = ".kioku/config を保存できませんでした"
-				}
 				if out != "" || stderr != "" || err == nil || !strings.Contains(err.Error(), want) ||
 					!strings.Contains(err.Error(), "kioku -C "+shellQuote(dir)+" --server "+server.URL+" -n org/created pull") {
 					t.Fatalf("save failure stdout=%q stderr=%q err=%v", out, stderr, err)
@@ -194,18 +202,18 @@ func TestProjectSetDistinguishesChangedNoopAndFailureWithoutWritingConfig(t *tes
 	}{
 		{"changed in English", []string{"--server", server.URL, "-C", runDir, "-n", "org/target", "project", "set", "--wiki-language", "EN-gb"},
 			"en", "Run kioku generate --rewrite to rewrite all non-source pages. Until then, only new and updated pages use the new language.\n", ""},
-		{"changed in Japanese", []string{"-C", targetDir, "project", "set", "--wiki-language", "EN-gb"},
-			"ja", "原資料以外の全ページを書き直すには kioku generate --rewrite を実行してください。それまでは、生成で追加・更新するページだけが新しい言語になります。\n", ""},
+		{"changed under Japanese locale", []string{"-C", targetDir, "project", "set", "--wiki-language", "EN-gb"},
+			"ja", "Run kioku generate --rewrite to rewrite all non-source pages. Until then, only new and updated pages use the new language.\n", ""},
 		{"noop from a different binding", []string{"--server", server.URL, "-C", conflictDir, "-n", "org/target", "project", "set", "--wiki-language", "EN-gb"},
 			"en", "No changes.\n", ""},
 		{"forbidden from current binding", []string{"-C", targetDir, "project", "set", "--wiki-language", "EN-gb"},
-			"ja", "", "オーナー権限"},
+			"ja", "", "project owner permission required"},
 		{"missing tag", []string{"-C", targetDir, "project", "set"},
-			"ja", "", "使い方: kioku project set --wiki-language TAG"},
+			"ja", "", "usage: kioku project set --wiki-language TAG"},
 		{"no binding", []string{"-C", runDir, "project", "set", "--wiki-language", "EN-gb"},
 			"en", "", "no project configured"},
 		{"invalid tag", []string{"-C", targetDir, "project", "set", "--wiki-language", "invalid_tag"},
-			"ja", "", "wiki_language が不正"},
+			"ja", "", "invalid wiki_language: expected a BCP 47 language tag"},
 		{"malformed 200 response", []string{"-C", targetDir, "project", "set", "--wiki-language", "EN-gb"},
 			"en", "", "unexpected EOF"},
 	} {
@@ -336,7 +344,7 @@ func TestGenerateAcceptsOnlyBooleanRewriteAndKeepsWaitAndJSONContracts(t *testin
 			}))
 			defer server.Close()
 			var out, stderr bytes.Buffer
-			a := &App{Config: Config{Server: server.URL, Namespace: "org/p"}, Client: server.Client(), Out: &out, Err: &stderr, ctx: context.Background(), cliLocale: cliLocale{language: "en"}}
+			a := &App{Config: Config{Server: server.URL, Namespace: "org/p"}, Client: server.Client(), Out: &out, Err: &stderr, ctx: context.Background()}
 			err := a.generate(args)
 			if wait {
 				want := "kioku generate --wait"
@@ -352,32 +360,9 @@ func TestGenerateAcceptsOnlyBooleanRewriteAndKeepsWaitAndJSONContracts(t *testin
 			}
 		})
 	}
-	for _, tc := range []struct{ lang, stdout, errorText string }{
-		{"en", "job job\n", "job failed: provider error 7; rerun the original kioku generate command with --wait"},
-		{"ja", "ジョブ job\n", "ジョブに失敗しました: provider error 7。元の kioku generate コマンドに --wait を付けて再実行してください。"},
-	} {
-		t.Run("job wait/"+tc.lang, func(t *testing.T) {
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.Method != http.MethodGet || r.URL.Path != "/api/projects/org/p/jobs/job" {
-					t.Errorf("job request %s %s", r.Method, r.URL.Path)
-				}
-				_, _ = fmt.Fprint(w, `{"id":"job","status":"failed","wiki_status":"failed","error":"provider error 7"}`)
-			}))
-			defer server.Close()
-			var out, stderr bytes.Buffer
-			a := &App{Config: Config{Server: server.URL, Namespace: "org/p"}, Client: server.Client(), Out: &out, Err: &stderr, ctx: context.Background(), cliLocale: cliLocale{language: tc.lang}}
-			err := a.job([]string{"wait", "job"})
-			if err == nil {
-				t.Fatal("job wait accepted a failed Wiki")
-			}
-			if got := a.errorText(err); out.String() != tc.stdout || stderr.Len() != 0 || got != tc.errorText {
-				t.Fatalf("job wait stdout=%q stderr=%q err=%q", out.String(), stderr.String(), got)
-			}
-		})
-	}
 }
 
-func TestMachineErrorsStayEnglishAndHumanSurfacesPreserveRawDetails(t *testing.T) {
+func TestCLIAndMachineOutputPreserveServerErrors(t *testing.T) {
 	projectRunHome(t)
 	useTerminalLocale(t, "", "", "ja")
 	dir := t.TempDir()
@@ -416,24 +401,23 @@ func TestMachineErrorsStayEnglishAndHumanSurfacesPreserveRawDetails(t *testing.T
 		t.Fatalf("machine stdout=%q stderr=%q err=%v", out, stderr, err)
 	}
 	out, stderr, err = runProjectCLI("-C", dir, "job", "wait", "job")
-	if err == nil || stderr != "" || !strings.Contains(out, "job") || !strings.Contains(err.Error(), "無効な出力: provider error 7 at /tmp/案件") ||
-		strings.Contains(err.Error(), "--rewrite") {
+	if err == nil || stderr != "" || out != "job job\n" || err.Error() != "job failed: "+raw+"; rerun the original kioku generate command with --wait" {
 		t.Fatalf("wait stdout=%q stderr=%q err=%v", out, stderr, err)
 	}
 	out, stderr, err = runProjectCLI("-C", dir, "view", "list")
-	if err == nil || out != "" || stderr != "" || !strings.Contains(err.Error(), "編集中に View の設定が更新されました") {
+	if err == nil || out != "" || stderr != "" || err.Error() != "View settings changed while you were editing" {
 		t.Errorf("view stdout=%q stderr=%q err=%v", out, stderr, err)
 	}
 	out, stderr, err = runProjectCLI("-C", dir, "generate", "--wait")
-	if err != nil || stderr != "" || !strings.Contains(out, "無効な出力: index.html: 必須ファイルが空か、存在しません") {
+	if err != nil || stderr != "" || !strings.Contains(out, "View map: failed (invalid output: index.html: required file is empty or missing)\n") {
 		t.Errorf("generate stdout=%q stderr=%q err=%v", out, stderr, err)
 	}
 }
 
-func TestOAuthAndCLILoopbackPagesUseTheirOwnLanguageInputs(t *testing.T) {
-	for _, test := range []struct{ cli, browser, success, failure string }{
-		{"ja", "en", "ログインしました", "ログインに失敗しました"},
-		{"en", "ja", "Logged in", "Login failed"},
+func TestLoopbackPageIsAlwaysEnglish(t *testing.T) {
+	for _, test := range []struct{ cli, browser string }{
+		{"ja", "ja"},
+		{"en", "en"},
 	} {
 		for _, failed := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/%v", test.cli, failed), func(t *testing.T) {
@@ -449,9 +433,9 @@ func TestOAuthAndCLILoopbackPagesUseTheirOwnLanguageInputs(t *testing.T) {
 				}
 				stubBrowser(t, func(_, _ string) error {
 					start := <-f.started
-					values, want, status := url.Values{"code": {loopbackTestCode}}, test.success, http.StatusOK
+					values, want, status := url.Values{"code": {loopbackTestCode}}, "Logged in", http.StatusOK
 					if failed {
-						values, want, status = url.Values{"error": {"access_denied"}}, test.failure, http.StatusBadRequest
+						values, want, status = url.Values{"error": {"access_denied"}}, "Login failed", http.StatusBadRequest
 					}
 					req, err := http.NewRequest(http.MethodGet, loginCallbackURL(start, values), nil)
 					if err != nil {
@@ -465,7 +449,7 @@ func TestOAuthAndCLILoopbackPagesUseTheirOwnLanguageInputs(t *testing.T) {
 					}
 					defer func() { _ = resp.Body.Close() }()
 					body, err := io.ReadAll(resp.Body)
-					if err != nil || resp.StatusCode != status || !strings.Contains(string(body), `lang="`+test.cli+`"`) ||
+					if err != nil || resp.StatusCode != status || !strings.Contains(string(body), `lang="en"`) ||
 						!strings.Contains(string(body), want) || len(resp.Cookies()) != 0 || resp.Header.Get("Cache-Control") != "no-store" {
 						t.Errorf("loopback %d headers=%v body=%q err=%v", resp.StatusCode, resp.Header, body, err)
 					}
@@ -541,7 +525,7 @@ func TestGenerateWaitReportsWhatSucceededWithoutRewritingAgain(t *testing.T) {
 					}
 				} else {
 					first, tail, _ := strings.Cut(out, "\n")
-					if (lang == "en" && first != "job j1") || (lang == "ja" && first != "ジョブ j1") {
+					if first != "job j1" {
 						t.Fatal("missing job ID", out)
 					}
 					if tc.wikiStatus == "unavailable" && (!json.Valid([]byte(tail)) || !strings.Contains(tail, "provider report at /tmp/example")) {

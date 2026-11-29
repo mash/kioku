@@ -14,7 +14,7 @@ func (a *App) waitGeneration(j model.Job, retryCommand string) error {
 	if err != nil {
 		return err
 	}
-	_, _ = fmt.Fprintln(a.Out, a.text("job.id", messageArgs{"ID": j.ID}))
+	_, _ = fmt.Fprintf(a.Out, "job %s\n", j.ID)
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	for {
@@ -23,33 +23,31 @@ func (a *App) waitGeneration(j model.Job, retryCommand string) error {
 				return a.print(j)
 			}
 			if j.Unchanged {
-				_, _ = fmt.Fprintln(a.Out, a.text("job.up_to_date", nil))
+				_, _ = fmt.Fprintln(a.Out, "No waiting inbox items; wiki is up to date.")
 			}
 			if j.Unchanged && j.Revision == "" {
 				return a.print(j)
 			}
 			for _, view := range j.Views {
-				status := a.jobStatusLabel(view.Status)
-				line := a.text("job.view", messageArgs{"Slug": view.Slug, "Status": status})
+				line := fmt.Sprintf("View %s: %s", view.Slug, view.Status)
 				if view.Error != "" {
-					line += " (" + a.diagnostic(view.Error) + ")"
+					line += " (" + view.Error + ")"
 				}
 				_, _ = fmt.Fprintln(a.Out, line)
 			}
 			if err := a.pull(); err != nil {
-				return &cliMessageError{key: "job.pull_failed", cause: err}
+				return fmt.Errorf("could not pull the published Wiki: %w; retry with kioku pull", err)
 			}
 			return nil
 		}
 		if j.Status == "failed" {
-			cause := &apiError{raw: j.Error}
 			if j.WikiStatus == "completed" || j.WikiStatus == "unavailable" {
-				return &cliMessageError{key: "job.failed", cause: cause}
+				return fmt.Errorf("job failed: %s", j.Error)
 			}
 			if retryCommand == "" {
-				return &cliMessageError{key: "job.failed_retry_original", cause: cause}
+				return fmt.Errorf("job failed: %s; rerun the original kioku generate command with --wait", j.Error)
 			}
-			return &cliMessageError{key: "job.failed_retry", args: messageArgs{"Command": retryCommand}, cause: cause}
+			return fmt.Errorf("job failed: %s; rerun with %s", j.Error, retryCommand)
 		}
 		select {
 		case <-a.ctx.Done():

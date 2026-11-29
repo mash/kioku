@@ -37,7 +37,7 @@ func (a *App) put(args []string) error {
 	case "":
 		return a.putPaths(args)
 	default:
-		return &cliMessageError{key: "put.unsupported_scheme", args: messageArgs{"Scheme": scheme}, cause: usageError(putCommand)}
+		return fmt.Errorf("put: unsupported scheme %s. Prefix relative paths containing a colon with ./\n%w", scheme, usageError(putCommand))
 	}
 }
 
@@ -57,7 +57,7 @@ func (a *App) postPut(endpoint string, input model.PutRequest, output *model.Put
 	if err != nil {
 		return code, err
 	}
-	return code, messageError("put.unconfirmed", messageArgs{"Status": code})
+	return code, fmt.Errorf("put: could not confirm acceptance (HTTP %d)", code)
 }
 
 func (a *App) putPaths(paths []string) error {
@@ -83,20 +83,20 @@ func (a *App) putPaths(paths []string) error {
 				return walkErr
 			}
 			if d.Type()&os.ModeSymlink != 0 {
-				return messageError("put.symlink", messageArgs{"Path": p})
+				return fmt.Errorf("symlink source is not supported: %s", p)
 			}
 			if d.IsDir() {
 				return nil
 			}
 			if !d.Type().IsRegular() {
-				return messageError("put.regular_files", nil)
+				return errors.New("only regular files are supported")
 			}
 			info, err := d.Info()
 			if err != nil {
 				return err
 			}
 			if info.Size() > maxSourceFileBytes {
-				return messageError("put.size_limit", messageArgs{"Path": p})
+				return fmt.Errorf("%s exceeds 1 MiB", p)
 			}
 			b, err := os.ReadFile(p)
 			if err != nil {
@@ -110,9 +110,9 @@ func (a *App) putPaths(paths []string) error {
 			if _, err := source.FileWithProvenance(name, content); err != nil {
 				switch {
 				case errors.Is(err, source.ErrLocalKeyForPut):
-					return messageError("put.local_key", messageArgs{"Name": name})
+					return fmt.Errorf("put: the local key in %s may only be used with delete", name)
 				case errors.Is(err, source.ErrLocalMarker):
-					return messageError("put.use_file_url", messageArgs{"Name": name, "Source": source.LocalSource})
+					return fmt.Errorf("put: the source_url in %s is %s. Submit local files as file:///abs/notes.md.", name, source.LocalSource) //nolint:staticcheck // Preserve the existing CLI wording.
 				}
 				return fmt.Errorf("%s: %w", p, err)
 			}
@@ -124,7 +124,7 @@ func (a *App) putPaths(paths []string) error {
 		}
 	}
 	if len(inputs) == 0 {
-		_, _ = fmt.Fprintln(a.Out, a.text("put.empty", nil))
+		_, _ = fmt.Fprintln(a.Out, "No new files to submit.")
 		return nil
 	}
 	if err := a.selectCredential(false); err != nil {

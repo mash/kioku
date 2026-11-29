@@ -52,7 +52,7 @@ func TestViewCLISavesPromptOverExistingAPI(t *testing.T) {
 	var out, stderr bytes.Buffer
 	app := &App{
 		ctx: t.Context(), Config: Config{Server: server.URL, Namespace: "acme/platform", Token: "owner"},
-		kind: credentialHuman, Client: server.Client(), Out: &out, Err: &stderr, cliLocale: cliLocale{language: "en"},
+		kind: credentialHuman, Client: server.Client(), Out: &out, Err: &stderr,
 	}
 	for _, args := range [][]string{{"view", "list"}, {"view", "show", "project-map"}, {"view", "set", "--prompt-file", path, "project-map"}} {
 		if err := app.dispatch(args); err != nil {
@@ -74,7 +74,7 @@ func TestViewCLISavesPromptOverExistingAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := app.dispatch([]string{"view", "set", "--prompt-file", path, "project-map"}); err == nil ||
-		!strings.Contains(app.errorText(err), "encoded View settings") || len(requests) != 0 {
+		!strings.Contains(err.Error(), "encoded View settings") || len(requests) != 0 {
 		t.Fatalf("oversized JSON: got error %v and %d extra requests", err, len(requests))
 	}
 	if err := app.dispatch([]string{"view", "set", "--prompt-file", path, "../generate"}); err == nil || len(requests) != 0 {

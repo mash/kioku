@@ -455,7 +455,7 @@ func TestDeleteSendsRemoveWhenOutputFails(t *testing.T) {
 
 func TestDeleteAttemptsRemainingRemoteRemovalsAfterFailure(t *testing.T) {
 	a := projectEntryApp(t)
-	a.cliLocale = cliLocale{language: "en"}
+
 	const first, later = "https://example.com/first", "https://example.com/later"
 	for _, src := range []string{first, later} {
 		if err := a.registerQueueSource(src, time.Now()); err != nil {

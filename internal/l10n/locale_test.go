@@ -54,23 +54,3 @@ func TestSignupStoresFullPreferredTagIndependentlyOfUILanguage(t *testing.T) {
 		})
 	}
 }
-
-func TestProjectCreateUsesLocalePrecedenceAndKeepsMachineReadableLines(t *testing.T) {
-	for _, tc := range []struct{ all, messages, lang, ui, tag string }{
-		{"", "", "ja_JP.UTF-8", "ja", "ja-JP"},
-		{"", "", "en-GB", "en", "en-GB"},
-		{"", "", "ja", "ja", "ja"},
-		{"", "ja_JP@modifier", "en", "ja", "ja-JP"},
-		{"sr_Latn_RS.UTF-8@latin", "ja", "de", "en", "sr-Latn-RS"},
-		{"C.UTF-8", "ja", "", "en", "en"},
-		{"", "POSIX", "ja", "en", "en"},
-		{"bad!", "ja", "ja", "en", "en"},
-		{" ", "", "ja", "en", "en"},
-		{"", "", "", "en", "en"},
-	} {
-		ui, tag := ParseCLILocale(tc.all, tc.messages, tc.lang)
-		if ui != tc.ui || tag != tc.tag {
-			t.Errorf("ParseCLILocale(%q, %q, %q) = %q, %q; want %q, %q", tc.all, tc.messages, tc.lang, ui, tag, tc.ui, tc.tag)
-		}
-	}
-}

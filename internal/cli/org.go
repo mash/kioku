@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"errors"
+
 	"github.com/mash/kioku/internal/model"
 )
 
@@ -16,7 +18,7 @@ func (a *App) organization(args []string) error {
 	case "list":
 		return a.orgList(args)
 	default:
-		return messageError("org.unknown_command", nil)
+		return errors.New("unknown organization command")
 	}
 }
 

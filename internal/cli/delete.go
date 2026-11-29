@@ -11,7 +11,7 @@ func (a *App) deleteProject(args []string) error {
 	}
 	var out any
 	if len(args) != 1 || args[0] != "--yes" {
-		return messageError("usage.delete_project", messageArgs{"Command": "kioku project delete --yes"})
+		return fmt.Errorf("usage: %s (permanently deletes project and cloud objects)", "kioku project delete --yes")
 	}
 	unlock, err := a.localLock()
 	if err != nil {
@@ -20,7 +20,7 @@ func (a *App) deleteProject(args []string) error {
 	defer unlock()
 	_, err = a.request("DELETE", p, nil, &out)
 	if err == nil {
-		_, _ = fmt.Fprintln(a.Out, a.text("delete.project_copy_retained", nil))
+		_, _ = fmt.Fprintln(a.Out, "The local copy was kept. Delete it manually if you no longer need it.")
 	}
 
 	if err != nil {

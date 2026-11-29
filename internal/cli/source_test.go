@@ -9,12 +9,12 @@ func TestRemovedSourceCommandsPointToPutAndWebViewer(t *testing.T) {
 	for _, command := range []string{"add", "refresh", "list", "get"} {
 		t.Run(command, func(t *testing.T) {
 			// With no project or client, rejection must precede any API access.
-			a := &App{cliLocale: cliLocale{language: "en"}}
+			a := &App{}
 			err := a.dispatch([]string{"source", command, "unused"})
-			if err == nil || !strings.Contains(a.errorText(err), "unknown command") {
+			if err == nil || !strings.Contains(err.Error(), "unknown command") {
 				t.Fatal("missing replacement guidance", err)
 			}
-			if strings.Contains(a.text("help", nil), "source "+command) {
+			if strings.Contains(commandHelp, "source "+command) {
 				t.Fatal("removed command is advertised in help")
 			}
 		})

@@ -27,12 +27,12 @@ func ViewLanguage(language string) string {
 	return renderLanguage(viewLanguage, language)
 }
 
-func WikiLanguage(language string) string {
+func renderWikiLanguage(language string) string {
 	return renderLanguage(wikiLanguage, language)
 }
 
 func WikiJobSuffix(language string, rewrite bool) string {
-	suffix := "\n\n" + WikiLanguage(language)
+	suffix := "\n\n" + renderWikiLanguage(language)
 	if rewrite {
 		suffix += "\n\n" + WikiRewrite
 	}
@@ -65,6 +65,12 @@ var (
 	HookCWDHint             = embeddedPrompt("hook-cwd-hint.txt")
 	HookTriggerHint         = embeddedPrompt("hook-trigger-hint.txt")
 	HookPullRunningEntry    = embeddedPrompt("hook-pull-running-entry.txt")
+
+	HookNoDescription        = embeddedPrompt("hook-no-description.txt")
+	HookProjectHint          = embeddedPrompt("hook-project-hint.txt")
+	HookProjectTriggerWords  = embeddedPrompt("hook-project-trigger-words.txt")
+	HookProjectListTruncated = embeddedPrompt("hook-project-list-truncated.txt")
+	HookSessionContext       = embeddedPrompt("hook-session-context.txt")
 )
 
 func embeddedPrompt(name string) string {

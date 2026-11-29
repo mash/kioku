@@ -32,7 +32,7 @@ func TestPromptValidationForSelectedRunner(t *testing.T) {
 	sample := loadPrompts(t, map[string]string{prompts.SystemFile: "a"})
 	overhead := utf8.RuneCountInString(sample.FileSystem()) - 1
 	longestLabel := strings.Repeat("x", 255) + " (" + strings.Repeat("é", 256) + ")"
-	jobOverhead := utf8.RuneCountInString("\n\n" + prompts.WikiLanguage(longestLabel) + "\n\n" + prompts.WikiRewrite)
+	jobOverhead := utf8.RuneCountInString(prompts.WikiJobSuffix(longestLabel, true))
 	limit := 100_000 - jobOverhead
 	for _, count := range []int{limit, limit + 1, 99_990} {
 		rendered := loadPrompts(t, map[string]string{prompts.SystemFile: strings.Repeat("あ", count-overhead)})

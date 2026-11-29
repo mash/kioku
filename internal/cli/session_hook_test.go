@@ -74,6 +74,31 @@ func TestPluginSeparatesEnglishModelContextFromLocalizedNotices(t *testing.T) {
 	}
 }
 
+func TestHookModelContextPreservesExactOutput(t *testing.T) {
+	project := projectEntry{Namespace: "org/project", Triggers: []string{"tesla", "車両"}}
+	projects := []projectEntry{project}
+	hints := map[string][]string{projectKey(project): {"cwd .kioku/config", "trigger word(s) 車両"}}
+	const kioku = "'/path to/kioku'"
+	for _, tc := range []struct {
+		hints map[string][]string
+		limit int
+		want  string
+	}{
+		{nil, 0, "- org/project: (no description) [trigger words: tesla, 車両]"},
+		{hints, 0, "- org/project: (no description) [hint: cwd .kioku/config] [hint: trigger word(s) 車両]"},
+		{hints, 70, "… 1 more. Run '/path to/kioku' session list to see all projects."},
+	} {
+		if got := renderProjectList(kioku, projects, tc.hints, tc.limit); got != tc.want {
+			t.Errorf("renderProjectList = %q, want %q", got, tc.want)
+		}
+	}
+	s := &sessionState{Namespace: project.Namespace, Mode: "local", Server: defaultServer, Path: "/path to/project"}
+	const want = "Kioku: org/project (local, server=https://kioku.magicians.ee, P=\"/path to/project\", pull not yet run). Keep the selection. Run the first pull and read the Wiki."
+	if got := sessionContext(s); got != want {
+		t.Errorf("sessionContext = %q, want %q", got, want)
+	}
+}
+
 func TestSessionStartIgnoresBlockedCaptureLog(t *testing.T) {
 	home := projectRunHome(t)
 	a := projectEntryApp(t)

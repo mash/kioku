@@ -219,7 +219,7 @@ func renderSessionContext(s *sessionState, action sessionAction) string {
 		pull = fmt.Sprintf(prompts.HookPullSucceededStatus, s.LastPullAt.Format(time.RFC3339))
 		tail = prompts.HookKeepSelection
 	}
-	return fmt.Sprintf("Kioku: %s (%s, server=%s, P=%q, %s). %s", s.Namespace, s.Mode, s.Server, s.Path, pull, tail)
+	return fmt.Sprintf(prompts.HookSessionContext, s.Namespace, s.Mode, s.Server, s.Path, pull, tail)
 }
 
 func sessionContext(s *sessionState) string {

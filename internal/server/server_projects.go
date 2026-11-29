@@ -279,10 +279,10 @@ func (s *Server) updateProjectLanguage(w http.ResponseWriter, r *http.Request, u
 		if err != nil || row.Data.WikiLanguage == tag {
 			return err
 		}
-		if err = q.SetProjectWikiLanguage(pid, tag); err != nil {
+		row.Data.WikiLanguage = tag
+		if err = q.PutProject(row); err != nil {
 			return err
 		}
-		row.Data.WikiLanguage = tag
 		result, err = projectProjection(q, row)
 		if err != nil {
 			return err

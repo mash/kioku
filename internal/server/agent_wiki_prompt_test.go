@@ -40,7 +40,7 @@ func TestRewriteChecksFinalSystemPromptLengthBeforeStartingRunner(t *testing.T) 
 			item := putFile(t, f, token, p.ID, "source.md", "Evidence")
 			sample, err := loadPrompts(t, prompts.Variables{}, map[string]string{prompts.SystemFile: "a"})
 			fixtureCheck(t, err)
-			overhead := utf8.RuneCountInString(sample.FileSystem()+"\n\n"+prompts.WikiLanguage(tag)+"\n\n"+prompts.WikiRewrite) - 1
+			overhead := utf8.RuneCountInString(sample.FileSystem()+prompts.WikiJobSuffix(tag, true)) - 1
 			rendered, err := loadPrompts(t, prompts.Variables{}, map[string]string{
 				prompts.SystemFile: strings.Repeat("あ", 100_000+tc.overflow-overhead),
 			})

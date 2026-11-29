@@ -48,7 +48,7 @@ func renderProjectList(kioku string, ps []projectEntry, hints map[string][]strin
 			if p.General {
 				description = "General"
 			} else if description == "" {
-				description = "(no description)"
+				description = prompts.HookNoDescription
 			}
 			line := "- " + p.Namespace
 			if p.Server != "" && p.Server != defaultServer {
@@ -56,10 +56,10 @@ func renderProjectList(kioku string, ps []projectEntry, hints map[string][]strin
 			}
 			line += ": " + description
 			for _, hint := range hs {
-				line += " [hint: " + hint + "]"
+				line += " " + fmt.Sprintf(prompts.HookProjectHint, hint)
 			}
 			if hints == nil && len(p.Triggers) > 0 {
-				line += " [trigger words: " + strings.Join(p.Triggers, ", ") + "]"
+				line += " " + fmt.Sprintf(prompts.HookProjectTriggerWords, strings.Join(p.Triggers, ", "))
 			}
 			lines = append(lines, line)
 		}
@@ -69,7 +69,7 @@ func renderProjectList(kioku string, ps []projectEntry, hints map[string][]strin
 		return result
 	}
 	for n := len(lines) - 1; n >= 0; n-- {
-		tail := fmt.Sprintf("… %d more. Run %s session list to see all projects.", len(lines)-n, kioku)
+		tail := fmt.Sprintf(prompts.HookProjectListTruncated, len(lines)-n, kioku)
 		result = strings.Join(append(append([]string{}, lines[:n]...), tail), "\n")
 		if utf8.RuneCountInString(result) <= limit {
 			return result

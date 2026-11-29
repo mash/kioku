@@ -42,3 +42,6 @@ td,th{text-align:left;border-bottom:1px solid var(--line);padding:10px 8px}
 .badge{background:var(--surface);border:1px solid var(--line);padding:2px 8px;border-radius:6px}
 summary{cursor:pointer}
 @media(max-width:500px){body{margin-block:24px;padding-inline:16px}}
+.project-picker .picker-tools{margin:.2rem 0 .6rem}
+.project-picker input[type=search]{width:100%}
+.project-picker .picker-all{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:0 12px;margin-top:.4rem;padding-bottom:.3rem;border-bottom:1px solid var(--line)}

@@ -194,6 +194,9 @@ func TestConnectorBrowserConsentPolicy(t *testing.T) {
 	if !found || sources != "'self' https://client.example:8443" {
 		t.Fatalf("unexpected form-action sources: %q", sources)
 	}
+	if !strings.HasSuffix(page.Header().Get("Content-Security-Policy"), connectorConsentCSP) {
+		t.Fatal("consent page must allow only its own project picker script")
+	}
 	action, fields, options := consentControls(t, page)
 	if !slices.Contains(options, project.Namespace) {
 		t.Fatal("project missing from consent form")

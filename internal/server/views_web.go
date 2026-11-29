@@ -12,14 +12,19 @@ import (
 
 // The Kioku settings script runs in the parent page. Generated content is
 // rendered in a sandboxed frame with its own stricter policy.
-var viewSettingsCSP = func() string {
-	script, err := webFiles.ReadFile("scripts/view-settings.js")
+var viewSettingsCSP = "; connect-src 'self'; script-src " + scriptHash("view-settings.js")
+
+// The consent page script only filters and toggles its checkboxes; it needs no connections.
+var connectorConsentCSP = "; script-src " + scriptHash("connector-consent.js")
+
+func scriptHash(name string) string {
+	script, err := webFiles.ReadFile("scripts/" + name)
 	if err != nil {
 		panic(err)
 	}
 	digest := sha256.Sum256(script)
-	return "; connect-src 'self'; script-src 'sha256-" + base64.StdEncoding.EncodeToString(digest[:]) + "'"
-}()
+	return "'sha256-" + base64.StdEncoding.EncodeToString(digest[:]) + "'"
+}
 
 type viewPageItem struct {
 	Slug, Title, Status, Error string

@@ -123,7 +123,7 @@ func TestSessionSelect(t *testing.T) {
 			exe, _ := os.Executable()
 			want := "# " + a.Dir + "/wiki/index.md\n# Index\n# " + a.Dir + "/wiki/overview.md\n# Overview\n" +
 				"Kioku: Selected org/project (P=" + a.Dir + "). Any Wiki entry shown above is from " + a.Dir + "/wiki/. Read the relevant pages starting at index.md when it is available.\n" +
-				"Start your reply with one line in the user's language naming org/project, why you selected it, and what you actually read. Report a pending pull, an outdated local copy, or a missing entry as such. Say you loaded the Wiki only after reading it. If the user corrects the selection, run " + kiokuCommand(exe, defaultServer) + " -n <namespace> session select for their project."
+				"Start your reply with one line in the user's language naming org/project, why you selected it, and what you actually read. Report a pending pull, an outdated local copy, or a missing entry as such. Say you loaded the Wiki only after reading the relevant current pages. If the user corrects the selection, run " + kiokuCommand(exe, defaultServer) + " -n <namespace> session select for their project."
 			result := sessionPullSuccess
 			if tc.failure || tc.broken {
 				want += "\n" + sessionPullFailedContext

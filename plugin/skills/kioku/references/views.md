@@ -1,9 +1,9 @@
-# View の設定と生成
+# Configure and generate Views
 
-1. HTML の View は、プロンプトを書く前に [出力規則](view-output.md) を読む。プロンプトには表示したい項目、Wiki の根拠、表示順、必要な任意ファイルを書く。まず数段落か短い箇条書きにまとめる。
-2. 対象プロジェクトは通常の選択手順で確定し、`kioku -n NAMESPACE view list` で slug を確認する。`kioku -n NAMESPACE view show SLUG` で現在の設定と直近の生成状態を読む。
-3. プロジェクト所有者のログインで、UTF-8 のプロンプトをファイルに保存し、`kioku -n NAMESPACE view set --prompt-file FILE SLUG` を実行する。既存 View のタイトルはそのまま使う。新規 View の作成は Web のプロジェクト画面から行う。予約 slug `wiki` は Wiki の Markdown の整理方法を設定する。HTML の出力規則はほかの View に適用する。
-4. `kioku -n NAMESPACE generate --wait` でプロジェクトの生成を待つ。Wiki の処理後、残りの予算で View が作成順に生成される。既に Wiki があり、inbox が空でも通常の View は生成できる。Wiki のプロンプトは次に Wiki が生成されるときに使われる。失敗した View の後にある View はスキップされる。
-5. 待機出力の View ごとの状態とエラーを確認する。後から確認する場合は `view show SLUG`、生成全体を確認する場合は `job status JOB_ID` を使う。検証違反なら表示されたファイルと要素・属性をプロンプトで見直す。予算によるスキップや停止と、時間切れ、生成出力の検証違反を状態・理由で区別する。
+1. For an HTML View, read the [output rules](view-output.md) before drafting a prompt. Specify what to show, the Wiki evidence, the display order, and any optional files you need. Start with a few paragraphs or a short list.
+2. Confirm the project through the normal selection procedure and use `kioku -n NAMESPACE view list` to find the slug. Use `kioku -n NAMESPACE view show SLUG` to read the current settings and latest generation status.
+3. Using a project owner's login, save the UTF-8 prompt to a file and run `kioku -n NAMESPACE view set --prompt-file FILE SLUG`. Keep the existing View title. Create new Views on the web project page. The reserved slug `wiki` configures how the Wiki Markdown is organized. The HTML output rules apply to the other Views.
+4. Wait for project generation with `kioku -n NAMESPACE generate --wait`. After Wiki processing, Views are generated in creation order within the remaining budget. Regular Views can be generated even with an empty inbox if a Wiki already exists. The Wiki prompt is used the next time the Wiki is generated. Views after a failed View are skipped.
+5. Check the wait output for each View's status and errors. For a later check, use `view show SLUG`. For the whole generation, use `job status JOB_ID`. For validation errors, revise the prompt for the listed file, element, or attribute. Use the status and reason to distinguish skips or stops due to budget from a timeout or invalid generation output.
 
-コマンド例の `kioku` はプラグインが指定する CLI の絶対パスに置き換える。リモートの読み取りは `view_list`・`view_read` を使う。設定は、所有者が Web の「View の設定」から保存できる。
+Replace `kioku` in examples with the absolute CLI path provided by the plugin. For remote reads, use `view_list` and `view_read`. The owner can save settings under “View settings” on the web.

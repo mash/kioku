@@ -16,10 +16,10 @@ import (
 	"unicode/utf8"
 )
 
-const listHeaderText = "Kioku: project 未選択。最初のメッセージの namespace を優先する。候補に無い指定は %[2]s -n <namespace> session select で選ぶ。指定が無ければ各 description を確認する。候補を一意に選べるなら %[1]s -n <namespace> session select を実行する。［server: …］の行は %[1]s --server <server> -n <namespace> session select を使う。決められなければ %[2]s project list の \"general\": true の namespace を %[2]s -n <namespace> session select で選ぶ。select に失敗したら kioku skill の復旧手順に従う。［ヒント: trigger 語 …］は、メッセージかブランチ名に一致した語を示す。"
-const turnRuleText = "Kioku: %[1]s（wiki: %[2]s/wiki/、入口は index.md）。調べる時はここを grep する。PostToolUse は対象の呼び出しから取得元を queue に足す。queue の行はサーバーの受付を示さない。"
+const listHeaderText = "Kioku: No project selected. Prefer the namespace in the user's first message. If it is not listed, run %[2]s -n <namespace> session select. If none is specified, check each description. If exactly one candidate fits, run %[1]s -n <namespace> session select. For a [server: …] line, use %[1]s --server <server> -n <namespace> session select. If you cannot decide, find the namespace with \"general\": true in %[2]s project list and select it with %[2]s -n <namespace> session select. If selection fails, follow the recovery steps in the kioku skill. A [hint: trigger word(s) …] shows words matched in the message or branch name."
+const turnRuleText = "Kioku: %[1]s (Wiki: %[2]s/wiki/, entry: index.md). Search here with grep when investigating. PostToolUse adds sources from eligible tool calls to the queue. A queue entry does not mean the server accepted the source."
 const failedPullText = "The last pull failed. Treat the local copy as outdated and follow the recovery steps in the kioku skill."
-const startHookText = "Kioku: この会話で選んだ project があれば保持する。未選択なら、hook が最初のメッセージを trigger 語に照合する。1 project だけに当たれば hook が選び、Wiki の入口を渡す。ほかの時は hook に示された CLI の絶対パスと手順に従う。対象が一意に決まらなければ、ユーザーに聞かずにアカウントの General を選ぶ。\n"
+const startHookText = "Kioku: Keep any project already selected in this conversation. If none is selected, the hook matches the first message against trigger words. If exactly one project matches, the hook selects it and provides the Wiki entry. Otherwise, follow the hook's instructions and use the absolute CLI path it provides. If no project can be determined unambiguously, choose the account's General without asking the user.\n"
 
 func candidateTestDir(t *testing.T) string {
 	t.Helper()
@@ -115,6 +115,7 @@ func TestPromptHookAcceptanceExamples(t *testing.T) {
 		{name: "E21_list_limit", prompt: "続けて", many: true},
 		{name: "E23_two_triggers", prompt: "Tesla の充電が止まる件"},
 		{name: "E24_auto_select", prompt: "Tesla のログを見て", auto: "org/a"},
+		{name: "I25_multiple_trigger_words", prompt: "Tesla の車両ログを見て", auto: "org/a"},
 		{name: "single_trigger_auto_selects_with_other_namespace", prompt: "Tesla の件は `org/b` を使って", auto: "org/a"},
 		{name: "E26_without_wiki", prompt: "Tesla", auto: "org/a", noWiki: true},
 		{name: "E27_word_boundary", prompt: "teslax のログ"},
@@ -133,6 +134,9 @@ func TestPromptHookAcceptanceExamples(t *testing.T) {
 			home := sessionTestEnv(t)
 			cwd := candidateTestDir(t)
 			ps := []projectEntry{{Server: defaultServer, Namespace: "org/a", Path: t.TempDir(), Description: "A 案件の説明", Triggers: []string{"tesla"}}, {Server: defaultServer, Namespace: "org/b", Path: t.TempDir(), Triggers: []string{"充電"}}}
+			if tc.name == "I25_multiple_trigger_words" {
+				ps[0].Triggers = append(ps[0].Triggers, "車両")
+			}
 			if tc.other {
 				ps[0].Server = "https://other.example"
 			}
@@ -195,8 +199,8 @@ func TestPromptHookAcceptanceExamples(t *testing.T) {
 			got := runPromptHook(t, input)
 			if tc.name == "I13_other_server" {
 				defaultSelect := testKiokuCommand(defaultServer) + " -n <namespace> session select"
-				if !strings.Contains(got, "利用者が示した project で "+defaultSelect) ||
-					!strings.Contains(got, "利用者のメッセージに別の namespace の明示指定があれば、"+defaultSelect+" で選び直す。") {
+				if !strings.Contains(got, "If the user corrects the project, run "+defaultSelect+" for their project.") ||
+					!strings.Contains(got, "If the user\x27s message explicitly names another namespace, reselect it with "+defaultSelect+".") {
 					t.Fatal("correction carries selected server", got)
 				}
 				command := testKiokuCommand("https://other.example")
@@ -234,7 +238,17 @@ func TestPromptHookAcceptanceExamples(t *testing.T) {
 				if err != nil || log != filepath.Join(p.Path, ".kioku/pull.log") || logInfo.Mode().Perm() != 0600 {
 					t.Fatal(log, err)
 				}
-				if !strings.Contains(got, "理由: trigger 語 "+p.Triggers[0]) || !strings.Contains(got, testTurnRule(p.Namespace, p.Path, p.Server)) {
+				if !strings.Contains(got, "using trigger word(s) "+p.Triggers[0]) || !strings.Contains(got, testTurnRule(p.Namespace, p.Path, p.Server)) {
+					t.Fatal(got)
+				}
+				if tc.name == "I25_multiple_trigger_words" && !strings.Contains(got, "using trigger word(s) tesla, 車両") {
+					t.Fatal(got)
+				}
+				if !strings.Contains(got, "The background pull is still running.") ||
+					!strings.Contains(got, "Start your reply with one line in the user's language") ||
+					!strings.Contains(got, "Say you loaded the Wiki only after reading the relevant current pages.") ||
+					!strings.Contains(got, "If the pull is pending, only an outdated copy is available, or the entry is missing, report that instead.") ||
+					strings.Contains(got, "Kioku: loaded") {
 					t.Fatal(got)
 				}
 				if tc.noWiki {

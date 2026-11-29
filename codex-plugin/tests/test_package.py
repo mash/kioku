@@ -60,6 +60,13 @@ class PackageTests(unittest.TestCase):
                 self.assertFalse(any('/.claude-plugin/' in m.name for m in members))
                 hook = next(m for m in members if m.name.endswith('/hooks/session-start.sh'))
                 self.assertEqual(hook.mode & 0o111, 0o111)
+                for item in members:
+                    if item.isfile() and ('/skills/kioku/' in item.name or item.name.endswith('/prompts/session-start.txt')):
+                        with tar.extractfile(item) as stream:
+                            text = stream.read().decode('utf-8')
+                        for literal in ('file:///絶対パス', '--description "説明"', '[Feedback] Wiki のリンクが付かなかった'):
+                            text = text.replace(literal, '')
+                        self.assertNotRegex(text, r'[\u3040-\u30ff\u3400-\u9fff]', item.name)
         manifest = json.loads((plugin / '.codex-plugin/plugin.json').read_text())
         self.assertEqual(manifest['version'], VERSION[1:])
         self.assertTrue(manifest['requires_local_executor'])
@@ -79,11 +86,11 @@ class PackageTests(unittest.TestCase):
                 self.assertNotIn(forbidden, text)
             self.assertNotIn('Claude', text.replace('Claude Code', '').replace('Claude Chat', ''))
         text = (plugin / 'skills/kioku/SKILL.md').read_text()
-        self.assertIn('原本の HTTPS', text)
+        self.assertIn('original HTTPS URL', text)
         self.assertIn('426', text)
         self.assertIn('checksum', text)
-        self.assertIn('Claude Code 以外の local mode', text)
-        self.assertIn('remote mode は queue を使わず', text)
+        self.assertIn('local mode outside Claude Code', text)
+        self.assertIn('Remote mode does not use the queue.', text)
         self.assertIn('put file:///絶対パス', text)
         self.assertNotIn('queue add', text)
         self.assertNotIn('--plugin-root', text)
@@ -91,11 +98,11 @@ class PackageTests(unittest.TestCase):
         self.assertNotIn('--now', text)
         self.assertIn('[views.md](references/views.md)', text)
         selection = (plugin / 'skills/kioku/references/selection.md').read_text()
-        self.assertIn('Claude Code では、選んだ対象以外を先に pull', selection)
+        self.assertIn('In Claude Code, pull all other projects first', selection)
         capture = (plugin / 'skills/kioku/references/capture.md').read_text()
-        self.assertIn('Claude Code の capture セッションでは', capture)
-        self.assertIn('標準出力の1行目は実際の保存先', capture)
-        self.assertIn('`title:` を1行で出す', capture)
+        self.assertIn('In a Claude Code capture session', capture)
+        self.assertIn('The first stdout line is the actual path.', capture)
+        self.assertIn('`title:` on one line', capture)
         remote = (plugin / 'skills/kioku/references/remote.md').read_text()
         self.assertNotIn('1000', remote)
         self.assertIn('source_url: kioku:local', remote)
@@ -192,6 +199,34 @@ class PackageTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             pkg.adapt_selection('## changed upstream\n')
 
+    def test_capture_keeps_result_tokens_and_packaging_requires_unique_markers(self):
+        source = ROOT / 'plugin/skills/kioku'
+        for path, adapt, markers in [
+            ('SKILL.md', pkg.adapt_skill, [
+                'In the plugin, write the following path as the CLI command name',
+                '- **local mode**',
+                '  In chat and Cowork, point to the plugin’s Connectors tab',
+                'For example, Claude Code uses',
+            ]),
+            ('references/selection.md', pkg.adapt_selection, [
+                '3. If there is no valid credential and `CLAUDE_CODE_REMOTE_SESSION_ID`',
+                '4. If there is no valid credential and this is a local terminal',
+                '- If the CLI is missing from the CLI path',
+                '## Without the plugin (Codex and similar clients)',
+                '## Scope of shared records',
+            ]),
+        ]:
+            with self.subTest(path=path, count=1):
+                text = (source / path).read_text()
+                self.assertNotEqual(adapt(text), text)
+            for marker in markers:
+                self.assertEqual(text.count(marker), 1, marker)
+                for count in (0, 2):
+                    with self.subTest(path=path, marker=marker, count=count):
+                        broken = text.replace(marker, (marker + '\n') * count)
+                        with self.assertRaises(ValueError):
+                            adapt(broken)
+
     def test_launcher_preserves_args_cwd_and_exit_code(self):
         plugin = self.build()
         result = subprocess.run([str(plugin / 'bin/kioku'), '-C', 'path with spaces', 'a;$(echo no)'],
@@ -236,16 +271,29 @@ class PackageTests(unittest.TestCase):
         plugin = self.build()
         # Delete binaries: hook must not need executable code or network to remind.
         shutil.rmtree(plugin / 'libexec')
-        for source in ['startup', 'resume', 'compact', 'fork', 'clear']:
-            result = subprocess.run(['sh', str(plugin / 'hooks/session-start.sh')],
-                                    input=json.dumps({'source': source}), text=True, capture_output=True)
-            self.assertEqual(result.returncode, 0)
-            self.assertIn(str(plugin / 'bin/kioku'), result.stdout)
-            self.assertIn('do not repeat a completed pull', result.stdout)
-            self.assertIn('has not authenticated', result.stdout)
-            self.assertNotIn('cwd=', result.stdout)
+        hook = ['sh', str(plugin / 'hooks/session-start.sh')]
+        for locale in ('en_US.UTF-8', 'ja_JP.UTF-8'):
+            env = dict(os.environ, LC_ALL=locale)
+            for source in ['startup', 'resume', 'compact', 'fork', 'clear']:
+                with self.subTest(locale=locale, source=source):
+                    result = subprocess.run(hook, input=json.dumps({'source': source}), env=env,
+                                            text=True, capture_output=True, check=True)
+                    self.assertIn(str(plugin / 'bin/kioku'), result.stdout)
+                    self.assertIn('do not repeat a completed pull', result.stdout)
+                    self.assertIn('has not authenticated', result.stdout)
+                    self.assertIn("one line in the user's language", result.stdout)
+                    self.assertIn('only if you read the relevant current pages', result.stdout)
+                    self.assertNotIn('cwd=', result.stdout)
+                    self.assertNotRegex(result.stdout, r'[\u3040-\u30ff\u3400-\u9fff]')
         config = json.loads((plugin / 'hooks/hooks.json').read_text())
         self.assertEqual(list(config['hooks']), ['SessionStart'])
+        (plugin / 'bin/kioku').unlink()
+        for locale in ('en_US.UTF-8', 'ja_JP.UTF-8'):
+            result = subprocess.run(hook, env=dict(os.environ, LC_ALL=locale),
+                                    text=True, capture_output=True, check=True)
+            self.assertIn(str(plugin / 'bin/kioku'), result.stdout)
+            self.assertIn('Report this and reinstall', result.stdout)
+            self.assertNotIn('do not repeat a completed pull', result.stdout)
 
 
 if __name__ == '__main__':

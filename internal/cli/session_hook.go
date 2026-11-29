@@ -87,6 +87,9 @@ func (a *App) sessionStartHook(in sessionHookInput, path, prompts string, now ti
 		if path != "" {
 			s, _ := readSession(path, now)
 			additionalContext = sessionContext(s)
+			if s != nil && s.LastPullResult == sessionPullNone {
+				additionalContext += " If a background pull is already running, let it finish instead of starting another."
+			}
 		}
 	}
 	if path != "" {
@@ -266,8 +269,13 @@ func autoSelect(in sessionHookInput, p projectEntry, words []string, prompts str
 	}
 	if !localCopy && s.LastPullResult != sessionPullFailure {
 		tail = "The background pull is still running. Read " + filepath.Join(p.Path, "wiki/index.md") + " when it appears.\n" + tail
-	} else if len(files) == 0 {
-		tail = missingEntryContext(vars["wiki"]) + "\n" + tail
+	} else {
+		if s.LastPullResult == sessionPullNone {
+			tail += "\n" + sessionPullPendingContext
+		}
+		if len(files) == 0 {
+			tail = missingEntryContext(vars["wiki"]) + "\n" + tail
+		}
 	}
 	return fitEntry(files, tail, contextLimit)
 }

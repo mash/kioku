@@ -1,188 +1,187 @@
-# 原資料の送信
+# Submit source material
 
-## Claude Code の取り込み
+## Capture in Claude Code
 
-PostToolUse が、選択中で書き込み可能な project の queue に、対象ツールの取得元を追加する。本文は queue に書かない。対象は WebFetch、Artifact の読み取りと公開の成功、GitHub Issue/PR の閲覧、読み取り系 MCP ツール。親は手動で登録・起動しない。手元の状態は `kioku status` で確認する。今すぐ送りたい場合は次の起動契機を案内する。
+PostToolUse adds sources from eligible tools to the queue of the selected writable project. It does not store the body in the queue. Eligible calls include WebFetch, successful Artifact reads and publishes, reads of GitHub Issues and PRs, and read-only MCP tools. The parent does not register sources or launch capture manually. Check local state with `kioku status`. If the user wants immediate submission, tell them when capture will next be triggered.
 
-Stop と SessionEnd は選択先を、SessionStart は登録済みの全 project を確認する。queued が1件以上で有効なロックがなければ capture を起動する。Stop と SessionStart は起動失敗と failed を通知し、SessionEnd は通知しない。ロックは全行の結果がそろうか30分で解除・失効する。
+Stop and SessionEnd check the selected project. SessionStart checks all registered projects. If there is at least one queued item and no valid lock, the hook launches capture. Stop and SessionStart report launch failures and failed items. SessionEnd does not notify. The lock is released when all rows have results, or expires after 30 minutes.
 
-capture は起動時の手順に従い、一時ディレクトリ内だけで読む・書く。公開 HTTPS の `capture fetch` は同一ホストへの HTTPS 転送9回まで、20 MiB、30秒に限る。GitHub の blob から raw への取得は例外で、原本 URL は blob のままとする。認証付き資料は snapshot の範囲で許可されたコネクターから原本を読む。許可が無ければ未保存とし、許可を広げない。
+Capture follows the launch instructions and reads and writes only in the temporary directory. For public HTTPS, `capture fetch` allows up to nine HTTPS redirects on the same host, 20 MiB, and 30 seconds. Fetching a GitHub blob through a raw URL is an exception. The original URL remains the blob URL. Read authenticated originals through connectors permitted for the snapshot. If not permitted, report the source as unsaved and do not broaden permissions.
 
-標準出力の1行目は実際の保存先。HTML は本文を Markdown に変換して `.md` に保存し、その他の形式はバイト列を変更しない。`fetched_at:` と、有効な場合の `last_modified:` に続き、HTML では空でなく300文字以内の候補があれば `title:` を1行で出す。`<title>` を優先し、条件を満たさなければ本文の最初の `<h1>` を使う。ファイルを最後まで読み、これらのメタデータを送信用 frontmatter に使う。
+The first stdout line is the actual path. HTML is converted to Markdown and saved as `.md`. Other formats are left byte-for-byte unchanged. After `fetched_at:` and a valid `last_modified:`, HTML output includes `title:` on one line if a nonempty candidate of up to 300 characters exists. Prefer `<title>`, falling back to the first `<h1>` if it meets the conditions. Read the file in full and use this metadata in the submission frontmatter.
 
-各行で `accepted`（HTTP 202 確認）、`unsaved`（取得または受付の失敗）、`skipped`（資料でないか原本 HTTPS URL を特定できない）の結果を一度返す。unsaved と skipped には理由を書く。unsaved と結果なしは合計2回まで試行する。受付は `capture.log` や `claude logs <id>` の source_url で確かめる。登録・起動は受付や Wiki 生成ではない。保存禁止の扱いは [SKILL.md](../SKILL.md) に従う。
+Report exactly one result per row: `accepted` (HTTP 202 confirmed), `unsaved` (retrieval or submission failed, or HTTP 202 was unconfirmed), or `skipped` (not a document or no identifiable original HTTPS URL). Give a reason for unsaved and skipped. Do not retry in the same capture session. Unsaved items and items with no result can be attempted up to twice in total across sessions. Confirm acceptance from the source_url in `capture.log` or `claude logs <id>`. Registration or launch does not mean acceptance or Wiki generation. For requests not to save, follow [SKILL.md](../SKILL.md).
 
-## 原本 URL の無い Markdown
+## Markdown without an original URL
 
-local mode では `kioku -n NAMESPACE put file:///絶対パス` を使う。frontmatter は省略でき、書く場合の source_url は `kioku:local` とする。CLI は送信用の updated_at にファイルの mtime を用い、原本は変更しない。
-remote mode では `source_url: kioku:local` を frontmatter に書く。MCP は受信時刻を updated_at に使う。手順は [remote.md](remote.md) を参照する。
-受け取ったローカルキーの全文を利用者に示す。本文を変えて送ると別のキーになる。古い資料は元のキーで削除する。
+In local mode, use `kioku -n NAMESPACE put file:///絶対パス`, replacing the path placeholder with the file's absolute path. Frontmatter is optional. If present, use `kioku:local` for source_url. The CLI uses the file's mtime for the submitted updated_at without changing the original.
+In remote mode, write `source_url: kioku:local` in the frontmatter. MCP uses the receive time as updated_at. See [remote.md](remote.md) for the procedure.
+Show the user the full local key returned. Submitting modified content produces a different key. Use the original key to delete the old material.
 
-## 共通の取得規則
+## Common retrieval rules
 
-ユーザー自身の Claude が、コネクターや CLI（コマンドラインの操作ツール）で原文を読む。
-手元のファイルやユーザーが貼った本文も使える。サーバーは原資料を取得しない。
+The user's own Claude reads the original through connectors or the CLI (command-line tool).
+Local files and text supplied by the user are also usable. The server does not retrieve source material.
 
-1. 原文の全文を読み、Markdown にする。要約せず、見出し・箇条書き・表・コードを保つ。
-   検索結果やプレビューで止めず、続きのページと子要素を最後まで読む。
-   資料の一部をなす添付も取得する。リンクだけでは本文の取得と扱わない。
-   無関係なリンク先まで巡回しない。
-   ページ・シート・画像・添付を列挙し、抽出結果の件数と範囲を照合する。
-   会話・コメント・レビューは全件を時刻順に並べ、作成者と時刻を付ける。
-2. 題名や frontmatter を追加する前に、原文自身の題名と本文で資料の実体を確認する。
-   JavaScript の読み込み待ち画面、ボット確認、Cookie 同意の壁を本文と扱わない。
-   ログイン画面、404、権限エラー、題名だけの画面も除く。
-   HTTP（Web 通信の規約）の応答が 200 でも、本文を確認する。
-   実体や全文を取得できなければ別の方法を試し、使える場合はブラウザー自動操作も試す。
-   補えなければ送信せず、欠落範囲と未保存を伝える。容量による切り詰めは後述する。
-3. 原本 URL がある資料の送信用 frontmatter（先頭のメタデータ）をファイルの最上部に1ブロックだけ置く。
-   YAML（構造化データの記法）で次の5キーを各1回書く。
-   `source_url` は原本の URL（資料のアドレス）、`title` は原文から確認した題名とする。
-   `fetched_at` は取得日時、`version` は版の識別子か最終更新日時とする。
-   `updated_at` は手順4で確認する原本の最終更新日時とする。
-   版がなければ `version` に取得日時を書く。日時にはタイムゾーンを付ける。
-   サーバーは `source_url` と `updated_at` を必須とする。
-   原文の frontmatter は本文内のコードフェンスに保ち、送信用のキーに混ぜない。
-   除外・欠落・切り詰めの範囲と理由は、frontmatter 直後の本文冒頭に列挙する。
-   注記の後に題名の見出しを置き、その直後に原本の時刻を箇条書きで書き、その後に原文を置く。
-   欠落の注記だけで取得失敗を許容しない。
-4. **原本の時刻を、原本ごとにメタデータから取る。**
-   原文に日付が書いていなくても、取得元の API や画面のメタデータから取る。
-   最終更新日時は frontmatter の `updated_at` に書く。
-   本文の箇条書きには作成日時、状態が変わった日時と、その時点の状態を書く。
-   状態の変化の例は、マージ、クローズ、公開、承認、リリース、決定である。
-   例: PR は `createdAt`・`updatedAt`・`mergedAt`・`closedAt` と `state`、
-   Notion は作成と最終更新の日時、Slack は各メッセージと最後の返信の時刻とする。
-   `updated_at` は必ず書く。外部の Web ページのように原本に更新時刻のメタデータが無ければ、
-   取得日時を `updated_at` に書き、本文冒頭に「updated_at は取得日時」と注記する。
-   値は RFC 3339（日時の標準形式）のオフセット付き日時とする。例は `+09:00` や `Z`（UTC）。
-   ほかの時刻が取れなければ、省かず「不明」と書く。日時にはタイムゾーンを付ける。
-   frontmatter の `version` だけに頼らない。Wiki は `updated_at` と本文の時刻で事実の時点と順序を決める。
-5. 拡張子を `.md`、文字コードを UTF-8（Unicode の文字コード方式）にする。
-   下記の検証に失敗した場合は、送信せず未保存と伝える。原本に公開 URL がない資料には上のローカル資料の手順を使う。
-   代わりの URL を捏造・改変せず、URL を得るためだけに原本を公開しない。
+1. Read the entire original and convert it to Markdown. Preserve headings, lists, tables, and code without summarizing.
+   Go beyond search results and previews. Read all subsequent pages and child items.
+   Retrieve attachments that are part of the source. A link alone does not count as retrieving content.
+   Do not browse unrelated links.
+   List the pages, sheets, images, and attachments, and compare their count and scope with the extraction.
+   Arrange all conversations, comments, and reviews in chronological order with authors and timestamps.
+2. Before adding a title or frontmatter, verify the actual document using the title and body of the original.
+   Do not treat JavaScript loading screens, bot checks, or cookie-consent walls as the body.
+   Also reject sign-in screens, 404s, permission errors, and pages showing only a title.
+   Check the body even if the HTTP response status is 200.
+   If you cannot retrieve the document or full text, try another method, including browser automation if available.
+   If you cannot fill the gaps, do not submit. Report the missing scope and that it was not saved. The size limit is handled below.
+3. For sources with an original URL, put a single block of submission frontmatter at the very top of the file.
+   Write each of these five YAML keys once.
+   Set `source_url` to the URL of the original and `title` to the title verified from the original.
+   Set `fetched_at` to the fetch time and `version` to the version identifier or last update time.
+   Set `updated_at` to the original's last update time as verified in step 4.
+   If there is no version, use the fetch time as `version`. Include a time zone on timestamps.
+   The server requires `source_url` and `updated_at`.
+   Keep the original frontmatter in a fenced code block in the body. Do not mix its keys into the submission frontmatter.
+   List the scope and reasons for exclusions, gaps, or truncation at the start of the body, immediately after the frontmatter.
+   After those notes, put the title heading, then the original timestamps in a list, then the original text.
+   A note about a gap does not excuse incomplete retrieval.
+4. **Get the timestamps for each original from its metadata.**
+   Use metadata from the source's API or interface even if the body has no dates.
+   Write the last update time as `updated_at` in frontmatter.
+   In the body, list the creation time, the times of state changes, and the state at each of those times.
+   Examples of state changes include merging, closing, publishing, approval, release, and a decision.
+   For a PR, use `createdAt`, `updatedAt`, `mergedAt`, `closedAt`, and `state`.
+   For Notion, use the creation and last update times. For Slack, use each message's timestamp and the final reply's timestamp.
+   Always include `updated_at`. If the original has no update-time metadata, as with some external web pages, use the fetch time as `updated_at` and note this at the start of the body.
+   Use RFC 3339 timestamps with explicit offsets, such as `+09:00` or `Z` (UTC).
+   If another timestamp cannot be determined, mark it unknown rather than omitting it. Include the time zone for timestamps.
+   Do not rely on frontmatter `version` alone. The Wiki uses `updated_at` and the timestamps in the body to determine when and in what order facts occurred.
+5. Use the `.md` extension and UTF-8 encoding.
+   If a validation check below fails, do not submit and report it as unsaved. For sources with no public original URL, follow the local-source procedure above.
+   Do not invent or alter substitute URLs, or publish an original just to obtain a URL.
 
 ```markdown
 ---
 source_url: "https://example.com/docs/design"
-title: "設計資料"
+title: "Design document"
 fetched_at: "2026-11-08T10:00:00+09:00"
 version: "2026-11-07T18:00:00+09:00"
 updated_at: "2026-11-07T18:00:00+09:00"
 ---
-# 設計資料
+# Design document
 
-- 作成: 2026-11-01T09:00:00+09:00
-- 状態: 承認済み（2026-11-07T18:00:00+09:00）
+- Created: 2026-11-01T09:00:00+09:00
+- Status: Approved (2026-11-07T18:00:00+09:00)
 
-原文の全文
+Full original text
 ```
 
-同じ資料の置き換えと削除の鍵には `source_url` を使う。
-原本 URL は送信者の申告である。ローカルキーはサーバーが作る。サーバーは本文と原本の一致を検証しない。
+Use `source_url` as the key for replacing or deleting the same material.
+The sender declares the original URL. The server creates local keys. The server does not verify that the submitted text matches the original.
 
-## 送信前の確認
+## Check before submitting
 
-どの資料も次の条件を満たすか確認する。満たせなければ送信せず、未保存と伝える。
+Check each source against these requirements. If a requirement cannot be met, do not submit and report it as unsaved.
 
-- 原本 URL がある場合は HTTPS（暗号化した HTTP）で、ホストがあり、4,096 バイト以下とする。
-  ユーザー情報（ユーザー名・パスワード）、タブ、改行は含めない。サインインが必要な URL でもよい。識別子としての検査と、取得の制限を区別する。
-- 送信本文は有効な UTF-8 とし、NUL（ゼロ文字）を含めない。
-  原文の本文は空白だけではなく、題名やエラー表示以外の内容を含むことを確認する。
-  YAML パーサーで記述済みの frontmatter を検証し、重複がないことを確認する。原本 URL がある資料は5キーの値が揃っていることを確認する。
-  原本 URL のある資料の `updated_at` はオフセット付きの RFC 3339 形式とする。
-  ファイル送信の `source_url` と `updated_at` は frontmatter だけに書き、送信引数にしない。
-  トップレベルの `source_url` 引数は削除専用とする。
-- 両モードとも、サーバーは要求を Go の `encoding/json` で再エンコードする。
-  JSON（データ交換形式）の要求上限は 1 MiB（1,048,576 バイト）とする。
-  安全側の計測では、`content`・`name` の UTF-8 バイト数を合計する。
-  `content` には frontmatter と注記も含める。各値の文字に次の増分を加える。
-  `<`・`>`・`&`・引用符 `"`・バックスラッシュ・U+0000〜U+001F は1文字につき5バイト加える。
-  U+2028・U+2029（Unicode の行・段落区切り）は1文字につき3バイト加える。
-  要求の構造用に1,024バイトを加え、合計を 900 KiB（921,600 バイト）未満にする。
-  900 KiB 以上なら本文の末尾を文字・段落の境界で切り詰め、本文冒頭に範囲と理由を書く。
-  題名と原文の構造を保ち、注記も含めて再計測する。同じ URL に分割して送信しない。
-  計測できず、この上限未満と確認できない場合は送信しない。
+- If there is an original URL, it must use HTTPS, have a host, and be at most 4,096 bytes.
+  It must not include user information (username or password), tabs, or newlines. It may require sign-in. Distinguish validation as an identifier from restrictions on retrieving it.
+- The submission text must be valid UTF-8 and contain no NUL characters.
+  Verify that the original body contains more than whitespace, a title, or an error message.
+  Validate the frontmatter with a YAML parser and check for duplicates. For a source with an original URL, verify that all five keys have values.
+  For a source with an original URL, `updated_at` must be an RFC 3339 timestamp with an explicit offset.
+  For file submissions, write `source_url` and `updated_at` only in frontmatter, not as submission arguments.
+  Use the top-level `source_url` argument only for deletion.
+- In both modes, the server re-encodes requests with Go's `encoding/json`.
+  The JSON request limit is 1 MiB (1,048,576 bytes).
+  For a conservative estimate, add the UTF-8 byte counts of `content` and `name`.
+  Include frontmatter and notes in `content`. Increase the count for characters in each value as follows.
+  Add five bytes per `<`, `>`, `&`, double quote `"`, backslash, or U+0000–U+001F character.
+  Add three bytes per U+2028 or U+2029 character (Unicode line and paragraph separators).
+  Add 1,024 bytes for the request structure and keep the total below 900 KiB (921,600 bytes).
+  At 900 KiB or above, truncate the end of the body at a character or paragraph boundary. Note the scope and reason at the start of the body.
+  Keep the title and original structure, then remeasure with the note included. Do not split a submission into several requests for the same URL.
+  If you cannot measure and confirm that it is below the limit, do not submit.
 
-## ソースごとの例
+## Examples by source
 
-例にない資料も共通の取得規則に従う。
+Follow the common retrieval rules for sources not listed here too.
 
-- **GitHub のファイル**: capture セッションではスナップショットの `https://github.com/O/R/blob/REF/PATH` を `source_url` とし、capture プロンプトに記載されたコマンド行をそのまま実行する。CLI が対応する raw URL に変換する。
-  REF が SHA なら `version` はその SHA とする。ブランチ参照なら `version` は REF とし、本文に「SHA は固定していない」と明記して保存する。SHA 未固定だけを理由に未保存にしない。
-  その他の環境では commit SHA（コミット識別子）を確定して同じ版の原文を読む。`source_url` は SHA を含む `blob` URL、`version` は SHA とし、`gh api 'repos/O/R/contents/PATH?ref=SHA' -H 'Accept: application/vnd.github.raw+json'` も使える。
-- **GitHub の Issue**: 題名、本文、全コメントを含める。
-  例: `gh issue view N --repo O/R --json title,body,author,createdAt,updatedAt,url,comments`。
-- **GitHub の Pull Request（PR、変更の提案）**: 題名、本文、全コメント・レビューを含める。
-  例: `gh pr view N --repo O/R --json title,body,author,createdAt,updatedAt,url,comments,reviews,changedFiles`。
-  capture セッションでは `gh pr diff N --repo O/R` で差分を読み、変更ファイルの一覧は `gh pr view N --repo O/R --json files` で確認する。
-  その他の環境では変更ファイルを `gh api --paginate repos/O/R/pulls/N/files` で全ページ読む。
-  ファイル一覧の件数を `changedFiles` と照合する。capture セッションで `gh pr view --json files` が上限に達して差が残る場合は、本文に欠落件数を明記して put する。その他の環境で補っても差が残れば、欠落件数と未保存を伝える。
-  capture セッションでは gh api を使わない。`gh pr view` で PR 本文と会話を取得して保存し、文書に「行コメントは未取得」と明記する。
-  その他の環境では行コメントを `gh api --paginate repos/O/R/pulls/N/comments` で読み、ファイル名と行を付ける。
-  古い行コメントには元の行と版を付ける。変更ファイルの一覧は含め、diff は送信しない。
-  Issue と PR はコメント・レビューの件数も照合する。省略分をページ送りで補うのは capture セッション以外の環境だけとする。capture セッションでは取得できなかった範囲を本文に明記する。
-- **Google Docs**: コネクターで全タブと入れ子のタブを読み、タブ名と本文を保つ。
-- **Slack**: スレッドの親メッセージと全返信を読む。返信リンクからも親スレッドを確認する。
-  スレッドの恒久リンクを `source_url` にする。
-- **Notion**: ページの子ブロックを再帰的に読み、最終更新日時を `version` と `updated_at` にする。
-  埋め込み・インラインのデータベース（`child_database`・リンクしたビュー）も読む。
-  表示ビューのフィルターと並び順を守り、対象行と関連プロパティを全ページ取得する。
-  タイトルだけで済ませず、対象外のデータベース全体やリレーション先を巡回しない。
-  ビュー条件や行を取得できなければ、共通規則に従って補い、補えなければ未保存と伝える。
-- **PDF（文書形式）・画像・添付**: 全ページ・画像・添付の一覧と抽出結果を照合する。
-  画像内の読める文字も転記し、ページ番号や添付名を保つ。読めない範囲を明記する。
-- **表計算**: 全シートを列挙し、関連する全シートのデータを読む。
-  値・数式のどちらを採用したか明記し、両方が必要なら両方を含める。
-  シート名・行列の見出しを保ち、除外シートと理由を本文冒頭に列挙する。
-- **公開 Web**: ページ本文を読み、ナビゲーションと広告を除く。
-  Claude Code の capture セッションでは、行ごとに記載された `capture fetch` コマンドを使い、標準出力の1行目が示すファイルを一時ディレクトリ内で読む。
-  その他の環境でシェルを使える場合は `curl -fsSL -- 'https://example.com/page'` などで原文を取得する。
-  WebFetch はモデルの要約を返すため使わない。他の取得ツールも全文か確認する。
-  読み込み待ちや要約・抜粋だけなら、共通規則に従って別の方法を試す。
+- **GitHub files**: In a capture session, use the snapshot's `https://github.com/O/R/blob/REF/PATH` as `source_url` and run the command line exactly as given in the capture prompt. The CLI converts the URL to the corresponding raw URL for retrieval.
+  If REF is a SHA, use it as `version`. If REF is a branch, use REF as `version` and note in the body that the SHA is not pinned. Do not mark it unsaved solely because the SHA is not pinned.
+  In other environments, resolve the commit SHA and read that revision. Use the `blob` URL containing the SHA as `source_url` and the SHA as `version`. You can use `gh api 'repos/O/R/contents/PATH?ref=SHA' -H 'Accept: application/vnd.github.raw+json'`.
+- **GitHub Issues**: Include the title, body, and all comments.
+  For example, `gh issue view N --repo O/R --json title,body,author,createdAt,updatedAt,url,comments`.
+- **GitHub pull requests (PRs)**: Include the title, body, all comments, and all reviews.
+  For example, `gh pr view N --repo O/R --json title,body,author,createdAt,updatedAt,url,comments,reviews,changedFiles`.
+  In a capture session, read the diff with `gh pr diff N --repo O/R` and check the changed-file list with `gh pr view N --repo O/R --json files`.
+  In other environments, read every page of changed files with `gh api --paginate repos/O/R/pulls/N/files`.
+  Compare the file count with `changedFiles`. In a capture session, if `gh pr view --json files` hits its limit and files are missing, note the missing count in the body and put the document. In other environments, if some remain missing after trying to fill the gaps, report the missing count and that the document was not saved.
+  Do not use gh api in a capture session. Retrieve and save the body and conversation with `gh pr view` and note in the document that inline comments were not retrieved.
+  In other environments, read inline comments using `gh api --paginate repos/O/R/pulls/N/comments` and include the file and line.
+  For outdated inline comments, include the original line and revision. Include the changed-file list, but do not submit the diff.
+  Also check the number of comments and reviews for Issues and PRs. Fill gaps by paging only outside capture sessions. In a capture session, note what could not be retrieved in the body.
+- **Google Docs**: Use the connector to read all tabs and nested tabs. Preserve the tab names and bodies.
+- **Slack**: Read the parent message and all thread replies. Follow reply links back to the parent thread as well.
+  Use the thread permalink as `source_url`.
+- **Notion**: Read page child blocks recursively and use the last update time for `version` and `updated_at`.
+  Read embedded and inline databases (`child_database` and linked views) as well.
+  Respect the view's filters and sort order, and retrieve every page of applicable rows and relevant properties.
+  Do not stop at the title or browse an entire out-of-scope database or its relations.
+  If you cannot retrieve the view conditions or rows, follow the common rules to fill gaps. If you cannot fill them, report that the material was not saved.
+- **PDFs, images, and attachments**: Compare the list of all pages, images, and attachments against the extraction.
+  Transcribe readable text in images and retain page numbers and attachment names. Note anything unreadable.
+- **Spreadsheets**: List every sheet and read the data in all relevant sheets.
+  State whether you used values or formulas, and include both when needed.
+  Keep sheet names and row and column headings. List excluded sheets and reasons at the start of the body.
+- **Public web pages**: Read the page body, excluding navigation and ads.
+  In a Claude Code capture session, use the `capture fetch` command listed for each row and read the file from the first stdout line inside the temporary directory.
+  In other environments with a shell, retrieve the original using, for example, `curl -fsSL -- 'https://example.com/page'`.
+  Do not use WebFetch because it returns a model summary. Verify that any other retrieval tool returns the full text.
+  If you only have a loading screen, summary, or excerpt, try another method under the common rules.
 
-## 共有範囲と送信
+## Sharing scope and submission
 
-Claude Code の local mode は PostToolUse の登録と [SKILL.md](../SKILL.md) のローカル Markdown・保存禁止の手順を使う。
-その他の環境では、重要文書を参照・作成した時、結論を変えた文書を確定した時に送信する。
-ユーザーが共有を許可した範囲で行い、機密・別チームの資料・保存禁止を除く。
-共有先が曖昧なら送信せず確認する。`auto_put:false` などの自動送信禁止を守る。
-操作の要約、イベント ID（識別子）、参照・取得失敗の記録を別の資料として送信しない。
-認証情報や署名 URL の秘密部分を保存しない。同じ会話で同じ文書の同じ版を二重に送信しない。
-字句修正、日常のコマンド出力、生成 Wiki の再読は送信の対象にしない。
+In Claude Code local mode, use PostToolUse registration and follow the local Markdown and do-not-save procedures in [SKILL.md](../SKILL.md).
+In other environments, submit when you consult or create an important document, or confirm one that changes the conclusion.
+Stay within the scope the user authorized. Exclude confidential material, other teams' material, and anything the user asked not to save.
+If the destination is unclear, confirm it before submitting. Honor restrictions on automatic submission such as `auto_put:false`.
+Do not submit summaries of operations, event IDs, or records of failed retrieval as separate material.
+Do not save credentials or secret parts of signed URLs. Do not submit the same version of a document twice in one conversation.
+Do not submit copy edits, routine command output, or rereads of the generated Wiki.
 
-remote mode は、本文を準備してから [remote.md](remote.md) の MCP（Model Context Protocol）で送信する。
-Claude Code の capture セッションは文の一時ディレクトリを使い、結果がそろったら CLI が削除する。
-Claude Code 以外の local mode は、`mktemp -d` を単独の Bash 呼び出しで実行して一時ディレクトリを作る。
-出力した絶対パスをそのまま書き、シェル変数や `$(...)` は使わない。
-そのディレクトリに原資料の Markdown を書き、`kioku -n "$NAMESPACE" put PATH` で送信する。
-`kioku` は [SKILL.md](../SKILL.md) の CLI のパス、`PATH` は `.md` ファイルの絶対パスを指す。
-`PATH` には実際の絶対パスをそのまま書く。受付状態を手元に記録しない。
-Claude Code の local mode では、CLI が状態ファイルに会話の選択を残す。
-状態ファイルの期限は最後の書き込みから30日とする。
-フックが状態ファイルを書くのは trigger 語の自動選択時だけにする。
-受付状態はサーバーで確認する。
-コマンドの成功を確認し、Kioku がファイルを受け付けたとユーザーに伝える。
-複数ファイルは CLI が1件ずつ送信する。途中で失敗した場合は、受付済みと未保存を分ける。
+In remote mode, prepare the body and submit via MCP (Model Context Protocol) as described in [remote.md](remote.md).
+In a Claude Code capture session, use the temporary directory from the prompt. The CLI removes it when all results are in.
+In local mode outside Claude Code, run `mktemp -d` as a standalone Bash invocation to create a temporary directory.
+Write the returned absolute path literally, without shell variables or `$(...)`.
+Write the source Markdown there and submit it with `kioku -n "$NAMESPACE" put PATH`.
+`kioku` means the CLI path from [SKILL.md](../SKILL.md), and `PATH` means the absolute path of the `.md` file.
+Write the actual absolute path as `PATH`. Do not store receipt status locally.
+In Claude Code local mode, the CLI saves the conversation's selection in a state file.
+The state file expires 30 days after the last write.
+The hook writes the state file only for automatic selection by trigger words.
+Check receipt status on the server.
+Verify the command succeeded, then tell the user Kioku accepted the file.
+The CLI submits multiple files one at a time. If one fails midway, distinguish accepted files from unsaved files.
 
-資料を取り除く依頼には `kioku -n "$NAMESPACE" delete SOURCE` を使う。
-`SOURCE` には取得元、原本 HTTPS URL、または完全なローカルキーを指定する。受付前の tool: は queue の行だけを消す。HTTPS URL は queue の行を消して、あわせてサーバーへ削除を依頼する。
-サーバーは次の生成で source ページと参照を除く。
+When asked to remove material, use `kioku -n "$NAMESPACE" delete SOURCE`.
+For `SOURCE`, use the captured source, original HTTPS URL, or complete local key. A tool: source that has not been accepted is only removed from the queue. An HTTPS URL is removed from the queue and a deletion request is sent to the server.
+In the next generation, the server removes the source page and references.
 
-## 失敗と鮮度
+## Failures and freshness
 
-読み取り専用なら put／delete を実行しない。
-原文を読めない場合は、全文と、原本 URL があれば URL も渡すようユーザーに頼む。
-権限不足・オフラインでは未保存と伝え、別アカウントや別プロジェクトに切り替えない。
-capture セッションでは status・version を実行しない。202 を確認できなければ理由付き unsaved とし、同じ capture セッションでは再送しない。
-`put file:` で受付成否が不明なら、本文を変えずに同じコマンドを実行し直せる。`put PATH` で受付成否が不明なら自動で再送せず、 `kioku -n "$NAMESPACE" status` のサーバーの inbox を確認する。
-項目がないだけでは、未受付と生成済みを区別できない。判別できなければ受付不明と伝える。
+With read-only credentials, do not run put or delete.
+If you cannot read the original, ask the user for the full text and the original URL, if there is one.
+When permissions are insufficient or you are offline, report that it was not saved. Do not switch accounts or projects.
+Do not run status or version in a capture session. If HTTP 202 is not confirmed, report unsaved with a reason. Do not retry in the same capture session.
+If acceptance of `put file:` is unclear, you may rerun the same command without modifying the body. If acceptance of `put PATH` is unclear, do not automatically resend. Check the server inbox through `kioku -n "$NAMESPACE" status`.
+An item missing from the inbox may not have been accepted or may already have been used for generation. If you cannot tell, report that acceptance is unknown.
 
-サーバーは原本の変更を取り直さない。更新時は Claude が全文を読み直して送信する。
-同じ `source_url` への送信では、サーバーは生成に使う前の項目を置き換える。
-生成中の項目は残し、新しい項目を次の生成に使う。
-サーバーは版を比較せず、後から受け付けた本文を使う。古い版でも新しい版を上書きする。
+The server does not refetch changed originals. For an update, Claude rereads the full text and submits it again.
+When a submission uses the same `source_url`, the server replaces an item not yet taken for generation.
+Items currently being used for generation are retained, and the new item is used in the next generation.
+The server does not compare versions. It uses the last accepted content, even if an older version overwrites a newer one.
 
-ファイルの put は inbox に受け付け、Wiki の生成を待たない。queue の queued はまだ受付前を示す。
-Wiki は最後の put の約 10 秒後の自動生成か、即時生成の依頼時の `kioku -n "$NAMESPACE" generate --wait` で更新する。
-`generate --wait` は生成完了後に pull する。受付だけで Wiki を生成したとは伝えない。
+A file put is accepted into the inbox without waiting for Wiki generation. A queued state in the queue means it has not yet been accepted.
+The Wiki updates automatically about 10 seconds after the last put, or with `kioku -n "$NAMESPACE" generate --wait` when the user requests immediate generation.
+`generate --wait` pulls after generation completes. Acceptance alone does not mean the Wiki was generated.

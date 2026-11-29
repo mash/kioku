@@ -12,6 +12,68 @@ import (
 	"time"
 )
 
+func TestPluginSeparatesEnglishModelContextFromLocalizedNotices(t *testing.T) {
+	for _, tc := range []struct {
+		locale, notice string
+	}{
+		{"en_US.UTF-8", "1 source(s) were not accepted for org/p"},
+		{"ja_JP.UTF-8", "org/p で受付済みにならなかった資料 1 件"},
+	} {
+		t.Run(tc.locale, func(t *testing.T) {
+			home := sessionTestEnv(t)
+			t.Setenv("LC_ALL", tc.locale)
+			a := projectEntryApp(t)
+			a.AuthDir = filepath.Join(home, ".config/kioku/auth")
+			a.Config.Namespace = "org/p"
+			if err := a.addProjectEntry(a.Config.Server, a.Config.Namespace, a.Dir, nil); err != nil {
+				t.Fatal(err)
+			}
+			run := func(source string) string {
+				t.Helper()
+				input := strings.NewReader(`{"session_id":"session-1","hook_event_name":"SessionStart","source":"` + source + `"}`)
+				var out, stderr bytes.Buffer
+				app := &App{Out: &out, Err: &stderr, cliLocale: terminalLocale()}
+				if err := app.sessionHook([]string{"--prompts", "../../prompts"}, input); err != nil || stderr.Len() != 0 {
+					t.Fatal(err, stderr.String())
+				}
+				return out.String()
+			}
+			if got := run("startup"); !strings.Contains(got, "Keep any project already selected") || json.Valid([]byte(got)) {
+				t.Fatal("expected English plain text:", got)
+			}
+			if err := os.MkdirAll(a.metadataDir(), 0700); err != nil {
+				t.Fatal(err)
+			}
+			rows := []queueRow{{"2026-11-29", "https://example.com/source", 2, queueFailed, "private fixture reason"}}
+			if err := os.WriteFile(a.queuePath(), formatQueue(rows), 0600); err != nil {
+				t.Fatal(err)
+			}
+			now := time.Now()
+			if err := updateSession("session-1", now, func(*sessionState) (*sessionState, bool) {
+				return &sessionState{Server: a.Config.Server, Namespace: a.Config.Namespace, Mode: "local", Path: a.Dir}, true
+			}); err != nil {
+				t.Fatal(err)
+			}
+			var result struct {
+				Hook struct {
+					Event string `json:"hookEventName"`
+					Text  string `json:"additionalContext"`
+				} `json:"hookSpecificOutput"`
+				Notice string `json:"systemMessage"`
+			}
+			got := run("resume")
+			if err := json.Unmarshal([]byte(got), &result); err != nil {
+				t.Fatal(err, got)
+			}
+			if result.Hook.Event != "SessionStart" || !strings.Contains(result.Hook.Text, "pull not yet run") ||
+				!strings.Contains(result.Notice, tc.notice) || strings.Contains(result.Hook.Text, result.Notice) ||
+				strings.Contains(got, "private fixture reason") || strings.Contains(got, rows[0].Source) {
+				t.Fatal(got)
+			}
+		})
+	}
+}
+
 func TestSessionStartIgnoresBlockedCaptureLog(t *testing.T) {
 	home := projectRunHome(t)
 	a := projectEntryApp(t)

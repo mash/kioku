@@ -1,1 +1,1 @@
-Kioku: {{namespace}}（wiki: {{wiki}}、入口は index.md）。調べる時はここを grep する。PostToolUse は対象の呼び出しから取得元を queue に足す。queue の行はサーバーの受付を示さない。
+Kioku: {{namespace}} (Wiki: {{wiki}}, entry: index.md). Search here with grep when investigating. PostToolUse adds sources from eligible tool calls to the queue. A queue entry does not mean the server accepted the source.

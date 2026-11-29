@@ -1,39 +1,39 @@
-# 進捗と根拠を読む
+# Read progress and evidence
 
-remote mode では [remote.md](remote.md) の読み書き手順を使う。
-本文の `kioku` は [SKILL.md](../SKILL.md) で定義した CLI（コマンドラインの操作ツール）のパスを指す。
-CLI の呼び出しは `kioku -n "$NAMESPACE"` で始める。
+In remote mode, follow the read and write procedure in [remote.md](remote.md).
+Here, `kioku` refers to the CLI path defined in [SKILL.md](../SKILL.md).
+Start CLI calls with `kioku -n "$NAMESPACE"`.
 
-## 作業中の参照と送信
+## Read and submit during work
 
-複数段階の作業を始める前、マイルストーン完了時、障害・方針・次の手が変わった時に、既存の進捗文書と判断の根拠を確認する。
+Before starting multi-stage work, on completing a milestone, and when blockers, direction, or next steps change, check recorded progress and the evidence behind decisions.
 
-1. 取得済みの Wiki の index と関連する進捗・意思決定ページを読む。
-   新しい内容が必要な場合は pull する。未生成の資料や別会話の状況は確認できる範囲で答える。
-   確認できない内容は未確認とし、古いコピーを最新と呼ばない。
-2. ユーザーが共有を許可した進捗文書を作成・更新した場合は、[capture.md](capture.md) の手順で送信する。
-   Claude Code の local mode で取得元が自動登録される資料は、capture に任せる。その他の環境では原文の全文と原本 HTTPS URL を送信する。
-   Kioku への送信だけを目的とする会話要約、作業イベント、失敗の記録は作らない。
-3. 原本の HTTPS URL がなければ、 [capture.md](capture.md) のローカル資料の手順に従う。
-   URL を捏造せず、URL を得るためだけに文書を公開しない。
-   利用者の目標や他のメンバーの状況を、この会話だけの観測で上書きしない。
-4. ユーザーが即時生成を依頼し、local mode の書き込み権限があれば生成する。
-   `kioku -n "$NAMESPACE" generate --wait` の後に status と取得した Wiki を確認する。
-   実際に生成した内容だけを報告する。remote mode は最後の put の約 10 秒後の自動生成を待つ。
+1. Read the local Wiki index and relevant progress and decision pages.
+   Pull if you need fresh content. Answer from what you can verify about ungenerated material or other conversations.
+   Mark anything you cannot verify as unconfirmed. Do not call an older copy current.
+2. If you create or update a progress document that the user authorized sharing, submit it according to [capture.md](capture.md).
+   In Claude Code local mode, let capture handle documents whose sources are registered automatically. In other environments, submit the full original text and its original HTTPS URL.
+   Do not create conversation summaries, work events, or failure records just to submit them to Kioku.
+3. If there is no original HTTPS URL, use the local-source procedure in [capture.md](capture.md).
+   Do not invent a URL or publish a document solely to obtain one.
+   Do not overwrite the user's goals or other members' status based only on observations in this conversation.
+4. If the user asks for immediate generation and local-mode credentials allow writes, generate.
+   After `kioku -n "$NAMESPACE" generate --wait`, check status and the retrieved Wiki.
+   Report only what was generated. In remote mode, wait for automatic generation about 10 seconds after the last put.
 
-「今どこ？」には、保存済みの文書と原本を根拠に答える。
-受付済みの原資料と公開済み Wiki を区別する。
-ローカル state.json・HTML（Web ページの記法）・history ディレクトリを進捗の正本にしない。
+Answer “Where do things stand?” from the saved Wiki and original sources.
+Distinguish accepted source material from a published Wiki.
+Do not treat local state.json, HTML, or the history directory as the authoritative record of progress.
 
-## 表示と公開
+## Display and publishing
 
-認証済み Kioku Web ビューアーは open で開く。
+Use open to open the authenticated Kioku web viewer.
 
-必要なら、この会話内の図や一時 HTML を根拠から作る。
-表示用のコピーであり、次回の正本にしない。
-HTML は文字列をエスケープし、HTTP（Web 通信の規約）と HTTPS 以外の出典リンクを入れない。
-外部スクリプトも入れない。表示を確認できない場合は未確認と伝える。
+When useful, create a diagram in the conversation or temporary HTML from the evidence.
+It is a display copy, not the authoritative record for next time.
+Escape HTML text. Use only HTTP and HTTPS source links.
+Do not include external scripts. If you cannot verify the display, say it is unverified.
 
-ユーザーが許可した Artifact／Sites の公開先とツールがあれば、同じ公開先を更新できる。
-公開した文書を Kioku に送信する場合も capture.md の手順を使う。
-承認待ち、本番操作、外部送信への返事がないことを承認と扱わない。
+If the user has authorized an Artifact or Sites publication destination and tools are available, you can update the same destination.
+If you also submit the published document to Kioku, follow [capture.md](capture.md).
+Silence is not approval for a pending decision, production action, or external submission.

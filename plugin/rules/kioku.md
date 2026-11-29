@@ -1,7 +1,7 @@
-# Kiokuの自動コンテクスト
+# Kioku automatic context
 
-Kiokuに対応づけたプロジェクトの作業では、最初に `kioku` スキルを読む。Claude Code の hook は trigger 語が1つの project に一致すると対象を選び、手元の Wiki の入口を渡して背景で pull する。一覧が出た場合は、その指示に従って session select する。背景の pull 中は手元の Wiki が最新とは限らない。入口から必要な本文を読む。
+When working on a project linked to Kioku, read the `kioku` skill first. If trigger words match exactly one project, the Claude Code hook selects it, provides the local Wiki entry, and starts a background pull. If the hook lists candidates, follow its `session select` instructions. The local Wiki may be outdated while the pull runs. Start at the entry and read the relevant pages.
 
-原資料の送信と保存禁止の扱いは [kioku スキル](../skills/kioku/SKILL.md) に従う。複数段階の作業では、保存済みの進捗と根拠を読む。
+Follow the [kioku skill](../skills/kioku/SKILL.md) for source submissions and requests not to save. For work spanning several stages, read the recorded progress and evidence.
 
-プロジェクトの判定と共有許可はスキルの selection 手順に従う。URL や引用も project 選択の手がかりに使う。対象が一意に決まらなければアカウントの General を使う。保存禁止とチームの共有範囲を守る。背景の pull と capture は hook が起動するもので、原文への新しいアクセス権は与えない。
+Follow the skill's selection procedure to identify the project and confirm sharing permission. URLs and quotes may help with selection. If no project can be determined unambiguously, use the account's General. Honor requests not to save and the team's sharing boundaries. The hook starts background pulls and capture. It does not grant new access to the source.

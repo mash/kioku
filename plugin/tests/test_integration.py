@@ -48,7 +48,7 @@ class IntegrationTest(unittest.TestCase):
             server_url = f'http://127.0.0.1:{server.server_port}'
             cli = str(Path(os.environ['KIOKU_TEST_BINARY']).resolve())
             env = dict(os.environ, HOME=str(base / 'home'),
-                       XDG_STATE_HOME=str(base / 'state'), CLAUDE_CODE_SESSION_ID='')
+                       XDG_STATE_HOME=str(base / 'state'), CLAUDE_CODE_SESSION_ID='', LC_ALL='en_US.UTF-8')
             env.pop('KIOKU_AGENT_TOKEN', None)
             env.pop('KIOKU_SERVER', None)
             # The CLI chooses and creates the directory, then records the binding.

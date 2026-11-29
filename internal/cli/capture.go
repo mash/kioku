@@ -597,14 +597,14 @@ func captureCommands(command, project, tmp, token string, rows []queueRow) strin
 	var b strings.Builder
 	for i, row := range rows {
 		src := shellQuote(row.Source)
-		fmt.Fprintf(&b, "行 %d: %s\n", i+1, row.Source)
+		fmt.Fprintf(&b, "Row %d: %s\n", i+1, row.Source)
 		if captureNeedsFetch(row.Source) {
 			raw := filepath.Join(tmp, fmt.Sprintf("source-%03d.input%s", i+1, captureFetchExtension(row.Source, "")))
-			fmt.Fprintf(&b, "公開 HTTPS の fetch（標準出力の1行目に表示されたファイルを Read で読む）:\n```sh\n%s capture fetch %s --capture-token %s --dir %s --out %s\n```\n", command, src, token, shellQuote(tmp), shellQuote(raw))
+			fmt.Fprintf(&b, "Fetch a public HTTPS source. Use Read on the file shown on the first stdout line.\n```sh\n%s capture fetch %s --capture-token %s --dir %s --out %s\n```\n", command, src, token, shellQuote(tmp), shellQuote(raw))
 		}
 		path := filepath.Join(tmp, fmt.Sprintf("source-%03d.md", i+1))
-		fmt.Fprintf(&b, "Markdown を %s に Write する。\nput:\n```sh\n%s capture put --capture-token %s --source %s %s\n```\n", path, project, token, src, shellQuote(path))
-		fmt.Fprintf(&b, "capture result（受付を確認した場合）:\n```sh\n%s capture result --capture-token %s --result accepted %s\n```\nunsaved または skipped の場合は accepted を置き換え、その直後に --reason '<理由>' を入れる。\n", project, token, src)
+		fmt.Fprintf(&b, "Use Write to save the Markdown at %s.\nput:\n```sh\n%s capture put --capture-token %s --source %s %s\n```\n", path, project, token, src, shellQuote(path))
+		fmt.Fprintf(&b, "capture result after confirmed acceptance:\n```sh\n%s capture result --capture-token %s --result accepted %s\n```\nFor unsaved or skipped, replace accepted with the result and insert --reason '<reason>' immediately after it.\n", project, token, src)
 	}
 	return strings.TrimSpace(b.String())
 }

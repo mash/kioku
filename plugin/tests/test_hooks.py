@@ -32,6 +32,22 @@ def cli(version, status=0):
 
 
 class ManifestTest(unittest.TestCase):
+    def test_capture_keeps_result_tokens_and_packaging_requires_unique_markers(self):
+        skill_root = ROOT / 'skills/kioku'
+        paths = [*skill_root.rglob('*.md'), ROOT / 'rules/kioku.md',
+                 ROOT / 'agents/kioku-capture.md', *ROOT.glob('prompts/hook-*.txt'),
+                 ROOT / 'prompts/capture-run.txt']
+        for path in paths:
+            with self.subTest(path=path.name):
+                text = path.read_text()
+                for literal in ('file:///絶対パス', '--description "説明"', '[Feedback] Wiki のリンクが付かなかった'):
+                    text = text.replace(literal, '')
+                self.assertNotRegex(text, r'[\u3040-\u30ff\u3400-\u9fff]')
+        agent = (ROOT / 'agents/kioku-capture.md').read_text()
+        for token in ('HTTP 202', 'accepted', 'unsaved', 'skipped', 'with a reason',
+                      'exactly once', 'Do not retry in the same session.'):
+            self.assertIn(token, agent)
+
     def test_native_plugin_manifest(self):
         plugin = json.loads((ROOT / '.claude-plugin/plugin.json').read_text())
         marketplace = json.loads((ROOT.parent / '.claude-plugin/marketplace.json').read_text())
@@ -86,10 +102,10 @@ class ManifestTest(unittest.TestCase):
         turn = (ROOT / 'prompts/hook-turn.txt').read_text()
         rules = (ROOT / 'rules/kioku.md').read_text()
         self.assertIn('put file:///絶対パス', skill)
-        self.assertIn('を継続して許可する', skill)
-        self.assertIn('利用者の保存禁止を優先する', skill)
+        self.assertIn('grants standing permission', skill)
+        self.assertIn('honor any request not to save', skill)
         self.assertIn('PostToolUse', turn)
-        self.assertIn('queue の行はサーバーの受付を示さない', turn)
+        self.assertIn('A queue entry does not mean the server accepted the source.', turn)
         self.assertNotIn(' put ', turn)
         self.assertNotIn('継続して許可する', turn + rules)
         self.assertIn('skills/kioku/SKILL.md', rules)
@@ -428,7 +444,7 @@ class SessionHooksTest(unittest.TestCase):
                         XDG_STATE_HOME=str(self.work / 'state'),
                         CLAUDE_PLUGIN_DATA=str(self.data),
                         CLAUDE_CODE_SESSION_ID='environment-is-not-the-hook-id',
-                        KIOKU_CLI=str(self.cli))
+                        KIOKU_CLI=str(self.cli), LC_ALL='ja_JP.UTF-8')
         for key in ('KIOKU_SERVER', 'KIOKU_AGENT_TOKEN', 'XDG_CONFIG_HOME'):
             self.env.pop(key, None)
         self.state_path = self.work / 'state/kioku/sessions/session-1.json'
@@ -470,6 +486,33 @@ class SessionHooksTest(unittest.TestCase):
         self.assertEqual(obj['hookSpecificOutput']['hookEventName'], event)
         return obj['hookSpecificOutput']['additionalContext']
 
+    def test_plugin_separates_english_model_context_from_localized_notices(self):
+        for locale in ('en_US.UTF-8', 'ja_JP.UTF-8'):
+            with self.subTest(locale=locale):
+                self.env['LC_ALL'] = locale
+                startup = self.hook('SessionStart', source='startup')
+                self.assertIn('Keep any project already selected', startup)
+                self.assertNotRegex(startup, r'[\u3040-\u30ff\u3400-\u9fff]')
+                precompact = self.hook('PreCompact')
+                self.assertIn('Keep the Kioku selection in the summary.', precompact)
+                self.assertNotRegex(precompact, r'[\u3040-\u30ff\u3400-\u9fff]')
+                guard = subprocess.run(['sh', str(self.root / 'hooks/kioku.sh'), 'tool-guard'],
+                                       env=dict(self.env, KIOKU_CAPTURE='1', KIOKU_CAPTURE_CLI=''),
+                                       text=True, capture_output=True, check=True)
+                decision = json.loads(guard.stdout)['hookSpecificOutput']
+                self.assertEqual(decision['permissionDecision'], 'deny')
+                self.assertEqual(decision['permissionDecisionReason'], 'Kioku capture guard unavailable')
+                installed = self.data / 'bin/kioku'
+                installed.unlink()
+                self.env['KIOKU_CLI'] = str(self.work / 'missing-kioku')
+                try:
+                    missing = self.hook('SessionStart', source='startup')
+                    self.assertIn('the kioku CLI is not available', missing)
+                    self.assertNotRegex(missing, r'[\u3040-\u30ff\u3400-\u9fff]')
+                finally:
+                    self.env['KIOKU_CLI'] = str(self.cli)
+                    shutil.copy2(self.cli, installed)
+
     def test_compact_resume_and_failed_pull_context(self):
         for result in ('success', 'failure'):
             self.state.update(last_pull_result=result)
@@ -478,10 +521,10 @@ class SessionHooksTest(unittest.TestCase):
                 with self.subTest(result=result, source=source):
                     context = self.context(self.hook('SessionStart', source=source), 'SessionStart')
                     self.assertIn('org/project', context)
-                    self.assertIn('失敗' if result == 'failure' else '成功', context)
+                    self.assertIn('failed' if result == 'failure' else 'succeeded', context)
                     self.assertNotIn('\n', context)
                     if result == 'failure':
-                        self.assertNotIn('再 pull は不要', context)
+                        self.assertNotIn('No need to pull again.', context)
 
     def test_unpulled_selection_context_preserves_state(self):
         del self.state['last_pull_at']
@@ -491,8 +534,9 @@ class SessionHooksTest(unittest.TestCase):
         os.utime(self.state_path, (old, old))
         for source in ('compact', 'resume'):
             context = self.context(self.hook('SessionStart', source=source), 'SessionStart')
-            self.assertIn('pull 未実行', context)
-            self.assertIn('再選択は不要。最初の pull と Wiki の参照を行う。', context)
+            self.assertIn('pull not yet run', context)
+            self.assertIn('Keep the selection. Run the first pull and read the Wiki.', context)
+            self.assertIn('If a background pull is already running, let it finish', context)
         self.assertEqual(self.state_path.stat().st_mtime, old)
         self.assertNotEqual(self.hook('UserPromptSubmit', prompt='https://example.com/doc'), '')
         self.assertEqual(self.state_path.stat().st_mtime, old)
@@ -654,8 +698,8 @@ fi
         failure = subprocess.run(command, env=env, capture_output=True, text=True, timeout=20)
         self.assertNotEqual(failure.returncode, 0)
         output = self.context(self.hook('SessionStart', source='compact'), 'SessionStart')
-        self.assertIn('最後の pull は失敗。既存コピーを最新と呼ばず、kioku skill の失敗時の手順に従う。', output)
-        self.assertNotIn('再 pull は不要', output)
+        self.assertIn('The last pull failed. Treat the local copy as outdated and follow the recovery steps in the kioku skill.', output)
+        self.assertNotIn('No need to pull again.', output)
 
     def list_header(self):
         command = shlex.quote(str(self.data / 'bin/kioku'))
@@ -663,15 +707,15 @@ fi
             '{{kioku}}', command).replace('{{general_kioku}}', command)
 
     def candidate(self, namespace):
-        return self.list_header() + f'\n- {namespace}: （説明なし）［ヒント: cwd の .kioku/config］'
+        return self.list_header() + f'\n- {namespace}: (no description) [hint: cwd .kioku/config]'
 
     def turn_rule(self, state=None):
         state = self.state if state is None else state
-        line = (f'Kioku: {state["namespace"]}（wiki: {state["path"]}/wiki/、入口は index.md）。'
-                '調べる時はここを grep する。PostToolUse は対象の呼び出しから取得元を queue に足す。'
-                'queue の行はサーバーの受付を示さない。')
+        line = (f'Kioku: {state["namespace"]} (Wiki: {state["path"]}/wiki/, entry: index.md). '
+                'Search here with grep when investigating. PostToolUse adds sources from eligible tool calls to the queue. '
+                'A queue entry does not mean the server accepted the source.')
         if 'last_pull_result' not in state:
-            line += '\n背景の pull は終わっていない。wiki/ は 1 回前の pull のままか、まだ無い。'
+            line += '\nThe background pull is still running. wiki/ may be from the previous pull or may not exist yet.'
         return line
 
     def prompt_context(self, **fields):
@@ -703,12 +747,12 @@ fi
                 catalog_path.write_text(json.dumps({'projects': projects}))
                 catalog_before = catalog_path.read_bytes()
                 config_before = config_path.read_bytes() if config else None
-                lines = ['- org/a: A 案件の説明', '- org/b: （説明なし）']
+                lines = ['- org/a: A 案件の説明', '- org/b: (no description)']
                 if example == 'E3':
-                    lines[0] += '［ヒント: cwd の .kioku/config］'
+                    lines[0] += ' [hint: cwd .kioku/config]'
                 if example == 'E23':
-                    lines[0] += '［ヒント: trigger 語 tesla］'
-                    lines[1] += '［ヒント: trigger 語 充電］'
+                    lines[0] += ' [hint: trigger word(s) tesla]'
+                    lines[1] += ' [hint: trigger word(s) 充電]'
                 expected = self.list_header() + '\n' + '\n'.join(lines)
                 for _ in range(2):
                     actual = self.prompt_context(cwd=str(cwd), prompt=prompt)
@@ -720,7 +764,7 @@ fi
 
     def test_E11_E25_E4_E30_selected_output_and_state(self):
         base = dict(self.state, namespace='org/p', path='/work/p', last_pull_at='2026-11-14T00:00:00Z')
-        failure = '最後の pull は失敗。既存コピーを最新と呼ばず、kioku skill の失敗時の手順に従う。'
+        failure = 'The last pull failed. Treat the local copy as outdated and follow the recovery steps in the kioku skill.'
         url = 'https://example.com/doc'
         for example in ('E11', 'E25', 'E11_url', 'E4', 'E30'):
             with self.subTest(example=example):
@@ -784,14 +828,14 @@ fi
                 calls.clear()
                 fields = dict(cwd=str(root), prompt='続けて')
                 for _ in range(2):
-                    self.assertRegex(self.prompt_context(**fields), r'- org/p(?:［server: [^］]+］)?: （説明なし）［ヒント: cwd の .kioku/config］')
+                    self.assertRegex(self.prompt_context(**fields), r'- org/p(?: \[server: [^\]]+\])?: \(no description\) \[hint: cwd \.kioku/config\]')
                     self.assertFalse(self.state_path.exists())
                 self.assertEqual(calls, [])  # Discovery never contacts the server.
                 if example == 'initial_failure':
                     failing.add('org/p')
                     pull('org/p')
                     self.assertFalse(self.state_path.exists())
-                    self.assertRegex(self.prompt_context(**fields), r'- org/p(?:［server: [^］]+］)?: （説明なし）［ヒント: cwd の .kioku/config］')
+                    self.assertRegex(self.prompt_context(**fields), r'- org/p(?: \[server: [^\]]+\])?: \(no description\) \[hint: cwd \.kioku/config\]')
                     continue
                 if example in ('success', 'same_failure'):
                     pull('org/p')
@@ -807,7 +851,7 @@ fi
                         self.assertEqual(state['last_pull_result'], 'success')
                     expected = self.turn_rule(state)
                     if example == 'same_failure':
-                        expected += '\n最後の pull は失敗。既存コピーを最新と呼ばず、kioku skill の失敗時の手順に従う。'
+                        expected += '\nThe last pull failed. Treat the local copy as outdated and follow the recovery steps in the kioku skill.'
                 else:
                     # Execute the skill's selected-last order, then check its state.
                     pull('org/b')
@@ -826,11 +870,11 @@ fi
                 self.assertEqual(self.state_path.stat().st_mode & 0o777, 0o600)
 
         selection = (ROOT / 'skills/kioku/references/selection.md').read_text()
-        flow = selection.split('## 人のログイン後の全プロジェクト取得')[1]
-        self.assertIn('選んだ対象以外を先に pull し、選んだ対象を最後に pull する。', flow)
-        self.assertIn('説明を保存するための pull も含め、選んだ対象を最後にする。', flow)
-        self.assertIn('巡回後に重ねて pull しない。', flow)
-        self.assertIn('その取得失敗をユーザーへ伝える。', flow)
+        flow = selection.split('## Retrieve all projects after human login')[1]
+        self.assertIn('pull all other projects first, then pull the selected project last.', flow)
+        self.assertIn('Keep the selected project last, including any pull that saves its description.', flow)
+        self.assertIn('Do not pull again after the pass.', flow)
+        self.assertIn('tell the user it failed.', flow)
 
     def test_E19_malformed_input_preserves_state(self):
         before = self.state_path.read_bytes()
@@ -895,8 +939,8 @@ fi
         for prompt in ('tesla', '「tesla」の変更', 'ses', 'uses', '電気自動車', '続けて'):
             context = self.prompt_context(cwd=str(repo), prompt=prompt)
             self.assertIn('- org/tesla: 電気自動車', context)
-            self.assertIn('- org/ses: （説明なし）', context)
-            self.assertNotIn('［ヒント:', '\n'.join(context.splitlines()[1:]))
+            self.assertIn('- org/ses: (no description)', context)
+            self.assertNotIn('[hint:', '\n'.join(context.splitlines()[1:]))
             self.assertFalse(self.state_path.exists())
 
     def test_E24_E25_background_pull(self):
@@ -943,12 +987,12 @@ fi
                     context = self.prompt_context(cwd=str(root), prompt='Tesla のログ')
                     self.assertLess(time.monotonic() - began, 2)
                     self.assertIn('# local copy', context)
-                    self.assertIn('理由: trigger 語 tesla', context)
+                    self.assertIn('using trigger word(s) tesla', context)
                     self.assertTrue(entered.wait(2))
                     state = json.loads(self.state_path.read_text())
                     self.assertEqual(state['namespace'], 'org/a')
                     self.assertNotIn('last_pull_result', state)
-                    self.assertIn('背景の pull は終わっていない。', self.prompt_context(prompt='続けて'))
+                    self.assertIn('The background pull is still running.', self.prompt_context(prompt='続けて'))
                 finally:
                     release.set()
                 wait_until(lambda: json.loads(self.state_path.read_text()).get('last_pull_result') == result)
@@ -956,7 +1000,7 @@ fi
                 self.assertEqual(state['server'], origin)
                 expected = self.turn_rule(state)
                 if result == 'failure':
-                    expected += '\n最後の pull は失敗。既存コピーを最新と呼ばず、kioku skill の失敗時の手順に従う。'
+                    expected += '\nThe last pull failed. Treat the local copy as outdated and follow the recovery steps in the kioku skill.'
                 self.assertEqual(self.prompt_context(prompt='続けて'), expected)
                 log = root / '.kioku/pull.log'
                 self.assertEqual(log.stat().st_mode & 0o777, 0o600)
@@ -1100,7 +1144,7 @@ print('backgrounded · 1a2b3c4d')
                 obj = json.loads(self.hook('SessionStart', source=source, cwd=str(self.work)))
                 self.assertEqual(obj['hookSpecificOutput']['hookEventName'], 'SessionStart')
                 context = obj['hookSpecificOutput']['additionalContext']
-                self.assertIn('org/failed' if source in ('compact', 'resume') else 'trigger 語', context)
+                self.assertIn('org/failed' if source in ('compact', 'resume') else 'trigger words', context)
                 message = obj['systemMessage']
                 for name in ('one', 'two'):
                     self.assertNotIn(f'org/{name}', message)

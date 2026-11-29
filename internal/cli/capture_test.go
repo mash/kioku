@@ -73,6 +73,98 @@ func (h fetchTestTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	return response, nil
 }
 
+func TestCaptureKeepsResultTokensAndPackagingRequiresUniqueMarkers(t *testing.T) {
+	for _, tc := range []struct {
+		name, offset, outcome string
+		size, status          int
+	}{
+		{"below_limit", "+09:00", "accepted", 1<<20 - 1, http.StatusAccepted},
+		{"at_limit", "-05:30", "accepted", 1 << 20, http.StatusAccepted},
+		{"over_limit", "Z", "unsaved", 1<<20 + 1, 0},
+		{"no_offset", "", "unsaved", 256, 0},
+		{"not_confirmed", "Z", "unsaved", 256, http.StatusOK},
+		{"request_failed", "Z", "unsaved", 256, http.StatusInternalServerError},
+		{"not_a_document", "Z", "skipped", 0, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const src = "https://example.com/source"
+			a := projectEntryApp(t)
+			var out bytes.Buffer
+			a.Out = &out
+			lock := startTestCapture(t, a, time.Now(), src, "https://example.com/other")
+			args := []string{"--capture-token", lock.Token, "--result"}
+			if err := a.captureResult(append(slices.Clone(args), "accepted", src)); err == nil {
+				t.Fatal("accepted without a receipt")
+			}
+
+			calls := 0
+			if tc.size != 0 {
+				stamp := "2026-11-29T01:02:03" + tc.offset
+				doc := fmt.Sprintf("---\nsource_url: %s\ntitle: Example\nfetched_at: %s\nupdated_at: %s\n---\nOriginal update time unavailable. Using fetch time.\n\n---\ntitle: 原文\n---\n", src, stamp, stamp)
+				fill := tc.size - len(doc)
+				doc += strings.Repeat("文", fill/3) + strings.Repeat("x", fill%3)
+				a.Client = &http.Client{Transport: fetchTestTransport(func(w http.ResponseWriter, r *http.Request) {
+					calls++
+					var input model.PutRequest
+					if err := json.NewDecoder(r.Body).Decode(&input); err != nil || input.File == nil || input.File.Content != doc {
+						t.Error("submitted source changed", err)
+					}
+					if tc.status == 0 {
+						t.Error("invalid source was submitted")
+						w.WriteHeader(http.StatusBadRequest)
+						return
+					}
+					w.WriteHeader(tc.status)
+				})}
+				file := filepath.Join(a.captureTmp(lock.Token), "source.md")
+				if err := os.WriteFile(file, []byte(doc), 0600); err != nil {
+					t.Fatal(err)
+				}
+				err := a.capturePut([]string{"--capture-token", lock.Token, "--source", src, file})
+				if tc.outcome == "accepted" {
+					if err != nil || out.String() != "accepted "+src+"\n" {
+						t.Fatal(err, out.String())
+					}
+				} else if err == nil || out.Len() != 0 {
+					t.Fatal("unexpected receipt", err, out.String())
+				}
+			}
+			if (tc.status == 0 && calls != 0) || (tc.status != 0 && calls != 1) {
+				t.Fatalf("submit calls = %d", calls)
+			}
+
+			args = append(args, tc.outcome)
+			if tc.outcome != "accepted" {
+				if err := a.captureResult(append(slices.Clone(args), src)); err == nil {
+					t.Fatal("reported without a reason")
+				}
+				args = append(args, "--reason", "fixture reason")
+			}
+			args = append(args, src)
+			for range 2 {
+				if err := a.captureResult(args); err != nil {
+					t.Fatal(err)
+				}
+			}
+			log, err := os.ReadFile(filepath.Join(a.metadataDir(), "capture.log"))
+			if err != nil || strings.Count(string(log), tc.outcome+" "+src) != 1 {
+				t.Fatal("expected one recorded result", string(log), err)
+			}
+		})
+	}
+	t.Run("agent instructions", func(t *testing.T) {
+		data, err := os.ReadFile("../../prompts/capture-run.txt")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{"HTTP 202", "accepted", "unsaved", "skipped", "exactly once", "Do not retry in the same session.", "1 MiB", "RFC 3339", "use the fetch time", "original frontmatter"} {
+			if !strings.Contains(string(data), want) {
+				t.Errorf("capture instructions missing %q", want)
+			}
+		}
+	})
+}
+
 func BenchmarkBeginCapture(b *testing.B) {
 	a := &App{Dir: b.TempDir(), Config: Config{Namespace: "org/p"}, Out: io.Discard}
 	if err := a.ensureProject(); err != nil {
@@ -576,7 +668,7 @@ func TestCaptureRun(t *testing.T) {
 		}
 		commands := captureCommands("'/bin/kioku'", "'/bin/kioku' -C '/p' -n org/a", tmp, lock.Token, []queueRow{{"2026-11-18", original, 0, queueQueued, ""}})
 		if !strings.Contains(commands, "source-001.input.md") || !strings.Contains(commands, "source-001.md") ||
-			!strings.Contains(commands, "標準出力の1行目に表示されたファイルを Read で読む") {
+			!strings.Contains(commands, "Use Read on the file shown on the first stdout line.") {
 			t.Fatal(commands)
 		}
 	})

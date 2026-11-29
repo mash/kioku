@@ -12,7 +12,7 @@ import (
 )
 
 const selectInstruction = `Kioku: Selected %s (P=%s). Any Wiki entry shown above is from %s. Read the relevant pages starting at index.md when it is available.
-Start your reply with one line in the user's language naming %s, why you selected it, and what you actually read. Report a pending pull, an outdated local copy, or a missing entry as such. Say you loaded the Wiki only after reading it. If the user corrects the selection, run %s -n <namespace> session select for their project.`
+Start your reply with one line in the user's language naming %s, why you selected it, and what you actually read. Report a pending pull, an outdated local copy, or a missing entry as such. Say you loaded the Wiki only after reading the relevant current pages. If the user corrects the selection, run %s -n <namespace> session select for their project.`
 
 const entryTruncated = "\n… (Truncated at the 10,000-character limit. Read %s for the rest.)"
 

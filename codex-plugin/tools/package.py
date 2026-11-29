@@ -20,53 +20,60 @@ def write_json(path, value):
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + '\n')
 
 
-def replace_once(text, old, new):
-    if text.count(old) != 1:
-        raise ValueError(f'canonical skill changed; review Codex adaptation: {old[:80]!r}')
-    return text.replace(old, new, 1)
+def unique_marker(text, marker):
+    if text.count(marker) != 1:
+        raise ValueError(f'canonical skill changed; review Codex adaptation: {marker[:80]!r}')
+    return text.index(marker)
+
+
+def replace_line(text, prefix, replacement):
+    start = unique_marker(text, prefix)
+    if start and text[start - 1] != '\n':
+        raise ValueError(f'expected a line starting with {prefix!r}')
+    end = text.find('\n', start)
+    return text[:start] + replacement + (text[end:] if end != -1 else '')
+
+
+def replace_section(text, first, last, replacement):
+    start, end = unique_marker(text, first), unique_marker(text, last)
+    if start >= end:
+        raise ValueError(f'canonical skill sections out of order: {first!r}, {last!r}')
+    return text[:start] + replacement + text[end:]
 
 
 def adapt_skill(text):
-    start = text.index('プラグインでは、CLI のコマンド名として')
-    end = text.index('- **local mode**', start)
-    text = text[:start] + '''Codex plugin では、SessionStart フックが示した同梱 CLI の絶対パスを使う。
-フックの通知がない場合は、この SKILL.md の実際の位置から `../../bin/kioku` を解決する。
-本文・参照ファイルの `kioku` はその絶対パスに置き換え、シェルに適切に引用して実行する。
-コマンド名に変数・コマンド置換を使わず、CLI の絶対パスから始め、`-C` で対象を指定する。
-開始時に `version` を1回実行する。破損・欠損・checksum不一致なら再インストールを案内して止める。
-PATH の別の CLI や MCP で package の破損を回避しない。
-フックが未信頼なら、Codex の hook 信頼画面で確認する方法を案内する。信頼設定は自動編集しない。
-この plugin は CLI を同梱する。グローバルインストール・ダウンロード・PATH 設定は不要。
-既に選択済みの対象と取得状態は再開・圧縮後も維持し、開始通知だけを理由に再 pull しない。
+    text = replace_section(text, 'In the plugin, write the following path as the CLI command name',
+                           '- **local mode**', '''In the Codex plugin, use the absolute path of the bundled CLI shown by the SessionStart hook.
+If there was no hook notice, resolve `../../bin/kioku` from the actual location of this SKILL.md.
+Replace `kioku` in this skill and its references with that absolute path, using proper shell quoting.
+Do not use variables or command substitution as the command name. Start with the absolute CLI path and specify the target with `-C`.
+Run `version` once at startup. If the package is corrupt, missing, or has a checksum mismatch, explain how to reinstall it and stop.
+Do not work around a broken package with a different CLI from PATH or with MCP.
+If the hook is untrusted, explain how to review it in Codex's hook trust screen. Do not edit trust settings automatically.
+The plugin bundles the CLI. No global installation, download, or PATH setup is required.
+Keep any established selection and retrieval state across resumption and compaction. Do not pull again just because of a startup notice.
 
-''' + text[end:]
-    text = replace_once(text,
-        'chat と Cowork はプラグインの Connectors タブ、Claude Code は `/mcp` を案内する。',
-        'Codex の接続設定を案内する。この同梱 plugin 自体には MCP 接続は含まれない。')
-    text = replace_once(text, 'Claude Code の例は `mcp__plugin_kioku_kioku__wiki_read`。',
-                        '接続済みツールから Kioku の wiki_read を検索する。ツール名を推測して呼ばない。')
-    return text
+''')
+    text = replace_line(text, '  In chat and Cowork, point to the plugin’s Connectors tab',
+                        '  Explain how to configure a connection in Codex. This bundled plugin does not include an MCP connection.')
+    return replace_line(text, 'For example, Claude Code uses',
+                        'Look for Kioku wiki_read among the connected tools. Do not guess a tool name.')
 
 
 def adapt_selection(text):
-    lines = text.splitlines()
-    for i, line in enumerate(lines):
-        if line.startswith('3. 有効な認証がなく、`CLAUDE_CODE_REMOTE_SESSION_ID`'):
-            lines[i] = '3. 有効な認証がなく、ユーザーが connector login を選んだ場合は [connector.md](connector.md) に従う。'
-        if line.startswith('4. 有効な認証がなく、ローカル端末の場合は、'):
-            lines[i] = ('4. 有効な認証がない場合は、人に端末でのログインを頼み、完了を待つ。'
-                        '実際の同梱 CLI の絶対パス・P・SERVER を適切に引用して '
-                        '`/absolute/plugin/bin/kioku -C /absolute/project --server https://kioku.magicians.ee login` '
-                        'に相当するコマンドを示す。ブラウザ認証は人が行う。'
-                        '認証ファイルを読んだりコピーさせたりしない。端末で操作できない場合は '
-                        '[connector.md](connector.md) の選択肢を説明する。'
-                        '人のログイン後は「人のログイン後の全プロジェクト取得」へ進む。')
-        if line.startswith('- CLI のパスに CLI が見つからない場合は、'):
-            lines[i] = '- 同梱 CLI の欠損・破損なら再インストールを案内して止める。PATH や MCP で回避しない。'
-    text = '\n'.join(lines) + '\n'
-    start = text.index('## プラグインなし（Codex など）')
-    end = text.index('## 記録の共有範囲', start)
-    return text[:start] + text[end:]
+    text = replace_line(text, '3. If there is no valid credential and `CLAUDE_CODE_REMOTE_SESSION_ID`',
+                        '3. If there is no valid credential and the user chose connector login, follow [connector.md](connector.md).')
+    text = replace_line(text, '4. If there is no valid credential and this is a local terminal',
+                        '4. If there is no valid credential, ask the human to log in from a terminal and wait. '
+                        'Quote the actual absolute bundled CLI path, P, and SERVER as needed, and show the equivalent of '
+                        '`/absolute/plugin/bin/kioku -C /absolute/project --server https://kioku.magicians.ee login`. '
+                        'The human completes browser authentication. Do not read credential files or ask them to copy them. '
+                        'If they cannot use a terminal, explain the options in [connector.md](connector.md). '
+                        'After human login, follow “Retrieve all projects after human login.”')
+    text = replace_line(text, '- If the CLI is missing from the CLI path',
+                        '- If the bundled CLI is missing or corrupt, explain how to reinstall it and stop. '
+                        'Do not work around it with PATH or MCP.')
+    return replace_section(text, '## Without the plugin (Codex and similar clients)', '## Scope of shared records', '')
 
 
 def check_binary(path, target, version, commit):
@@ -119,7 +126,7 @@ def package(binary_root, output, version, commit, npm_name):
         for path in source.rglob('*.md'):
             if path.is_symlink():
                 raise ValueError(f'skill symlink not allowed: {path}')
-            text = path.read_text()
+            text = path.read_text(encoding='utf-8')
             if path.name == 'SKILL.md':
                 text = adapt_skill(text)
             elif path.name == 'selection.md':
@@ -130,7 +137,7 @@ def package(binary_root, output, version, commit, npm_name):
             text = text.replace('${CLAUDE_PLUGIN_ROOT}', '/absolute/claude-plugin')
             dest = plugin / 'skills/kioku' / path.relative_to(source)
             dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_text(text)
+            dest.write_text(text, encoding='utf-8')
         extension = {
             'hooks': './hooks/hooks.json', 'requires_local_executor': True,
             'interface': {'displayName': 'Kioku', 'shortDescription': 'Shared project context with a bundled CLI'},

@@ -246,7 +246,7 @@ func (s *Server) oauthAuthorize(w http.ResponseWriter, r *http.Request, _ string
 		// The consent form needs its Origin on POST; no-referrer makes browsers send null.
 		w.Header().Set("Referrer-Policy", "same-origin")
 		// Browsers also check the cross-origin redirect after the same-origin form POST.
-		w.Header().Set("Content-Security-Policy", pageCSP+" "+callbackOrigin)
+		w.Header().Set("Content-Security-Policy", pageCSP+" "+callbackOrigin+connectorConsentCSP)
 		if r.Method == "POST" {
 			status := http.StatusBadRequest
 			data.Problem = "No project was selected. Check a project to continue."

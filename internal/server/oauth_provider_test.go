@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -193,6 +195,15 @@ func TestConnectorBrowserConsentPolicy(t *testing.T) {
 	sources, _, _ = strings.Cut(sources, ";")
 	if !found || sources != "'self' https://client.example:8443" {
 		t.Fatalf("unexpected form-action sources: %q", sources)
+	}
+	if !strings.HasSuffix(page.Header().Get("Content-Security-Policy"), connectorConsentCSP) {
+		t.Fatal("consent page must allow only its own project picker script")
+	}
+	_, script, _ := strings.Cut(page.Body.String(), "<script>")
+	script, _, _ = strings.Cut(script, "</script>")
+	digest := sha256.Sum256([]byte(script))
+	if !strings.Contains(connectorConsentCSP, base64.StdEncoding.EncodeToString(digest[:])) {
+		t.Fatal("rendered project picker script does not match its CSP hash")
 	}
 	action, fields, options := consentControls(t, page)
 	if !slices.Contains(options, project.Namespace) {

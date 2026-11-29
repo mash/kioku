@@ -2,13 +2,12 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
-	"html/template"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -132,11 +131,10 @@ func TestJobsShowsRecentGenerationHistory(t *testing.T) {
 			strings.Count(body, `href="/api/projects/`+p.Namespace+"/jobs/") != count {
 			t.Fatalf("history = %d, want HTTP 200 with %d jobs: %s", out.Code, count, body)
 		}
+		checkPageText(t, body, nil, []string{"<form", "セッション予算（USD）", "生成する", "budget_usd"})
 		return body
 	}
 	checkPageText(t, page(0), []string{`href="` + path + `">← Wiki</a>`, "<h1>生成ジョブ</h1>",
-		`action="/api/projects/` + p.Namespace + `/generate"`, "セッション予算（USD）",
-		fmt.Sprintf(`name="budget_usd" type="number" min="0.50" max="%.2f" step="0.01" value="0.50" required`, float64(f.s.Config.AgentMaxSessionCents)/100),
 		"生成ジョブはまだありません"}, nil)
 
 	add := func(id, status, kind, pid, errorText string, created int64, automatic bool) {
@@ -283,12 +281,11 @@ func TestJobsAccessAndErrorResponses(t *testing.T) {
 	}
 }
 
-func generationForm(t *testing.T, endpoint, token, origin, budget string) *http.Request {
+func generationJSONRequest(t *testing.T, endpoint, token, origin string) *http.Request {
 	t.Helper()
-	form := url.Values{"budget_usd": {budget}}
-	req, err := http.NewRequestWithContext(t.Context(), "POST", endpoint, strings.NewReader(form.Encode()))
+	req, err := http.NewRequestWithContext(t.Context(), "POST", endpoint, strings.NewReader(`{"budget_cents":50}`))
 	fixtureCheck(t, err)
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Origin", origin)
 	req.AddCookie(&http.Cookie{Name: "kioku_session", Value: token})
 	return req
@@ -300,13 +297,13 @@ func serveWebRequest(f *fixture, req *http.Request) *httptest.ResponseRecorder {
 	return out
 }
 
-func TestGenerationFormLinksBackToJobs(t *testing.T) {
+func TestGenerationAPIUpdatesJobHistory(t *testing.T) {
 	t.Parallel()
 	f, owner, reader, p := webProjectFixture(t)
 	path := "/" + p.Namespace
 	api := "/api/projects" + path
-	post := func(token, origin, budget string) *httptest.ResponseRecorder {
-		return serveWebRequest(f, generationForm(t, f.url+api+"/generate", token, origin, budget))
+	post := func(token, origin string) *httptest.ResponseRecorder {
+		return serveWebRequest(f, generationJSONRequest(t, f.url+api+"/generate", token, origin))
 	}
 	count := func() (jobs, audit int) {
 		t.Helper()
@@ -316,6 +313,14 @@ func TestGenerationFormLinksBackToJobs(t *testing.T) {
 		return
 	}
 	_, beforeAudit := count()
+	form := httptest.NewRequestWithContext(t.Context(), "POST", f.url+api+"/generate", strings.NewReader("budget_usd=0.50"))
+	form.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	form.Header.Set("Origin", f.url)
+	form.AddCookie(&http.Cookie{Name: "kioku_session", Value: owner})
+	if out := serveWebRequest(f, form); out.Code != http.StatusBadRequest || out.Header().Get("Content-Type") != "application/json; charset=utf-8" ||
+		strings.TrimSpace(out.Body.String()) != `{"error":"invalid generation request"}` {
+		t.Fatal(out.Code, out.Header(), out.Body)
+	}
 	expired := f.login("expired@example.com")
 	fixtureCheck(t, f.stateStore.Write(t.Context(), func(q *store.Queries) error {
 		s := fixtureSessionsGet(t, q, auth.Hash(expired))
@@ -324,19 +329,18 @@ func TestGenerationFormLinksBackToJobs(t *testing.T) {
 		return nil
 	}))
 	for _, tc := range []struct {
-		token, origin, budget string
-		want                  int
+		token, origin string
+		want          int
 	}{
-		{expired, f.url, "0.50", 401},
-		{owner, f.url, "0.49", 400},
-		{owner, "https://other.example", "0.50", 403},
+		{expired, f.url, 401},
+		{owner, "https://other.example", 403},
 	} {
-		if out := post(tc.token, tc.origin, tc.budget); out.Code != tc.want || out.Header().Get("Content-Type") != "application/json; charset=utf-8" {
+		if out := post(tc.token, tc.origin); out.Code != tc.want || out.Header().Get("Content-Type") != "application/json; charset=utf-8" {
 			t.Fatal(out.Code, out.Header(), out.Body)
 		}
 	}
 	restore := fixtureSQLFault(t, f, "audit", "INSERT", "1")
-	if out := post(reader, f.url, "0.50"); out.Code != 500 || out.Header().Get("Content-Type") != "application/json; charset=utf-8" {
+	if out := post(reader, f.url); out.Code != 500 || out.Header().Get("Content-Type") != "application/json; charset=utf-8" {
 		t.Fatal(out.Code, out.Header(), out.Body)
 	}
 	if jobs, audit := count(); jobs != 0 || audit != beforeAudit {
@@ -345,10 +349,12 @@ func TestGenerationFormLinksBackToJobs(t *testing.T) {
 	restore()
 
 	f.s.Config.MaxQueued = 1
-	out := post(reader, f.url, "0.50")
-	if out.Code != 200 || out.Header().Get("Content-Type") != "text/html; charset=utf-8" || out.Header().Get("Referrer-Policy") == "same-origin" {
+	out := post(reader, f.url)
+	if out.Code != http.StatusAccepted || out.Header().Get("Content-Type") != "application/json; charset=utf-8" {
 		t.Fatal(out.Code, out.Header())
 	}
+	var job model.Job
+	fixtureCheck(t, json.Unmarshal(out.Body.Bytes(), &job))
 	history := browserPage(t, f, path+"/jobs", reader)
 	if history.Code != 200 || history.Header().Get("Referrer-Policy") != "same-origin" {
 		t.Fatal(history.Code, history.Header())
@@ -361,14 +367,12 @@ func TestGenerationFormLinksBackToJobs(t *testing.T) {
 		}
 		return err
 	}))
-	if jobID == "" {
+	if jobID == "" || job.ID != jobID {
 		t.Fatal("missing committed $0.50 job")
 	}
 	detail := `href="` + api + "/jobs/" + jobID + `"`
-	checkPageText(t, out.Body.String(), []string{"生成ジョブを開始しました", "サーバーに設定された生成処理を使用します。", detail,
-		"ジョブの状態を確認", `href="` + path + `/jobs">生成ジョブへ</a>`}, []string{"プロジェクト一覧へ"})
 	checkPageText(t, history.Body.String(), []string{detail, ">queued</td>"}, nil)
-	if again := post(reader, f.url, "0.50"); again.Code != 429 || again.Header().Get("Content-Type") != "application/json; charset=utf-8" {
+	if again := post(reader, f.url); again.Code != 429 || again.Header().Get("Content-Type") != "application/json; charset=utf-8" {
 		t.Fatal(again.Code, again.Header(), again.Body)
 	}
 	if jobs, audit := count(); jobs != 1 || audit != beforeAudit+1 {
@@ -414,8 +418,8 @@ func TestJobHistoryConcurrency(t *testing.T) {
 			a := read("a")
 			ready()
 			if sequential {
-				out := serveWebRequest(f, generationForm(t, f.url+"/api/projects/"+p.Namespace+"/generate", owner, f.url, "0.50"))
-				if out.Code != 200 {
+				out := serveWebRequest(f, generationJSONRequest(t, f.url+"/api/projects/"+p.Namespace+"/generate", owner, f.url))
+				if out.Code != http.StatusAccepted {
 					t.Fatal(out.Code)
 				}
 				b := <-read("")
@@ -454,7 +458,7 @@ func TestJobHistoryConcurrency(t *testing.T) {
 			}}
 			results := make(chan int, 2)
 			for range 2 {
-				req := generationForm(t, f.url+"/api/projects/"+p.Namespace+"/generate", owner, f.url, "0.50")
+				req := generationJSONRequest(t, f.url+"/api/projects/"+p.Namespace+"/generate", owner, f.url)
 				go func() { results <- serveWebRequest(f, req).Code }()
 			}
 			for range 2 {
@@ -469,7 +473,7 @@ func TestJobHistoryConcurrency(t *testing.T) {
 			slices.Sort(codes)
 			want := []int{429, 429}
 			for i := 0; i < slots; i++ {
-				want[i] = 200
+				want[i] = http.StatusAccepted
 			}
 			if !slices.Equal(codes, want) {
 				t.Fatalf("response codes %v, want %v", codes, want)
@@ -493,7 +497,7 @@ type cutGenerationResponse struct {
 
 func (w cutGenerationResponse) Write(b []byte) (int, error) {
 	w.Header().Set("Content-Length", fmt.Sprint(len(b)))
-	w.ResponseWriter.WriteHeader(http.StatusOK)
+	w.ResponseWriter.WriteHeader(http.StatusAccepted)
 	_, err := w.ResponseWriter.Write(b[:len(b)/2])
 	if err == nil {
 		_ = http.NewResponseController(w.ResponseWriter).Flush()
@@ -501,25 +505,11 @@ func (w cutGenerationResponse) Write(b []byte) (int, error) {
 	panic(http.ErrAbortHandler)
 }
 
-func TestGenerationFormCommitSurvivesLostResponse(t *testing.T) {
+func TestGenerationAPICommitSurvivesLostResponse(t *testing.T) {
 	t.Parallel()
 	f, owner, _, p := webProjectFixture(t)
 	api := "/api/projects/" + p.Namespace + "/generate"
 
-	// Template execution fails after rendering some HTML and committing the job.
-	form := generationForm(t, f.url+api, owner, f.url, "0.50")
-	form.Pattern = "POST /api/projects/{org}/{slug}/generate"
-	form.SetPathValue("org", "acme")
-	form.SetPathValue("slug", p.Slug)
-	malformed := httptest.NewRecorder()
-	brokenPage := template.Must(template.Must(pageShell.Clone()).Parse(`{{define "body"}}<p>Partial response</p>{{.Missing.Field}}{{end}}`))
-	f.s.wrap(func(w http.ResponseWriter, r *http.Request, uid string) error {
-		return f.s.generateWithTemplate(w, r, uid, brokenPage)
-	}, true)(malformed, form)
-	if malformed.Code != http.StatusInternalServerError || malformed.Header().Get("Content-Type") != "application/json; charset=utf-8" ||
-		strings.TrimSpace(malformed.Body.String()) != `{"error":"internal server error"}` {
-		t.Fatal(malformed.Code, malformed.Header(), malformed.Body)
-	}
 	getJobs := func() []store.JobRow {
 		t.Helper()
 		var jobs []store.JobRow
@@ -530,31 +520,27 @@ func TestGenerationFormCommitSurvivesLostResponse(t *testing.T) {
 		}))
 		return jobs
 	}
-	if jobs := getJobs(); len(jobs) != 1 {
-		t.Fatal("render failure lost the job", jobs)
-	}
-
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.s.Handler().ServeHTTP(cutGenerationResponse{w}, r)
 	}))
 	defer ts.Close()
-	res, err := ts.Client().Do(generationForm(t, ts.URL+api, owner, f.url, "0.50"))
+	res, err := ts.Client().Do(generationJSONRequest(t, ts.URL+api, owner, f.url))
 	fixtureCheck(t, err)
 	defer res.Body.Close()
 	content, err := io.ReadAll(res.Body)
-	if res.StatusCode != 200 || !errors.Is(err, io.ErrUnexpectedEOF) || len(content) == 0 {
+	if res.StatusCode != http.StatusAccepted || !errors.Is(err, io.ErrUnexpectedEOF) || len(content) == 0 {
 		t.Fatalf("request was not interrupted mid-response: %d, %v, %d bytes", res.StatusCode, err, len(content))
 	}
 	lost := getJobs()
-	if len(lost) != 2 {
+	if len(lost) != 1 {
 		t.Fatal("interrupted response lost or duplicated the job", lost)
 	}
-	out := serveWebRequest(f, generationForm(t, f.url+api, owner, f.url, "0.50"))
-	if out.Code != 200 {
+	out := serveWebRequest(f, generationJSONRequest(t, f.url+api, owner, f.url))
+	if out.Code != http.StatusAccepted {
 		t.Fatal(out.Code)
 	}
 	after := getJobs()
-	if len(after) != 3 || !slices.ContainsFunc(after, func(row store.JobRow) bool { return row.ID != lost[0].ID && row.ID != lost[1].ID }) {
+	if len(after) != 2 || !slices.ContainsFunc(after, func(row store.JobRow) bool { return row.ID != lost[0].ID }) {
 		t.Fatal("manual resubmission did not create a distinct job", after)
 	}
 }

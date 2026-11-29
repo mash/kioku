@@ -1,6 +1,4 @@
 
-.jobs-budget{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem;margin-bottom:1.5rem}
-.jobs-budget input{width:7em}
 .table-scroll table{min-width:34rem}
 .table-scroll :is(th,td):not(:last-child){white-space:nowrap}
 .table-scroll :is(th,td):last-child{min-width:16rem}

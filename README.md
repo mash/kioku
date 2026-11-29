@@ -340,7 +340,7 @@ Google／GitHub のログインと Managed Agents はモック、S3 は TLS テ�
 ローカルと CI は同じ [Linux arm64 コンテナ](tools/screenshots/Dockerfile)を使います。Debian trixie、Go 1.27.3、Chromium `156.0.8078.114-1~deb13u1`、日本語フォント `1:20240730+repack1-1` を固定しています。ローカルでは arm64 をネイティブに実行できる Docker を使ってください。
 
 ```bash
-make screenshots                      # 現在のチェックアウトを 136 枚撮影し、DOM を検証
+make screenshots                      # 現在のチェックアウトを 130 枚撮影し、DOM を検証
 make screenshots-diff BASE=main        # 同じコンテナで main と撮り比べる（BASE の既定値は main）
 make screenshots-diff BASE=HEAD~1      # 直前のコミットと撮り比べる
 ```

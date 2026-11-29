@@ -34,7 +34,7 @@ import (
 )
 
 const (
-	screenshotCount    = 136
+	screenshotCount    = 130
 	screenshotChromium = "156.0.8078.114-1~deb13u1"
 	screenshotFonts    = "1:20240730+repack1-1"
 	screenProject      = "fixture-project"
@@ -68,7 +68,6 @@ var webScreenCases = []webScreenCase{
 	{"signup-initial", "", "", "アカウントを作成", 200, false},
 	{"signup-invalid", "", "", "アカウントを作成", 400, false},
 	{"signup-denied", "", "", "このログイン ID では Kioku のアカウントを作れません。管理者に問い合わせてください。", 403, false},
-	{"generation-started", screenNamespace + "/jobs", "owner", "生成ジョブを開始しました", 200, false},
 	{"cli-expired", "", "", "CLI login expired; run kioku login again", 410, false},
 	{"connector-consent", "", "owner", "Authorize Kioku connector", 200, false},
 	{"invite", "/invite/fixture-invitation", "", "プロジェクトへの招待", 200, false},
@@ -320,8 +319,6 @@ func prepareScreen(t *testing.T, ctx context.Context, tc webScreenCase) {
 		recordScreenshotResponse(t, ctx, tc.status,
 			chromedp.SetValue(chromedp.CSS("input[name=slug]"), "assets"),
 			chromedp.Click(chromedp.CSS("form button")))
-	case "generation-started":
-		recordScreenshotResponse(t, ctx, tc.status, chromedp.Click(chromedp.CSS("main form button")))
 	case "project-source-open":
 		fixtureCheck(t, chromedp.Do(ctx, chromedp.Click(chromedp.CSS(".project-columns section details summary"))))
 	}

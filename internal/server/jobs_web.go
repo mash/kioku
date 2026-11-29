@@ -1,7 +1,6 @@
 package server
 
 import (
-	"fmt"
 	"net/http"
 	"strings"
 
@@ -11,9 +10,9 @@ import (
 
 func (s *Server) jobsPage(w http.ResponseWriter, r *http.Request, uid string) error {
 	data := struct {
-		Namespace, MaxBudget string
-		Recent               []model.Job
-	}{MaxBudget: fmt.Sprintf("%.2f", float64(s.Config.AgentMaxSessionCents)/100)}
+		Namespace string
+		Recent    []model.Job
+	}{}
 	if err := s.Store.Read(r.Context(), func(q *store.Queries) error {
 		project, err := namespaceProject(q, r.PathValue("org"), r.PathValue("slug"), uid)
 		if err != nil {

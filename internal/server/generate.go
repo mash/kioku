@@ -5,40 +5,21 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"html/template"
 	"io"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/mash/kioku/internal/auth"
 	"github.com/mash/kioku/internal/model"
 	"github.com/mash/kioku/internal/store"
-	"github.com/mash/kioku/internal/usd"
 )
 
 func (s *Server) generate(w http.ResponseWriter, r *http.Request, uid string) error {
-	return s.generateWithTemplate(w, r, uid, generationStartedTemplate)
-}
-
-func (s *Server) generateWithTemplate(w http.ResponseWriter, r *http.Request, uid string, startedTemplate *template.Template) error {
 	var req struct {
 		BudgetCents int64 `json:"budget_cents,omitempty"`
 	}
-	form := strings.HasPrefix(r.Header.Get("Content-Type"), "application/x-www-form-urlencoded")
-	if form {
-		r.Body = http.MaxBytesReader(w, r.Body, 4096)
-		if err := r.ParseForm(); err != nil {
-			return fail(400, "invalid generation form")
-		}
-		micros, err := usd.Parse(r.FormValue("budget_usd"))
-		if err != nil || micros%10000 != 0 || micros < 500000 {
-			return fail(400, "invalid generation budget")
-		}
-		req.BudgetCents = micros / 10000
-	}
 	// A missing body retains the default budget.
-	if !form && r.Body != nil && r.Body != http.NoBody {
+	if r.Body != nil && r.Body != http.NoBody {
 		r.Body = http.MaxBytesReader(w, r.Body, 16<<20)
 		d := json.NewDecoder(r.Body)
 		d.DisallowUnknownFields()
@@ -73,9 +54,6 @@ func (s *Server) generateWithTemplate(w http.ResponseWriter, r *http.Request, ui
 		return err
 	}
 	s.notify()
-	if form {
-		return render(w, "生成開始", struct{ Namespace, JobID string }{r.PathValue("org") + "/" + r.PathValue("slug"), job.ID}, startedTemplate, headerFor(r, uid))
-	}
 	jsonOut(w, http.StatusAccepted, job)
 	return nil
 }

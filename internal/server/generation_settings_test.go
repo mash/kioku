@@ -75,7 +75,7 @@ func TestRemovedRetryEndpointLeavesFailedJobUnchanged(t *testing.T) {
 	}
 }
 
-func TestGenerationBrowserWithoutPersonalConnection(t *testing.T) {
+func TestGenerationCLIWithoutPersonalConnection(t *testing.T) {
 	t.Parallel()
 	f, token, p, _ := managedFixture(t)
 	req, _ := http.NewRequest("GET", f.url+"/"+p.Namespace+"/jobs", nil)
@@ -90,13 +90,13 @@ func TestGenerationBrowserWithoutPersonalConnection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if resp.StatusCode != 200 || !strings.Contains(string(body), "budget_usd") || strings.Contains(string(body), "/settings/anthropic") {
+	if resp.StatusCode != 200 || !strings.Contains(string(body), "生成ジョブ") || strings.Contains(string(body), "/settings/anthropic") {
 		t.Fatal(resp.StatusCode, string(body))
 	}
-	req, _ = http.NewRequest("POST", f.url+"/api/projects/"+p.Namespace+"/generate", strings.NewReader("budget_usd=0.50"))
+	req, _ = http.NewRequest("POST", f.url+"/api/projects/"+p.Namespace+"/generate", nil)
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Kioku-Client-Version", "dev")
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Content-Type", "application/json")
 	resp, err = f.client.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -106,7 +106,7 @@ func TestGenerationBrowserWithoutPersonalConnection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if resp.StatusCode != 200 || strings.Contains(string(body), "Console") {
+	if resp.StatusCode != http.StatusAccepted || resp.Header.Get("Content-Type") != "application/json; charset=utf-8" {
 		t.Fatal(resp.StatusCode, string(body))
 	}
 	if err := f.stateStore.Read(context.Background(), func(st *store.Queries) error {
@@ -114,13 +114,13 @@ func TestGenerationBrowserWithoutPersonalConnection(t *testing.T) {
 		for _, j := range fixtureJobsList(t, st, p.ID) {
 			if j.ProjectID == p.ID && j.Kind == "generate" {
 				found = true
-				if j.AgentBudgetCents != 50 {
+				if j.AgentBudgetCents != f.s.Config.AgentMaxSessionCents {
 					t.Fatal(j)
 				}
 			}
 		}
 		if !found {
-			t.Fatal("no browser job")
+			t.Fatal("no CLI job")
 		}
 		return nil
 	}); err != nil {

@@ -54,6 +54,13 @@ func parseFrontmatter(content string) (markdownFrontmatter, error) {
 	return markdownFrontmatter{mapping: mapping, body: body, decoder: decoder}, nil
 }
 
+// StripFrontmatter returns content without its leading --- delimited block.
+// Content without a complete block is returned unchanged.
+func StripFrontmatter(content string) string {
+	_, body, _ := splitFrontmatter(content)
+	return body
+}
+
 func splitFrontmatter(content string) (string, string, bool) {
 	opening, rest, found := strings.Cut(content, "\n")
 	if !found || strings.TrimSuffix(opening, "\r") != "---" {

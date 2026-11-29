@@ -122,3 +122,11 @@ func TestRenderedMarkdownIsSafe(t *testing.T) {
 		t.Fatal(body)
 	}
 }
+
+func TestRenderedMarkdownHidesFrontmatter(t *testing.T) {
+	t.Parallel()
+	body := string(markdownView("---\ntitle: \"Index\"\nkind: index\n---\n# Index\n", "wiki/index.md", nil))
+	if strings.Contains(body, "kind: index") || strings.Contains(body, "<hr") || !strings.Contains(body, "<h1>Index</h1>") {
+		t.Fatal(body)
+	}
+}

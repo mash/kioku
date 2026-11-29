@@ -7,6 +7,7 @@ import (
 	"path"
 	"strings"
 
+	"github.com/mash/kioku/internal/source"
 	"github.com/microcosm-cc/bluemonday"
 	"github.com/yuin/goldmark"
 	"golang.org/x/net/html"
@@ -14,7 +15,7 @@ import (
 
 func markdownView(body, file string, files []string) template.HTML {
 	var b bytes.Buffer
-	if err := goldmark.Convert([]byte(body), &b); err != nil {
+	if err := goldmark.Convert([]byte(source.StripFrontmatter(body)), &b); err != nil {
 		return ""
 	}
 	safe := bluemonday.UGCPolicy().SanitizeBytes(b.Bytes())

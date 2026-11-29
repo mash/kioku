@@ -136,7 +136,7 @@ func viewSettingText(raw json.RawMessage) (*string, error) {
 	}
 	var text string
 	if err := json.Unmarshal(raw, &text); err != nil || !validViewSetting(text) {
-		return nil, fail(400, "view settings must contain text")
+		return nil, fail(400, invalidViewSettings)
 	}
 	return &text, nil
 }

@@ -9,16 +9,9 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/mash/kioku/prompts"
 )
-
-const selectInstruction = `Kioku: Selected %s (P=%s). Any Wiki entry shown above is from %s. Read the relevant pages starting at index.md when it is available.
-Start your reply with one line in the user's language naming %s, why you selected it, and what you actually read. Report a pending pull, an outdated local copy, or a missing entry as such. Say you loaded the Wiki only after reading the relevant current pages. If the user corrects the selection, run %s -n <namespace> session select for their project.`
-
-const entryTruncated = "\n… (Truncated at the 10,000-character limit. Read %s for the rest.)"
-
-func missingEntryContext(wiki string) string {
-	return "wiki/index.md and overview.md are missing. Search " + wiki + " if it exists."
-}
 
 type entryFile struct {
 	Path, Body string
@@ -62,7 +55,7 @@ func fitEntry(files []entryFile, tail string, limit int) string {
 		for _, file := range files {
 			part := "# " + file.Path + "\n" + file.Body
 			if file.Truncated {
-				part += fmt.Sprintf(entryTruncated, file.Path)
+				part += fmt.Sprintf(prompts.HookEntryTruncated, file.Path)
 			}
 			parts = append(parts, part)
 		}
@@ -72,7 +65,7 @@ func fitEntry(files []entryFile, tail string, limit int) string {
 	for i := len(files) - 1; i >= 0 && remaining < 0; i-- {
 		if !files[i].Truncated {
 			files[i].Truncated = true
-			remaining -= utf8.RuneCountInString(fmt.Sprintf(entryTruncated, files[i].Path))
+			remaining -= utf8.RuneCountInString(fmt.Sprintf(prompts.HookEntryTruncated, files[i].Path))
 		}
 		body := []rune(files[i].Body)
 		cut := min(len(body), -remaining)
@@ -125,12 +118,12 @@ func (a *App) sessionSelect(args []string, now time.Time) error {
 		return err
 	}
 	vars := templateVars(exe, a.Config.Server, ns, a.Dir)
-	tail := fmt.Sprintf(selectInstruction, ns, a.Dir, vars["wiki"], ns, vars["kioku_default"])
+	tail := fmt.Sprintf(prompts.HookSelect, ns, a.Dir, vars["wiki"], ns, vars["kioku_default"])
 	if result == sessionPullFailure {
-		tail += "\n" + sessionPullFailedContext
+		tail += "\n" + prompts.HookPullFailed
 	}
 	if len(files) == 0 {
-		tail = missingEntryContext(vars["wiki"]) + "\n" + tail
+		tail = fmt.Sprintf(prompts.HookMissingEntry, vars["wiki"]) + "\n" + tail
 	}
 	_, err = fmt.Fprintln(a.Out, fitEntry(files, tail, contextLimit-1))
 	return err

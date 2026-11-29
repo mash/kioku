@@ -65,6 +65,7 @@
   "hook.capture_unsaved": "Kioku: {{.Count}} source(s) were not accepted for {{.Namespace}}. Run kioku -C {{.Path}} status for details",
   "job.failed": "job failed: {{.Detail}}",
   "job.failed_retry": "job failed: {{.Detail}}; rerun with {{.Command}}",
+  "job.failed_retry_original": "job failed: {{.Detail}}; rerun the original kioku generate command with --wait",
   "job.id": "job {{.ID}}",
   "job.pull_failed": "could not pull the published Wiki: {{.Detail}}; retry with kioku pull",
   "job.status.completed": "completed",

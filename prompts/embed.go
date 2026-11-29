@@ -8,7 +8,7 @@ import (
 )
 
 //go:embed wiki-agent.system.md wiki-agent.user.md wiki-agent.default-prompt.md mcp-server.yaml view-agent.system.md
-//go:embed view-agent.language.md wiki-agent.language.md wiki-agent.rewrite.md hook-pull-pending.txt hook-pull-resume.txt
+//go:embed view-agent.language.md wiki-agent.language.md wiki-agent.rewrite.md hook-*.txt
 var defaults embed.FS
 
 // OutputRules is checked against the default system prompt.
@@ -23,11 +23,15 @@ func DefaultWikiPrompt() string {
 }
 
 func ViewLanguage(language string) string {
-	return strings.ReplaceAll(viewLanguage, "{{language}}", language)
+	return renderLanguage(viewLanguage, language)
 }
 
 func WikiLanguage(language string) string {
-	return strings.ReplaceAll(wikiLanguage, "{{language}}", language)
+	return renderLanguage(wikiLanguage, language)
+}
+
+func renderLanguage(prompt, language string) string {
+	return strings.ReplaceAll(prompt, "{{language}}", language)
 }
 
 var (
@@ -37,10 +41,26 @@ var (
 	WikiRewrite     = embeddedPrompt("wiki-agent.rewrite.md")
 	HookPullPending = embeddedPrompt("hook-pull-pending.txt")
 	HookPullResume  = embeddedPrompt("hook-pull-resume.txt")
+
+	HookSelect              = embeddedPrompt("hook-select.txt")
+	HookEntryTruncated      = "\n" + embeddedPrompt("hook-entry-truncated.txt")
+	HookMissingEntry        = embeddedPrompt("hook-missing-entry.txt")
+	HookPullFailed          = embeddedPrompt("hook-pull-failed.txt")
+	HookPullNotRunStatus    = embeddedPrompt("hook-pull-not-run-status.txt")
+	HookFirstPull           = embeddedPrompt("hook-first-pull.txt")
+	HookPullFailedStatus    = embeddedPrompt("hook-pull-failed-status.txt")
+	HookPullSucceededStatus = embeddedPrompt("hook-pull-succeeded-status.txt")
+	HookKeepSelection       = embeddedPrompt("hook-keep-selection.txt")
+	HookCWDHint             = embeddedPrompt("hook-cwd-hint.txt")
+	HookTriggerHint         = embeddedPrompt("hook-trigger-hint.txt")
+	HookPullRunningEntry    = embeddedPrompt("hook-pull-running-entry.txt")
 )
 
 func embeddedPrompt(name string) string {
-	body, _ := defaults.ReadFile(name)
+	body, err := defaults.ReadFile(name)
+	if err != nil {
+		panic(err)
+	}
 	return strings.TrimSpace(string(body))
 }
 

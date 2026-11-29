@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/mash/kioku/prompts"
 )
 
 const contextLimit = 10000
@@ -37,7 +39,7 @@ func renderProjectList(kioku string, ps []projectEntry, hints map[string][]strin
 			hs := hints[projectKey(p)]
 			triggerHit := false
 			for _, hint := range hs {
-				triggerHit = triggerHit || strings.HasPrefix(hint, "trigger word(s) ")
+				triggerHit = triggerHit || strings.HasPrefix(hint, prompts.HookTriggerHint+" ")
 			}
 			if triggerHit != matched {
 				continue

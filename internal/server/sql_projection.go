@@ -106,7 +106,7 @@ func member(q *store.Queries, pid, uid string) (model.Project, error) {
 func owner(q *store.Queries, pid, uid string) (model.Project, error) {
 	p, err := member(q, pid, uid)
 	if err == nil && p.Members[uid] != "owner" {
-		err = fail(403, "owner permission required")
+		err = fail(403, ownerPermissionRequired)
 	}
 	return p, err
 }

@@ -6,17 +6,28 @@ import (
 	"github.com/mash/kioku/internal/l10n"
 )
 
+const (
+	ownerPermissionRequired = "owner permission required"
+	viewTitlePromptRequired = "title and prompt must contain text"
+	invalidViewSlug         = "invalid view slug"
+	viewSlugTaken           = "view slug is already in use"
+	viewTitleOrPromptNeeded = "provide title or prompt with text"
+	invalidViewSettings     = "view settings must contain text"
+	wikiViewDeleteDenied    = "the wiki view cannot be deleted"
+	viewNotFound            = "view not found"
+)
+
 var formErrorKeys = map[string]string{
-	"owner permission required":          "error.owner_required",
-	"title and prompt must contain text": "error.view_title_prompt",
-	"invalid view slug":                  "error.invalid_view_slug",
-	"view slug is already in use":        "error.view_slug_taken",
-	"provide title or prompt with text":  "error.view_title_or_prompt",
-	"view settings must contain text":    "error.invalid_view_settings",
-	"the wiki view cannot be deleted":    "error.wiki_view_delete",
-	"view not found":                     "error.view_not_found",
-	l10n.ProjectDeleting:                 "form.project_deleting",
-	l10n.LoginRequired:                   "form.login_required",
+	ownerPermissionRequired: "error.owner_required",
+	viewTitlePromptRequired: "error.view_title_prompt",
+	invalidViewSlug:         "error.invalid_view_slug",
+	viewSlugTaken:           "error.view_slug_taken",
+	viewTitleOrPromptNeeded: "error.view_title_or_prompt",
+	invalidViewSettings:     "error.invalid_view_settings",
+	wikiViewDeleteDenied:    "error.wiki_view_delete",
+	viewNotFound:            "error.view_not_found",
+	l10n.ProjectDeleting:    "form.project_deleting",
+	l10n.LoginRequired:      "form.login_required",
 }
 
 func buildWebFormErrors(lang string) string {
@@ -28,8 +39,7 @@ func buildWebFormErrors(lang string) string {
 		l10n.InvalidJSON, l10n.TrailingJSON, l10n.InternalServerError, l10n.ViewSettingsChanged,
 		l10n.InvalidWikiLanguage, l10n.ProjectOwnerRequired, l10n.ProjectNotFound,
 	} {
-		key, _ := l10n.DiagnosticKey(reason)
-		translations[reason] = webText(lang, key)
+		translations[reason] = webCatalog.Diagnostic(lang, reason)
 	}
 	b, err := json.Marshal(translations)
 	if err != nil {

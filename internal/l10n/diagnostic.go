@@ -192,7 +192,7 @@ func viewDiagnosticKey(raw string) (string, map[string]any) {
 	return matchDiagnosticFrames(viewRules, raw)
 }
 
-// Diagnostic renders a known diagnostic when the catalog supplies its translation.
+// Diagnostic renders a known diagnostic or returns the original text.
 func (c *Catalog) Diagnostic(lang, raw string) string {
 	text, _ := c.LocalizedDiagnostic(lang, raw)
 	return text
@@ -203,21 +203,15 @@ func (c *Catalog) LocalizedDiagnostic(lang, raw string) (string, bool) {
 	reason, detail, ok := strings.Cut(raw, " · "+InvalidOutput+": ")
 	if ok && detail != "" && (reason == ViewExecutionFailed || reason == ViewBudgetReached || reason == ViewTimedOut) {
 		args := map[string]any{"Reason": c.Diagnostic(lang, reason), "Detail": c.viewDiagnosticDetail(lang, detail)}
-		if text, err := c.Render(lang, "error.with_invalid_output", args); err == nil {
-			return text, true
-		}
+		return c.MustRender(lang, "error.with_invalid_output", args), true
 	}
 
 	key, args := DiagnosticKey(raw)
 	if key != "" {
 		if key == "error.invalid_output_detail" {
-			detail, _ := args["Detail"].(string)
-			args["Detail"] = c.viewDiagnosticDetail(lang, detail)
+			args["Detail"] = c.viewDiagnosticDetail(lang, args["Detail"].(string))
 		}
-		if text, err := c.renderDiagnostic(lang, key, args); err == nil {
-			return text, true
-		}
-		return raw, false
+		return c.renderDiagnostic(lang, key, args), true
 	}
 
 	// Only a known View validation rule can be nested inside a file or style diagnostic.
@@ -229,9 +223,7 @@ func (c *Catalog) LocalizedDiagnostic(lang, raw string) (string, bool) {
 
 func (c *Catalog) viewDiagnosticDetail(lang, raw string) string {
 	if key, args := viewDiagnosticKey(raw); key != "" {
-		if text, err := c.renderDiagnostic(lang, key, args); err == nil {
-			return text
-		}
+		return c.renderDiagnostic(lang, key, args)
 	}
 	if text, ok := c.renderViewRule(lang, raw); ok {
 		return text
@@ -247,11 +239,10 @@ func (c *Catalog) renderViewRule(lang, raw string) (string, bool) {
 	key, args := matchDiagnosticFrames(viewRules, rule)
 	if key == "" {
 		if context, inner, ok := strings.Cut(rule, ": "); ok {
-			rule = inner
-			key, args = matchDiagnosticFrames(viewRules, rule)
+			key, args = matchDiagnosticFrames(viewRules, inner)
 			if key != "" {
 				if text, ok := c.renderViewContext(lang, context, key, args); ok {
-					return c.renderViewFileDetail(lang, path, text)
+					return c.renderViewFileDetail(lang, path, text), true
 				}
 			}
 		}
@@ -260,10 +251,7 @@ func (c *Catalog) renderViewRule(lang, raw string) (string, bool) {
 	if text, ok := c.renderViewContext(lang, path, key, args); ok {
 		return text, true
 	}
-	if text, err := c.renderDiagnostic(lang, key, args); err == nil {
-		return c.renderViewFileDetail(lang, path, text)
-	}
-	return "", false
+	return c.renderViewFileDetail(lang, path, c.renderDiagnostic(lang, key, args)), true
 }
 
 func (c *Catalog) renderViewContext(lang, context, key string, args map[string]any) (string, bool) {
@@ -271,23 +259,19 @@ func (c *Catalog) renderViewContext(lang, context, key string, args map[string]a
 	if contextKey == "" {
 		return "", false
 	}
-	text, err := c.renderDiagnostic(lang, key, args)
-	if err != nil {
-		return "", false
-	}
-	contextArgs["Detail"] = text
-	text, err = c.Render(lang, contextKey, contextArgs)
-	return text, err == nil
+	contextArgs["Detail"] = c.renderDiagnostic(lang, key, args)
+	return c.MustRender(lang, contextKey, contextArgs), true
 }
 
-func (c *Catalog) renderDiagnostic(lang, key string, args map[string]any) (string, error) {
-	if args["Element"] == ViewNameTooLong {
-		args["Element"] = c.TextOr(lang, "error.view_name_too_long", ViewNameTooLong)
+func (c *Catalog) renderDiagnostic(lang, key string, args map[string]any) string {
+	for _, name := range []string{"Element", "Attribute", "Rule", "Function"} {
+		if args[name] == ViewNameTooLong {
+			args[name] = c.MustRender(lang, "error.view_name_too_long", nil)
+		}
 	}
-	return c.Render(lang, key, args)
+	return c.MustRender(lang, key, args)
 }
 
-func (c *Catalog) renderViewFileDetail(lang, path, detail string) (string, bool) {
-	text, err := c.Render(lang, "error.view_file_detail", map[string]any{"Path": path, "Detail": detail})
-	return text, err == nil
+func (c *Catalog) renderViewFileDetail(lang, path, detail string) string {
+	return c.MustRender(lang, "error.view_file_detail", map[string]any{"Path": path, "Detail": detail})
 }

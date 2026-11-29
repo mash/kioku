@@ -117,7 +117,7 @@ func TestWritesReturnWithoutPollingAndOnlyGenerationWaits(t *testing.T) {
 		t.Fatal("removed retry command made a request", polls, snapshots, writes)
 	}
 	if err := a.wait(model.Job{ID: "job", Kind: "generate", Status: "failed", Error: "generation failed"}); err == nil ||
-		!strings.Contains(err.Error(), "kioku generate --wait") {
+		!strings.Contains(err.Error(), "the original kioku generate command with --wait") {
 		t.Fatal("missing regeneration advice", err)
 	}
 }

@@ -65,6 +65,7 @@
   "hook.capture_unsaved": "Kioku: {{.Namespace}} で受付済みにならなかった資料 {{.Count}} 件。kioku -C {{.Path}} status で理由を見る",
   "job.failed": "ジョブに失敗しました: {{.Detail}}",
   "job.failed_retry": "ジョブに失敗しました: {{.Detail}}。{{.Command}} で再実行してください。",
+  "job.failed_retry_original": "ジョブに失敗しました: {{.Detail}}。元の kioku generate コマンドに --wait を付けて再実行してください。",
   "job.id": "ジョブ {{.ID}}",
   "job.pull_failed": "公開済み Wiki を取得できませんでした: {{.Detail}}。kioku pull で再試行してください。",
   "job.status.completed": "完了",

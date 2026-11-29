@@ -27,7 +27,11 @@ func (a *App) generate(args []string) error {
 		return err
 	}
 	if *wait {
-		return a.waitGeneration(job, *rewrite)
+		command := "kioku generate --wait"
+		if *rewrite {
+			command = "kioku generate --rewrite --wait"
+		}
+		return a.waitGeneration(job, command)
 	}
 	return a.print(job)
 }

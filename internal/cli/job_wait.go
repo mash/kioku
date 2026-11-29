@@ -9,9 +9,9 @@ import (
 
 func (a *App) jobWait(path string) error { return a.jobStatus(path, true) }
 
-func (a *App) wait(j model.Job) error { return a.waitGeneration(j, false) }
+func (a *App) wait(j model.Job) error { return a.waitGeneration(j, "") }
 
-func (a *App) waitGeneration(j model.Job, rewrite bool) error {
+func (a *App) waitGeneration(j model.Job, retryCommand string) error {
 	p, err := a.projectPath()
 	if err != nil {
 		return err
@@ -48,11 +48,10 @@ func (a *App) waitGeneration(j model.Job, rewrite bool) error {
 			if j.WikiStatus == "completed" || j.WikiStatus == "unavailable" {
 				return &cliMessageError{key: "job.failed", cause: cause}
 			}
-			command := "kioku generate --wait"
-			if rewrite {
-				command = "kioku generate --rewrite --wait"
+			if retryCommand == "" {
+				return &cliMessageError{key: "job.failed_retry_original", cause: cause}
 			}
-			return &cliMessageError{key: "job.failed_retry", args: messageArgs{"Command": command}, cause: cause}
+			return &cliMessageError{key: "job.failed_retry", args: messageArgs{"Command": retryCommand}, cause: cause}
 		}
 		select {
 		case <-a.ctx.Done():

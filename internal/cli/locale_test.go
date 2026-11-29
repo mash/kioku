@@ -270,6 +270,29 @@ func TestGenerateAcceptsOnlyBooleanRewriteAndKeepsWaitAndJSONContracts(t *testin
 			}
 		})
 	}
+	for _, tc := range []struct{ lang, stdout, errorText string }{
+		{"en", "job job\n", "job failed: provider error 7; rerun the original kioku generate command with --wait"},
+		{"ja", "ジョブ job\n", "ジョブに失敗しました: provider error 7。元の kioku generate コマンドに --wait を付けて再実行してください。"},
+	} {
+		t.Run("job wait/"+tc.lang, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodGet || r.URL.Path != "/api/projects/org/p/jobs/job" {
+					t.Errorf("job request %s %s", r.Method, r.URL.Path)
+				}
+				_, _ = fmt.Fprint(w, `{"id":"job","status":"failed","wiki_status":"failed","error":"provider error 7"}`)
+			}))
+			defer server.Close()
+			var out, stderr bytes.Buffer
+			a := &App{Config: Config{Server: server.URL, Namespace: "org/p"}, Client: server.Client(), Out: &out, Err: &stderr, ctx: context.Background(), cliLocale: cliLocale{language: tc.lang}}
+			err := a.job([]string{"wait", "job"})
+			if err == nil {
+				t.Fatal("job wait accepted a failed Wiki")
+			}
+			if got := a.errorText(err); out.String() != tc.stdout || stderr.Len() != 0 || got != tc.errorText {
+				t.Fatalf("job wait stdout=%q stderr=%q err=%q", out.String(), stderr.String(), got)
+			}
+		})
+	}
 }
 
 func TestMachineErrorsStayEnglishAndHumanSurfacesPreserveRawDetails(t *testing.T) {

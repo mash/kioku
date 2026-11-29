@@ -132,7 +132,7 @@ func TestSessionSelect(t *testing.T) {
 				"Start your reply with one line in the user's language naming org/project, why you selected it, and what you actually read. Report a pending pull, an outdated local copy, or a missing entry as such. Say you loaded the Wiki only after reading the relevant current pages. If the user corrects the selection, run " + kiokuCommand(exe, defaultServer) + " -n <namespace> session select for their project."
 			result := sessionPullSuccess
 			if tc.failure || tc.broken {
-				want += "\n" + sessionPullFailedContext
+				want += "\nThe last pull failed. Treat the local copy as outdated and follow the recovery steps in the kioku skill."
 				result = sessionPullFailure
 				if !strings.HasPrefix(stderr, "warning: pull failed: ") || !strings.HasSuffix(stderr, "; using the local copy\n") {
 					t.Fatal(stderr)

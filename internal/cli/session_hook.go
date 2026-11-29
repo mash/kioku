@@ -148,7 +148,7 @@ func promptTurnContext(promptDir string, s *sessionState) string {
 	case sessionPullNone:
 		suffix = prompts.HookPullPending
 	case sessionPullFailure:
-		suffix = sessionPullFailedContext
+		suffix = prompts.HookPullFailed
 	}
 	if suffix != "" {
 		if line != "" {
@@ -159,9 +159,9 @@ func promptTurnContext(promptDir string, s *sessionState) string {
 	return line
 }
 
-func promptHook(in sessionHookInput, s *sessionState, prompts string, now time.Time) string {
+func promptHook(in sessionHookInput, s *sessionState, promptDir string, now time.Time) string {
 	if s != nil {
-		return promptTurnContext(prompts, s)
+		return promptTurnContext(promptDir, s)
 	}
 	var ps []projectEntry
 	if authDir, err := defaultAuthDir(); err == nil {
@@ -189,7 +189,7 @@ func promptHook(in sessionHookInput, s *sessionState, prompts string, now time.T
 		}
 	}
 	if len(hits) == 1 {
-		if line := autoSelect(in, hits[0], words[projectKey(hits[0])], prompts, now); line != "" {
+		if line := autoSelect(in, hits[0], words[projectKey(hits[0])], promptDir, now); line != "" {
 			return line
 		}
 	}
@@ -208,13 +208,13 @@ func promptHook(in sessionHookInput, s *sessionState, prompts string, now time.T
 	for _, p := range ps {
 		key := projectKey(p)
 		if p.Namespace == config.Namespace && p.Server == config.Server {
-			hints[key] = append(hints[key], "cwd .kioku/config")
+			hints[key] = append(hints[key], prompts.HookCWDHint)
 		}
 		if len(words[key]) > 0 {
-			hints[key] = append(hints[key], "trigger word(s) "+strings.Join(words[key], ", "))
+			hints[key] = append(hints[key], prompts.HookTriggerHint+" "+strings.Join(words[key], ", "))
 		}
 	}
-	header, _ := readHookPrompt(prompts, "hook-candidates.txt")
+	header, _ := readHookPrompt(promptDir, "hook-candidates.txt")
 	if header == "" {
 		return ""
 	}
@@ -263,16 +263,16 @@ func autoSelect(in sessionHookInput, p projectEntry, words []string, promptDir s
 	turn, _ := readHookPrompt(promptDir, "hook-turn.txt")
 	tail := renderTemplate(prompt, vars) + "\n" + renderTemplate(turn, vars)
 	if s.LastPullResult == sessionPullFailure {
-		tail += "\n" + sessionPullFailedContext
+		tail += "\n" + prompts.HookPullFailed
 	}
 	if !localCopy && s.LastPullResult != sessionPullFailure {
-		tail = "The background pull is still running. Read " + filepath.Join(p.Path, "wiki/index.md") + " when it appears.\n" + tail
+		tail = fmt.Sprintf(prompts.HookPullRunningEntry, filepath.Join(p.Path, "wiki/index.md")) + "\n" + tail
 	} else {
 		if s.LastPullResult == sessionPullNone {
 			tail += "\n" + prompts.HookPullPending
 		}
 		if len(files) == 0 {
-			tail = missingEntryContext(vars["wiki"]) + "\n" + tail
+			tail = fmt.Sprintf(prompts.HookMissingEntry, vars["wiki"]) + "\n" + tail
 		}
 	}
 	return fitEntry(files, tail, contextLimit)

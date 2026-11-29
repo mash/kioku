@@ -155,7 +155,7 @@ func (s *Server) viewBySlugLocked(ctx context.Context, pid, slug string) (viewDe
 			err = nil
 		}
 		if errors.Is(err, sql.ErrNoRows) {
-			return fail(404, "view not found")
+			return fail(404, viewNotFound)
 		}
 		if err != nil {
 			return err
@@ -179,12 +179,12 @@ func (s *Server) createViewLocked(ctx context.Context, pid string, body requestB
 		var slug string
 		if req.Slug != nil {
 			if err := json.Unmarshal(req.Slug, &slug); err != nil || !validSlug(slug) {
-				return fail(400, "invalid view slug")
+				return fail(400, invalidViewSlug)
 			}
 		}
 		title, prompt := req.Title, req.Prompt
 		if !validViewSetting(title) || !validViewSetting(prompt) {
-			return fail(400, "title and prompt must contain text")
+			return fail(400, viewTitlePromptRequired)
 		}
 		p, err := q.Project(pid)
 		if err != nil {
@@ -201,11 +201,11 @@ func (s *Server) createViewLocked(ctx context.Context, pid string, body requestB
 			}
 		}
 		if !validSlug(slug) {
-			return fail(400, "invalid view slug")
+			return fail(400, invalidViewSlug)
 		}
 		_, err = q.ViewBySlug(pid, slug)
 		if err == nil || slug == wikiViewSlug {
-			return fail(409, "view slug is already in use")
+			return fail(409, viewSlugTaken)
 		}
 		if !errors.Is(err, sql.ErrNoRows) {
 			return err
@@ -249,7 +249,7 @@ func (s *Server) updateViewLocked(ctx context.Context, pid, slug string, body re
 			return err
 		}
 		if title == nil && prompt == nil {
-			return fail(400, "provide title or prompt with text")
+			return fail(400, viewTitleOrPromptNeeded)
 		}
 		row, err := q.ViewBySlug(pid, slug)
 		if errors.Is(err, sql.ErrNoRows) && slug == wikiViewSlug {
@@ -257,7 +257,7 @@ func (s *Server) updateViewLocked(ctx context.Context, pid, slug string, body re
 			err = nil
 		}
 		if errors.Is(err, sql.ErrNoRows) {
-			return fail(404, "view not found")
+			return fail(404, viewNotFound)
 		}
 		if err != nil {
 			return err
@@ -290,11 +290,11 @@ func (s *Server) updateViewLocked(ctx context.Context, pid, slug string, body re
 func (s *Server) deleteViewLocked(ctx context.Context, pid, slug string) error {
 	return s.write(ctx, func(q *store.Queries) error {
 		if slug == wikiViewSlug {
-			return fail(409, "the wiki view cannot be deleted")
+			return fail(409, wikiViewDeleteDenied)
 		}
 		row, err := q.ViewBySlug(pid, slug)
 		if errors.Is(err, sql.ErrNoRows) {
-			return fail(404, "view not found")
+			return fail(404, viewNotFound)
 		}
 		if err != nil {
 			return err

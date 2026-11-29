@@ -13,11 +13,10 @@ import (
 	"time"
 
 	"github.com/mash/kioku/internal/atomicfile"
+	"github.com/mash/kioku/prompts"
 )
 
 const sessionRetention = 30 * 24 * time.Hour
-
-const sessionPullFailedContext = "The last pull failed. Treat the local copy as outdated and follow the recovery steps in the kioku skill."
 
 type sessionPullResult string
 
@@ -211,14 +210,14 @@ func renderSessionContext(s *sessionState, action sessionAction) string {
 	var pull, tail string
 	switch action {
 	case sessionInitialPull:
-		pull = "pull not yet run"
-		tail = "Keep the selection. Run the first pull and read the Wiki."
+		pull = prompts.HookPullNotRunStatus
+		tail = prompts.HookFirstPull
 	case sessionHandlePullFailure:
-		pull = "pull " + s.LastPullAt.Format(time.RFC3339) + " failed"
-		tail = sessionPullFailedContext
+		pull = fmt.Sprintf(prompts.HookPullFailedStatus, s.LastPullAt.Format(time.RFC3339))
+		tail = prompts.HookPullFailed
 	case sessionContinue:
-		pull = "pull " + s.LastPullAt.Format(time.RFC3339) + " succeeded"
-		tail = "Keep the selection. No need to pull again."
+		pull = fmt.Sprintf(prompts.HookPullSucceededStatus, s.LastPullAt.Format(time.RFC3339))
+		tail = prompts.HookKeepSelection
 	}
 	return fmt.Sprintf("Kioku: %s (%s, server=%s, P=%q, %s). %s", s.Namespace, s.Mode, s.Server, s.Path, pull, tail)
 }

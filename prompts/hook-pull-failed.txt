@@ -1,0 +1,1 @@
+The last pull failed. Treat the local copy as outdated and follow the recovery steps in the kioku skill.

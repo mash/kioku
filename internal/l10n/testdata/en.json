@@ -1,0 +1,13 @@
+{
+  "hello": "Hello",
+  "reordered": "{{.Path}}: {{.Reason}}",
+  "error.invalid_output": "invalid output",
+  "error.invalid_output_detail": "invalid output: {{.Detail}}",
+  "error.view_required_file": "{{.Path}}: required file is empty or missing",
+  "error.view_css_rule": "disallowed CSS (rule {{.Rule}})",
+  "error.view_css_function": "disallowed CSS (function {{.Function}})",
+  "error.view_file_detail": "{{.Path}}: {{.Detail}}",
+  "error.view_style_attribute": "style attribute on {{.Element}}: {{.Detail}}",
+  "error.with_invalid_output": "{{.Reason}} · invalid output: {{.Detail}}",
+  "error.view_timed_out": "View generation timed out"
+}

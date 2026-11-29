@@ -36,18 +36,10 @@ type viewPageItem struct {
 	RawError                   bool
 }
 
-func webStatus(lang, prefix, status string) string {
-	text, err := webCatalog.Render(lang, prefix+status, nil)
-	if err != nil {
-		return status
-	}
-	return text
-}
-
 func makeViewPageItem(lang string, v viewDefinition) viewPageItem {
 	text, raw := webDiagnostic(lang, v.Error)
 	return viewPageItem{
-		Slug: v.Slug, Title: v.Title, Status: webStatus(lang, "view.status.", v.Status),
+		Slug: v.Slug, Title: v.Title, Status: webCatalog.TextOr(lang, "view.status."+v.Status, v.Status),
 		Error: text, GeneratedAt: v.GeneratedAt, RawError: raw,
 	}
 }

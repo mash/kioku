@@ -15,15 +15,7 @@ import (
 //go:embed locales/*.json
 var localeFiles embed.FS
 
-var cliCatalog = loadCLICatalog()
-
-func loadCLICatalog() *l10n.Catalog {
-	catalog, err := l10n.LoadCatalog(localeFiles, "locales")
-	if err != nil {
-		panic(err)
-	}
-	return catalog
-}
+var cliCatalog = l10n.MustLoadCatalog(localeFiles, "locales")
 
 type cliLocale struct {
 	language string
@@ -45,15 +37,7 @@ func (l cliLocale) uiLanguage() string {
 type messageArgs = map[string]any
 
 func (l cliLocale) text(key string, args messageArgs) string {
-	return catalogText(l.uiLanguage(), key, args)
-}
-
-func catalogText(lang, key string, args messageArgs) string {
-	text, err := cliCatalog.Render(lang, key, args)
-	if err != nil {
-		panic(err)
-	}
-	return text
+	return cliCatalog.MustRender(l.uiLanguage(), key, args)
 }
 
 func (l cliLocale) diagnostic(raw string) string {
@@ -184,16 +168,12 @@ func (l cliLocale) flagText(raw string) string {
 		{"flag provided but not defined: ", "flag.unknown"},
 		{"flag needs an argument: ", "flag.missing"},
 		{"bad flag syntax: ", "flag.bad_syntax"},
+		{"invalid boolean value ", "flag.invalid_boolean"},
+		{"invalid value ", "flag.invalid_value"},
 	} {
 		if detail, ok := strings.CutPrefix(raw, prefix.raw); ok {
 			return l.text(prefix.key, messageArgs{"Detail": detail})
 		}
-	}
-	if value, ok := strings.CutPrefix(raw, "invalid boolean value "); ok {
-		return l.text("flag.invalid_boolean", messageArgs{"Detail": value})
-	}
-	if value, ok := strings.CutPrefix(raw, "invalid value "); ok {
-		return l.text("flag.invalid_value", messageArgs{"Detail": value})
 	}
 	return raw
 }

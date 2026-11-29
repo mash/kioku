@@ -50,14 +50,14 @@ func (s *Server) beginSignup(q *store.Queries, token string, pending auth.OAuthC
 	return q.InsertSession(store.SessionRow{ID: auth.Hash(token), Kind: "signup", Status: "pending", UserID: uid, Created: now.UnixMilli(), Expires: now.Add(10 * time.Minute).UnixMilli(), Data: raw})
 }
 
-func signupPage(w http.ResponseWriter, r *http.Request, status int, csrf, slug, problemKey, loopbackOrigin string) error {
+func signupPage(w http.ResponseWriter, r *http.Request, status int, csrf, slug, problemKeyOrText, loopbackOrigin string) error {
 	// A form POST needs a same-origin Origin and may redirect to the registered CLI listener.
 	w.Header().Set("Referrer-Policy", "same-origin")
 	if loopbackOrigin != "" {
 		w.Header().Set("Content-Security-Policy", pageCSP+" "+loopbackOrigin)
 	}
 	lang := requestLanguage(r)
-	problem := webStatus(lang, "", problemKey)
+	problem := webCatalog.TextOr(lang, problemKeyOrText, problemKeyOrText)
 	return renderStatus(w, r, status, webText(lang, "signup.title"), struct{ CSRF, Slug, Error string }{csrf, slug, problem}, signupTemplate)
 }
 

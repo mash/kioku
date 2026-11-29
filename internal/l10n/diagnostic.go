@@ -51,7 +51,6 @@ const (
 	ViewCSSFunctionFormat        = ViewCSSInvalid + " (function %s)"
 	ViewStyleElementFormat       = "style element: %s"
 	ViewStyleAttributeFormat     = "style attribute on %s: %s"
-	ViewFileDetailFormat         = "%s: %s"
 
 	ViewDeleted            = "View was deleted"
 	ViewPreviousFailed     = "a previous View failed"
@@ -160,6 +159,11 @@ var viewRules = []diagnosticFrame{
 	newDiagnosticFrame("error.view_css_function", ViewCSSFunctionFormat, "Function"),
 }
 
+var viewStyleContexts = []diagnosticFrame{
+	newDiagnosticFrame("error.view_style_element", strings.TrimSuffix(ViewStyleElementFormat, ": %s")),
+	newDiagnosticFrame("error.view_style_attribute", strings.TrimSuffix(ViewStyleAttributeFormat, ": %s"), "Element"),
+}
+
 func matchDiagnosticFrames(frames []diagnosticFrame, raw string) (string, map[string]any) {
 	for _, frame := range frames {
 		if key, args := frame.match(raw); key != "" {
@@ -207,7 +211,7 @@ func (c *Catalog) LocalizedDiagnostic(lang, raw string) (string, bool) {
 	key, args := DiagnosticKey(raw)
 	if key != "" {
 		if key == "error.invalid_output_detail" {
-			_, detail, _ := strings.Cut(raw, ": ")
+			detail, _ := args["Detail"].(string)
 			args["Detail"] = c.viewDiagnosticDetail(lang, detail)
 		}
 		if text, err := c.Render(lang, key, args); err == nil {
@@ -247,7 +251,7 @@ func (c *Catalog) renderViewRule(lang, raw string) (string, bool) {
 			key, args = matchDiagnosticFrames(viewRules, rule)
 			if key != "" {
 				if text, ok := c.renderViewContext(lang, context, key, args); ok {
-					return c.renderViewWrapper(lang, "error.view_file_detail", "Path", path, text)
+					return c.renderViewFileDetail(lang, path, text)
 				}
 			}
 		}
@@ -257,30 +261,26 @@ func (c *Catalog) renderViewRule(lang, raw string) (string, bool) {
 		return text, true
 	}
 	if text, err := c.Render(lang, key, args); err == nil {
-		return c.renderViewWrapper(lang, "error.view_file_detail", "Path", path, text)
+		return c.renderViewFileDetail(lang, path, text)
 	}
 	return "", false
 }
 
 func (c *Catalog) renderViewContext(lang, context, key string, args map[string]any) (string, bool) {
+	contextKey, contextArgs := matchDiagnosticFrames(viewStyleContexts, context)
+	if contextKey == "" {
+		return "", false
+	}
 	text, err := c.Render(lang, key, args)
 	if err != nil {
 		return "", false
 	}
-	if context == "style element" {
-		return c.renderViewWrapper(lang, "error.view_style_element", "", "", text)
-	}
-	if element, ok := strings.CutPrefix(context, "style attribute on "); ok && element != "" {
-		return c.renderViewWrapper(lang, "error.view_style_attribute", "Element", element, text)
-	}
-	return "", false
+	contextArgs["Detail"] = text
+	text, err = c.Render(lang, contextKey, contextArgs)
+	return text, err == nil
 }
 
-func (c *Catalog) renderViewWrapper(lang, key, field, value, detail string) (string, bool) {
-	args := map[string]any{"Detail": detail}
-	if field != "" {
-		args[field] = value
-	}
-	text, err := c.Render(lang, key, args)
+func (c *Catalog) renderViewFileDetail(lang, path, detail string) (string, bool) {
+	text, err := c.Render(lang, "error.view_file_detail", map[string]any{"Path": path, "Detail": detail})
 	return text, err == nil
 }

@@ -15,6 +15,8 @@ var formErrorKeys = map[string]string{
 	"view settings must contain text":    "error.invalid_view_settings",
 	"the wiki view cannot be deleted":    "error.wiki_view_delete",
 	"view not found":                     "error.view_not_found",
+	l10n.ProjectDeleting:                 "form.project_deleting",
+	l10n.LoginRequired:                   "form.login_required",
 }
 
 func buildWebFormErrors(lang string) string {
@@ -24,15 +26,9 @@ func buildWebFormErrors(lang string) string {
 	}
 	for _, reason := range []string{
 		l10n.InvalidJSON, l10n.TrailingJSON, l10n.InternalServerError, l10n.ViewSettingsChanged,
-		l10n.InvalidWikiLanguage, l10n.ProjectOwnerRequired, l10n.ProjectNotFound, l10n.ProjectDeleting, l10n.LoginRequired,
+		l10n.InvalidWikiLanguage, l10n.ProjectOwnerRequired, l10n.ProjectNotFound,
 	} {
 		key, _ := l10n.DiagnosticKey(reason)
-		switch reason {
-		case l10n.ProjectDeleting:
-			key = "form.project_deleting"
-		case l10n.LoginRequired:
-			key = "form.login_required"
-		}
 		translations[reason] = webText(lang, key)
 	}
 	b, err := json.Marshal(translations)

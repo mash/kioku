@@ -67,6 +67,7 @@ func TestProjectLanguageRequestsDistinguishMissingNullAndMalformedValues(t *test
 		{`"wiki_language":""`, l10n.InvalidWikiLanguage},
 		{`"wiki_language":" ja "`, l10n.InvalidWikiLanguage},
 		{`"wiki_language":"ja_JP"`, l10n.InvalidWikiLanguage},
+		{`"wiki_language":"en-Latn-USA"`, l10n.InvalidWikiLanguage},
 		{`"wiki_language":true`, l10n.InvalidJSON},
 		{`"wiki_language":[]`, l10n.InvalidJSON},
 		{`"unknown":"ja"`, l10n.InvalidJSON},

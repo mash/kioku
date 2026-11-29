@@ -31,7 +31,8 @@ func (a *App) waitGeneration(j model.Job, rewrite bool) error {
 				return a.print(j)
 			}
 			for _, view := range j.Views {
-				line := a.text("job.view", messageArgs{"Slug": view.Slug, "Status": a.viewStatus(view.Status)})
+				status := cliCatalog.TextOr(a.uiLanguage(), "job.status."+view.Status, view.Status)
+				line := a.text("job.view", messageArgs{"Slug": view.Slug, "Status": status})
 				if view.Error != "" {
 					line += " (" + a.diagnostic(view.Error) + ")"
 				}
@@ -63,14 +64,5 @@ func (a *App) waitGeneration(j model.Job, rewrite bool) error {
 			}
 			j = next
 		}
-	}
-}
-
-func (a *App) viewStatus(status string) string {
-	switch status {
-	case "queued", "running", "completed", "failed", "skipped":
-		return a.text("job.status."+status, nil)
-	default:
-		return status
 	}
 }

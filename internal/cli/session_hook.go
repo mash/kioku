@@ -43,11 +43,11 @@ func (a *App) sessionHook(args []string, input io.Reader) error {
 	}
 	f := a.flags("session hook", a.Err)
 	event := f.String("event", "", a.text("flag.hook_event", nil))
-	prompts := f.String("prompts", "", a.text("flag.hook_prompts", nil))
+	promptDir := f.String("prompts", "", a.text("flag.hook_prompts", nil))
 	if err := parseFlags(f, args); err != nil {
 		return err
 	}
-	if f.NArg() != 0 || *prompts == "" || (*event != "" && !allowedHookEvent(*event)) {
+	if f.NArg() != 0 || *promptDir == "" || (*event != "" && !allowedHookEvent(*event)) {
 		return usageError("kioku session hook [--event EVENT] --prompts DIR")
 	}
 	var in sessionHookInput
@@ -67,7 +67,7 @@ func (a *App) sessionHook(args []string, input io.Reader) error {
 	now := time.Now().UTC()
 
 	if in.Event == "SessionStart" {
-		return a.sessionStartHook(in, path, *prompts, now)
+		return a.sessionStartHook(in, path, *promptDir, now)
 	}
 	if err != nil {
 		return nil
@@ -76,7 +76,7 @@ func (a *App) sessionHook(args []string, input io.Reader) error {
 	if in.Event == "Stop" || in.Event == "SessionEnd" {
 		return writeHookOutput(a.Out, in.Event, "", stopHook(in, s, now, a.cliLocale))
 	}
-	return writeHookOutput(a.Out, in.Event, promptHook(in, s, *prompts, now), "")
+	return writeHookOutput(a.Out, in.Event, promptHook(in, s, *promptDir, now), "")
 }
 
 func (a *App) sessionStartHook(in sessionHookInput, path, promptDir string, now time.Time) error {

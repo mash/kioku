@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -28,13 +29,16 @@ type Catalog struct {
 //go:embed locales/*.json
 var diagnosticFiles embed.FS
 
-var diagnosticCatalog = func() *Catalog {
-	c, err := LoadCatalog(diagnosticFiles, "locales")
+var diagnosticCatalog = MustLoadCatalog(diagnosticFiles, "locales")
+
+// MustLoadCatalog loads a catalog or panics if it is invalid.
+func MustLoadCatalog(files fs.FS, dir string) *Catalog {
+	c, err := LoadCatalog(files, dir)
 	if err != nil {
 		panic(err)
 	}
 	return c
-}()
+}
 
 // LoadCatalog reads en.json and ja.json from dir in files, including an embed.FS.
 // Each JSON object maps keys to plain text with optional named {{.Argument}} placeholders.
@@ -60,42 +64,21 @@ func LoadCatalog(files fs.FS, dir string) (*Catalog, error) {
 // Validate checks that both dictionaries contain the same keys and named arguments.
 func (c *Catalog) Validate() error {
 	en, ja := c.messages[English], c.messages[Japanese]
-	for _, key := range dictionaryKeys(en) {
+	for _, key := range slices.Sorted(maps.Keys(en)) {
 		other, ok := ja[key]
 		if !ok {
 			return fmt.Errorf("ja dictionary is missing key %q", key)
 		}
-		if !sameArguments(en[key].args, other.args) {
+		if !maps.Equal(en[key].args, other.args) {
 			return fmt.Errorf("dictionary arguments differ for key %q", key)
 		}
 	}
-	for _, key := range dictionaryKeys(ja) {
+	for _, key := range slices.Sorted(maps.Keys(ja)) {
 		if _, ok := en[key]; !ok {
 			return fmt.Errorf("en dictionary is missing key %q", key)
 		}
 	}
 	return nil
-}
-
-func dictionaryKeys(messages map[string]catalogEntry) []string {
-	keys := make([]string, 0, len(messages))
-	for key := range messages {
-		keys = append(keys, key)
-	}
-	slices.Sort(keys)
-	return keys
-}
-
-func sameArguments(a, b map[string]bool) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for key := range a {
-		if !b[key] {
-			return false
-		}
-	}
-	return true
 }
 
 // Render substitutes named arguments in an application message or a shared diagnostic.
@@ -112,6 +95,24 @@ func (c *Catalog) Render(lang, key string, args map[string]any) (string, error) 
 		return "", err
 	}
 	return out.String(), nil
+}
+
+// MustRender renders a message or panics on error.
+func (c *Catalog) MustRender(lang, key string, args map[string]any) string {
+	text, err := c.Render(lang, key, args)
+	if err != nil {
+		panic(err)
+	}
+	return text
+}
+
+// TextOr renders a message without arguments or returns fallback on error.
+func (c *Catalog) TextOr(lang, key, fallback string) string {
+	text, err := c.Render(lang, key, nil)
+	if err != nil {
+		return fallback
+	}
+	return text
 }
 
 func parseDictionary(data []byte) (map[string]catalogEntry, error) {

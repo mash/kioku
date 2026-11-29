@@ -30,9 +30,9 @@ import (
 )
 
 var (
-	errViewArchive = errors.New(l10n.ViewArchiveInvalid) //nolint:staticcheck // View is the Kioku feature name.
+	errViewArchive = errors.New(l10n.ViewArchiveInvalid)
 	errViewLimit   = errors.New(l10n.ViewOutputTooLarge) //nolint:staticcheck // View is the Kioku feature name.
-	errViewEntry   = errors.New(l10n.ViewFileInvalid)    //nolint:staticcheck // View is the Kioku feature name.
+	errViewEntry   = errors.New(l10n.ViewFileInvalid)
 	errViewHTML    = errors.New(l10n.ViewHTMLInvalid)
 	errViewAsset   = errors.New(l10n.ViewReferenceInvalid) //nolint:staticcheck // View is the Kioku feature name.
 	errViewCSS     = errors.New(l10n.ViewCSSInvalid)

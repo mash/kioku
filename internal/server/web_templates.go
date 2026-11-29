@@ -11,7 +11,7 @@ import (
 var webFiles embed.FS
 
 var (
-	webCatalog = loadWebCatalog()
+	webCatalog = l10n.MustLoadCatalog(webFiles, "locales")
 	webAssets  = loadWebLocaleAssets()
 	pageShell  = template.Must(template.New("shell.html").Funcs(template.FuncMap{
 		"msg":          webText,
@@ -51,14 +51,6 @@ func parseWebPage(name string) *template.Template {
 	return template.Must(page.ParseFS(webFiles, "templates/"+name+".html"))
 }
 
-func loadWebCatalog() *l10n.Catalog {
-	c, err := l10n.LoadCatalog(webFiles, "locales")
-	if err != nil {
-		panic(err)
-	}
-	return c
-}
-
 func webArg(key, value string) map[string]any { return map[string]any{key: value} }
 
 func webText(lang, key string, args ...map[string]any) string {
@@ -66,9 +58,5 @@ func webText(lang, key string, args ...map[string]any) string {
 	if len(args) > 0 {
 		values = args[0]
 	}
-	text, err := webCatalog.Render(lang, key, values)
-	if err != nil {
-		panic(err)
-	}
-	return text
+	return webCatalog.MustRender(lang, key, values)
 }

@@ -2,6 +2,7 @@ package l10n
 
 import (
 	"errors"
+	"regexp"
 	"strings"
 
 	"golang.org/x/text/language"
@@ -9,6 +10,13 @@ import (
 )
 
 var errInvalidTag = errors.New("invalid BCP 47 language tag")
+
+// RFC 5646 §2.1, including the irregular grandfathered tags.
+var tagSyntax = regexp.MustCompile(`\A(?:` +
+	`(?:[a-z]{2,3}(?:-[a-z]{3}){0,3}|[a-z]{4,8})(?:-[a-z]{4})?(?:-(?:[a-z]{2}|[0-9]{3}))?` +
+	`(?:-(?:[a-z0-9]{5,8}|[0-9][a-z0-9]{3}))*(?:-[0-9a-wyz](?:-[a-z0-9]{2,8})+)*(?:-x(?:-[a-z0-9]{1,8})+)?` +
+	`|x(?:-[a-z0-9]{1,8})+|en-gb-oed|i-(?:ami|bnn|default|enochian|hak|klingon|lux|mingo|navajo|pwn|tao|tay|tsu)` +
+	`|sgn-(?:be-fr|be-nl|ch-de))\z`)
 
 // NormalizeTag validates a BCP 47 tag and normalizes its casing without dropping subtags.
 func NormalizeTag(input string) (string, error) {
@@ -21,6 +29,9 @@ func NormalizeTag(input string) (string, error) {
 	}
 
 	lower := strings.ToLower(input)
+	if !tagSyntax.MatchString(lower) {
+		return "", errInvalidTag
+	}
 	parts := strings.Split(lower, "-")
 	var variants, extensions map[string]bool
 	inExtension := false
@@ -41,7 +52,7 @@ func NormalizeTag(input string) (string, error) {
 			extensions[part] = true
 			inExtension = true
 		}
-		if inExtension || part == "" {
+		if inExtension {
 			continue
 		}
 		switch {

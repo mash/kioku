@@ -31,7 +31,7 @@ func (s *Server) jobsPage(w http.ResponseWriter, r *http.Request, uid string) er
 		for _, j := range jobProjections(rows) {
 			text, raw := webDiagnostic(lang, strings.ReplaceAll(j.Error, project.ID, "[project]"))
 			j.Error = text
-			j.Status = webStatus(lang, "job.status.", j.Status)
+			j.Status = webCatalog.TextOr(lang, "job.status."+j.Status, j.Status)
 			data.Recent = append(data.Recent, jobPageItem{Job: j, RawError: raw})
 		}
 		return nil

@@ -15,6 +15,8 @@ import (
 var viewSettingsCSP = "; connect-src 'self'; script-src " + scriptHash("view-settings.js")
 
 // The consent page script only filters and toggles its checkboxes; it needs no connections.
+// Its Select all covers every project, so the script hides it while a search narrows the list.
+// Keep comments out of scripts/*.js: html/template strips them, which breaks the hash.
 var connectorConsentCSP = "; script-src " + scriptHash("connector-consent.js")
 
 func scriptHash(name string) string {

@@ -87,9 +87,6 @@ func (a *App) sessionStartHook(in sessionHookInput, path, promptDir string, now 
 		if path != "" {
 			s, _ := readSession(path, now)
 			additionalContext = sessionContext(s)
-			if s != nil && s.LastPullResult == sessionPullNone {
-				additionalContext += " " + prompts.HookPullResume
-			}
 		}
 	}
 	if path != "" {
@@ -146,6 +143,8 @@ func promptTurnContext(promptDir string, s *sessionState) string {
 	var suffix string
 	switch s.LastPullResult {
 	case sessionPullNone:
+		suffix = prompts.HookPullNotRun
+	case sessionPullPending:
 		suffix = prompts.HookPullPending
 	case sessionPullFailure:
 		suffix = prompts.HookPullFailed
@@ -254,10 +253,12 @@ func autoSelect(in sessionHookInput, p projectEntry, words []string, promptDir s
 		return ""
 	}
 	if err = startBackgroundPull(in, p, exe); err != nil {
-		a := &App{Dir: p.Path, Config: Config{Server: p.Server, Namespace: p.Namespace}, backgroundPull: true}
-		_ = a.saveSessionSelection(in.SessionID, p.Namespace, now, sessionPullFailure)
 		s.LastPullAt, s.LastPullResult = now, sessionPullFailure
+	} else {
+		s.LastPullResult = sessionPullPending
 	}
+	a := &App{Dir: p.Path, Config: Config{Server: p.Server, Namespace: p.Namespace}, backgroundPull: true}
+	_ = a.saveSessionSelection(in.SessionID, p.Namespace, now, s.LastPullResult)
 	vars := templateVars(exe, p.Server, p.Namespace, p.Path)
 	vars["words"] = strings.Join(words, ", ")
 	turn, _ := readHookPrompt(promptDir, "hook-turn.txt")
@@ -265,10 +266,10 @@ func autoSelect(in sessionHookInput, p projectEntry, words []string, promptDir s
 	if s.LastPullResult == sessionPullFailure {
 		tail += "\n" + prompts.HookPullFailed
 	}
-	if !localCopy && s.LastPullResult != sessionPullFailure {
+	if !localCopy && s.LastPullResult == sessionPullPending {
 		tail = fmt.Sprintf(prompts.HookPullRunningEntry, filepath.Join(p.Path, "wiki/index.md")) + "\n" + tail
 	} else {
-		if s.LastPullResult == sessionPullNone {
+		if s.LastPullResult == sessionPullPending {
 			tail += "\n" + prompts.HookPullPending
 		}
 		if len(files) == 0 {

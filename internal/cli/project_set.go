@@ -26,9 +26,7 @@ func (a *App) setProjectLanguage(args []string) error {
 	if a.Config.Token != "" {
 		a.kind = credentialHuman
 	}
-	var result struct {
-		WikiLanguage string `json:"wiki_language"`
-	}
+	var result struct{}
 	status, err := a.request(http.MethodPatch, path, map[string]string{"wiki_language": *tag}, &result)
 	if err != nil {
 		return &cliMessageError{key: "project.set_failed", cause: err}

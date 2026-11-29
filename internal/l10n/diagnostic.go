@@ -192,7 +192,7 @@ func (c *Catalog) Diagnostic(lang, raw string) string {
 func (c *Catalog) LocalizedDiagnostic(lang, raw string) (string, bool) {
 	reason, detail, ok := strings.Cut(raw, " · "+InvalidOutput+": ")
 	if ok && detail != "" && (reason == ViewExecutionFailed || reason == ViewBudgetReached || reason == ViewTimedOut) {
-		reason = c.Diagnostic(lang, reason)
+		reason = c.renderDiagnostic(lang, exactDiagnostics[reason], nil)
 		detail, _ = c.viewDiagnosticDetail(lang, detail)
 		args := map[string]any{"Reason": reason, "Detail": detail}
 		return c.MustRender(lang, "error.with_invalid_output", args), true

@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"strings"
 
@@ -79,9 +80,7 @@ func (l cliLocale) errorText(err error) string {
 		args := e.args
 		if e.cause != nil {
 			args = make(messageArgs, len(e.args)+1)
-			for key, value := range e.args {
-				args[key] = value
-			}
+			maps.Copy(args, e.args)
 			args["Detail"] = l.errorText(e.cause)
 		}
 		return l.text(e.key, args)

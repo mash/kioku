@@ -33,12 +33,13 @@ func NormalizeTag(input string) (string, error) {
 		return "", errInvalidTag
 	}
 	parts := strings.Split(lower, "-")
+	subtags := parts[1:]
+	if parts[0] == "x" {
+		subtags = nil
+	}
 	var variants, extensions map[string]bool
 	inExtension := false
-	for i, part := range parts[1:] {
-		if parts[0] == "x" {
-			break
-		}
+	for i, part := range subtags {
 		if len(part) == 1 {
 			if part == "x" {
 				break

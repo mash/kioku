@@ -544,7 +544,7 @@ class SessionHooksTest(unittest.TestCase):
             context = self.context(self.hook('SessionStart', source=source), 'SessionStart')
             self.assertIn('pull not yet run', context)
             self.assertIn('Keep the selection. Run the first pull and read the Wiki.', context)
-            self.assertIn('If a background pull is already running, let it finish', context)
+            self.assertNotIn('background pull', context)
         self.assertEqual(self.state_path.stat().st_mtime, old)
         self.assertNotEqual(self.hook('UserPromptSubmit', prompt='https://example.com/doc'), '')
         self.assertEqual(self.state_path.stat().st_mtime, old)
@@ -722,8 +722,10 @@ fi
         line = (f'Kioku: {state["namespace"]} (Wiki: {state["path"]}/wiki/, entry: index.md). '
                 'Search here with grep when investigating. PostToolUse adds sources from eligible tool calls to the queue. '
                 'A queue entry does not mean the server accepted the source.')
-        if 'last_pull_result' not in state:
+        if state.get('last_pull_result') == 'pending':
             line += '\nThe background pull is still running. wiki/ may be from the previous pull or may not exist yet.'
+        elif 'last_pull_result' not in state:
+            line += '\nThe Wiki has not been pulled in this session. Do not report it as loaded.'
         return line
 
     def prompt_context(self, **fields):
@@ -999,8 +1001,13 @@ fi
                     self.assertTrue(entered.wait(2))
                     state = json.loads(self.state_path.read_text())
                     self.assertEqual(state['namespace'], 'org/a')
-                    self.assertNotIn('last_pull_result', state)
+                    self.assertEqual(state['last_pull_result'], 'pending')
+                    self.assertNotIn('last_pull_at', state)
                     self.assertIn('The background pull is still running.', self.prompt_context(prompt='続けて'))
+                    for source in ('compact', 'resume'):
+                        resumed = self.context(self.hook('SessionStart', source=source), 'SessionStart')
+                        self.assertIn('background pull in progress', resumed)
+                        self.assertNotIn('Run the first pull', resumed)
                 finally:
                     release.set()
                 wait_until(lambda: json.loads(self.state_path.read_text()).get('last_pull_result') == result)

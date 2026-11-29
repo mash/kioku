@@ -1,1 +1,1 @@
-If a background pull is already running, let it finish instead of starting another.
+Let the background pull finish instead of starting another. Report the Wiki as loaded only after reading the relevant current pages.

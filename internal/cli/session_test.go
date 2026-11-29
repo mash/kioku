@@ -223,6 +223,15 @@ func TestSessionProjectCommands(t *testing.T) {
 				if err := json.Unmarshal(data, &fields); err != nil || len(fields) != 4 {
 					t.Fatalf("unexpected selection fields: %s (%v)", data, err)
 				}
+				t.Run("I25_unpulled_hook", func(t *testing.T) {
+					got := runPromptHook(t, map[string]any{
+						"session_id": "session-1", "hook_event_name": "UserPromptSubmit", "cwd": s.Path, "prompt": "続けて",
+					})
+					want := testTurnRule(s.Namespace, s.Path, s.Server) + "\nThe Wiki has not been pulled in this session. Do not report it as loaded."
+					if got != want {
+						t.Fatalf("got %q\nwant %q", got, want)
+					}
+				})
 			})
 		}
 	}

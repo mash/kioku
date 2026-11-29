@@ -175,10 +175,8 @@ func (s *Server) projectPage(w http.ResponseWriter, r *http.Request, uid string)
 		}
 		data.Project = p
 		data.CanEdit = p.Members[uid] == "owner"
-		if data.CanEdit {
-			data.ProjectMapRequest = prompts.ProjectMapRequest
-			data.KanbanRequest = prompts.KanbanRequest
-		}
+		data.ProjectMapRequest = prompts.ProjectMapRequest
+		data.KanbanRequest = prompts.KanbanRequest
 		project, err := q.Project(p.ID)
 		if err != nil {
 			return err

@@ -160,6 +160,8 @@ func TestProjectSetDistinguishesChangedNoopAndFailureWithoutWritingConfig(t *tes
 		case 5:
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = fmt.Fprint(w, `{"error":"invalid wiki_language: expected a BCP 47 language tag"}`)
+		case 6:
+			_, _ = fmt.Fprint(w, `{"wiki_language":`)
 		default:
 			w.WriteHeader(http.StatusForbidden)
 			_, _ = fmt.Fprint(w, `{"error":"project owner permission required"}`)
@@ -204,6 +206,8 @@ func TestProjectSetDistinguishesChangedNoopAndFailureWithoutWritingConfig(t *tes
 			"en", "", "no project configured"},
 		{"invalid tag", []string{"-C", targetDir, "project", "set", "--wiki-language", "invalid_tag"},
 			"ja", "", "wiki_language が不正"},
+		{"malformed 200 response", []string{"-C", targetDir, "project", "set", "--wiki-language", "EN-gb"},
+			"en", "", "unexpected EOF"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			useTerminalLocale(t, "", "", test.lang)
@@ -233,7 +237,7 @@ func TestProjectSetDistinguishesChangedNoopAndFailureWithoutWritingConfig(t *tes
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if calls != 5 {
+	if calls != 6 {
 		t.Fatal("unexpected calls", calls)
 	}
 }

@@ -219,7 +219,7 @@ func TestPromptHookAcceptanceExamples(t *testing.T) {
 				if tc.auto == "org/b" {
 					p = ps[1]
 				}
-				if s.Namespace != tc.auto || s.Path != p.Path || s.Server != p.Server || s.LastPullResult != sessionPullNone {
+				if s.Namespace != tc.auto || s.Path != p.Path || s.Server != p.Server || s.LastPullResult != sessionPullPending || !s.LastPullAt.IsZero() {
 					t.Fatal(s)
 				}
 				if len(started) != 1 {
@@ -313,18 +313,22 @@ func TestPromptHookAcceptanceExamples(t *testing.T) {
 }
 
 func TestPromptHookSelectionTransitions(t *testing.T) {
-	for _, scenario := range []string{"E25_pending", "E25_success", "E25_failure", "I12_start_failure"} {
+	for _, scenario := range []string{"E25_pending", "E25_success", "E25_failure", "I12_start_failure", "I25_fast_completion"} {
 		t.Run(scenario, func(t *testing.T) {
 			home := sessionTestEnv(t)
 			root := candidateTestDir(t)
 			writeHookFixture(t, filepath.Join(home, ".config/kioku/projects.json"), projectsFile{Projects: []projectEntry{{Server: defaultServer, Namespace: "org/a", Path: root, Triggers: []string{"tesla"}}}})
 			oldStart := startProcess
 			t.Cleanup(func() { startProcess = oldStart })
+			a := &App{backgroundPull: true, Dir: root, Config: Config{Server: defaultServer, Namespace: "org/a"}}
 			calls := 0
 			startProcess = func(*exec.Cmd, time.Duration) error {
 				calls++
 				if scenario == "I12_start_failure" {
 					return errors.New("launch failed")
+				}
+				if scenario == "I25_fast_completion" {
+					a.recordSessionPull(nil)
 				}
 				return nil
 			}
@@ -333,7 +337,6 @@ func TestPromptHookSelectionTransitions(t *testing.T) {
 			if scenario == "I12_start_failure" && !strings.Contains(initial, failedPullText) {
 				t.Fatal(initial)
 			}
-			a := &App{backgroundPull: true, Dir: root, Config: Config{Server: defaultServer, Namespace: "org/a"}}
 			switch scenario {
 			case "E25_success":
 				a.recordSessionPull(nil)

@@ -22,6 +22,7 @@ type sessionPullResult string
 
 const (
 	sessionPullNone    sessionPullResult = ""
+	sessionPullPending sessionPullResult = "pending"
 	sessionPullSuccess sessionPullResult = "success"
 	sessionPullFailure sessionPullResult = "failure"
 )
@@ -77,7 +78,7 @@ func readSession(path string, now time.Time) (*sessionState, error) {
 		return nil, err
 	}
 	switch s.LastPullResult {
-	case sessionPullNone:
+	case sessionPullNone, sessionPullPending:
 		if !s.LastPullAt.IsZero() {
 			return nil, errors.New("invalid last pull")
 		}
@@ -177,11 +178,18 @@ func (a *App) saveSessionSelection(sid, namespace string, now time.Time, result 
 		if (a.backgroundPull || result == sessionPullFailure) && !sameProject {
 			return nil, false
 		}
+		// A fast background pull may finish before the hook records its launch.
+		if result == sessionPullPending && (!sameProject || old.LastPullResult != sessionPullNone) {
+			return nil, false
+		}
 		if sameProject {
 			*s = *old
 		}
 		if result != sessionPullNone {
-			s.LastPullAt, s.LastPullResult = now, result
+			s.LastPullResult = result
+			if result != sessionPullPending {
+				s.LastPullAt = now
+			}
 		}
 		return s, true
 	})
@@ -192,6 +200,7 @@ type sessionAction int
 const (
 	sessionContinue sessionAction = iota
 	sessionInitialPull
+	sessionWaitForPull
 	sessionHandlePullFailure
 )
 
@@ -199,6 +208,8 @@ func nextSessionAction(result sessionPullResult) sessionAction {
 	switch result {
 	case sessionPullNone:
 		return sessionInitialPull
+	case sessionPullPending:
+		return sessionWaitForPull
 	case sessionPullFailure:
 		return sessionHandlePullFailure
 	default:
@@ -212,6 +223,9 @@ func renderSessionContext(s *sessionState, action sessionAction) string {
 	case sessionInitialPull:
 		pull = prompts.HookPullNotRunStatus
 		tail = prompts.HookFirstPull
+	case sessionWaitForPull:
+		pull = prompts.HookPullPendingStatus
+		tail = prompts.HookPullResume
 	case sessionHandlePullFailure:
 		pull = fmt.Sprintf(prompts.HookPullFailedStatus, s.LastPullAt.Format(time.RFC3339))
 		tail = prompts.HookPullFailed

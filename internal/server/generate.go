@@ -43,7 +43,7 @@ func (s *Server) generate(w http.ResponseWriter, r *http.Request, uid string) er
 		if req.BudgetCents != 0 && (req.BudgetCents < 50 || req.BudgetCents > s.Config.AgentMaxSessionCents) {
 			return fail(400, "budget is outside the allowed range")
 		}
-		row, err := s.queueGeneration(q, p, uid, principal.AgentID, req.BudgetCents, false, time.Now())
+		row, err := s.queueGeneration(q, p, uid, principal.AgentID, req.BudgetCents, false, time.Now(), false)
 		if err != nil {
 			return err
 		}
@@ -58,11 +58,11 @@ func (s *Server) generate(w http.ResponseWriter, r *http.Request, uid string) er
 	return nil
 }
 
-func (s *Server) queueGeneration(q *store.Queries, p store.ProjectRow, uid, agentID string, budget int64, automatic bool, now time.Time) (store.JobRow, error) {
+func (s *Server) queueGeneration(q *store.Queries, p store.ProjectRow, uid, agentID string, budget int64, automatic bool, now time.Time, rewrite bool) (store.JobRow, error) {
 	if budget == 0 {
 		budget = s.Config.AgentMaxSessionCents
 	}
-	job := store.JobRow{ID: auth.Token()[:20], Kind: "generate", ProjectID: p.ID, Status: "queued", Created: now.UnixMilli(), Data: store.JobData{UserID: uid, AgentID: store.NullableString(agentID), AgentBudgetCents: budget, Automatic: automatic, WikiStatus: store.NullableString("pending"), Views: []store.ViewResultData{}}}
+	job := store.JobRow{ID: auth.Token()[:20], Kind: "generate", ProjectID: p.ID, Status: "queued", Created: now.UnixMilli(), Data: store.JobData{UserID: uid, AgentID: store.NullableString(agentID), AgentBudgetCents: budget, Automatic: automatic, WikiLanguage: p.Data.WikiLanguage, Rewrite: rewrite && !automatic, WikiStatus: store.NullableString("pending"), Views: []store.ViewResultData{}}}
 	_, pending, err := q.ProjectCounts(p.ID)
 	if err != nil {
 		return job, err
@@ -134,7 +134,7 @@ func (s *Server) scheduleGenerations(now time.Time) error {
 			} else if err != nil {
 				return err
 			}
-			if _, err = s.queueGeneration(q, p, owner, "", 0, true, now); err != nil {
+			if _, err = s.queueGeneration(q, p, owner, "", 0, true, now, false); err != nil {
 				return err
 			}
 			added = true

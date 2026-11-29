@@ -12,6 +12,11 @@ func (q *Queries) ProjectBySlug(org, slug string) (ProjectRow, error) {
 	return scanProject(q.row("SELECT "+projectsColumns+" FROM projects WHERE org_id=? AND slug=?", org, slug))
 }
 
+func (q *Queries) SetProjectWikiLanguage(project, tag string) error {
+	_, err := q.exec("UPDATE projects SET data=json_set(data,'$.wiki_language',?) WHERE id=?", tag, project)
+	return err
+}
+
 // A General's deletion flag is also the account's durable deletion barrier.
 func (q *Queries) AccountDeleting(user string) (bool, error) {
 	var deleting bool

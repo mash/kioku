@@ -22,6 +22,7 @@ type User struct {
 }
 type Project struct {
 	WikiUpdatedAt time.Time         `json:"wiki_updated_at"`
+	WikiLanguage  string            `json:"wiki_language"`
 	OrgID         string            `json:"-"`
 	Slug          string            `json:"slug"`
 	Namespace     string            `json:"namespace"`

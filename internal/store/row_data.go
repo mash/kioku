@@ -12,6 +12,7 @@ type UserData struct {
 type ProjectData struct {
 	Name          string `json:"name"`
 	WikiUpdatedAt *int64 `json:"wiki_updated_at"`
+	WikiLanguage  string `json:"wiki_language"`
 }
 type InviteData struct {
 	Email *string `json:"email"`
@@ -38,6 +39,8 @@ type JobData struct {
 	AgentID          *string          `json:"agent_id"`
 	AgentBudgetCents int64            `json:"agent_budget_cents"`
 	Automatic        bool             `json:"automatic"`
+	WikiLanguage     string           `json:"wiki_language,omitempty"`
+	Rewrite          bool             `json:"rewrite,omitempty"`
 	Error            *string          `json:"error"`
 	Revision         *string          `json:"revision"`
 	WikiStatus       *string          `json:"wiki_status"`

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mash/kioku/internal/auth"
+	"github.com/mash/kioku/internal/l10n"
 	"github.com/mash/kioku/internal/store"
 )
 
@@ -120,7 +121,7 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request, _ string) error 
 		if taken {
 			return fail(409, "そのユーザースラッグは使用中か予約済みです。別の値を入力してください。")
 		}
-		if err = createAccount(q, row.UserID, slug, data.Email, data.Name, now.UnixMilli()); err != nil {
+		if err = createAccount(q, row.UserID, slug, data.Email, data.Name, now.UnixMilli(), l10n.SignupTag(r.Header.Values("Accept-Language"))); err != nil {
 			return err
 		}
 		if err = q.PutIdentity(row.UserID, provider, identity); err != nil {
@@ -144,9 +145,13 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request, _ string) error 
 	return s.finishOAuth(w, r, completed, data.ReturnPath)
 }
 
-func createAccount(q *store.Queries, uid, slug, email, name string, created int64) error {
+func createAccount(q *store.Queries, uid, slug, email, name string, created int64, language ...string) error {
+	tag := l10n.English
+	if len(language) > 0 {
+		tag = language[0]
+	}
 	org := store.OrganizationRow{ID: auth.Token()[:20], Slug: slug, Data: store.OrganizationData{Name: "Personal projects", Created: created}}
-	general := store.ProjectRow{ID: auth.Token()[:20], OrgID: org.ID, Slug: store.GeneralProjectSlug, Created: created, Data: store.ProjectData{Name: "General"}}
+	general := store.ProjectRow{ID: auth.Token()[:20], OrgID: org.ID, Slug: store.GeneralProjectSlug, Created: created, Data: store.ProjectData{Name: "General", WikiLanguage: tag}}
 	if err := q.PutOrganization(org); err != nil {
 		return err
 	}

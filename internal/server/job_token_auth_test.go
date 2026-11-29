@@ -65,6 +65,7 @@ func jobRestrictedRoutes() []string {
 		"GET /{org}/{slug}/views/{view}",
 		"GET /api/projects/{org}/{slug}/usage",
 		"GET /api/projects/{org}/{slug}/audit",
+		"PATCH /api/projects/{org}/{slug}",
 		"DELETE /api/projects/{org}/{slug}",
 		"POST /api/auth/loopback",
 		"POST /api/auth/loopback/token",

@@ -85,6 +85,9 @@ func OpenStorage(ctx context.Context, dir string, objects blob.Store, loadKey fu
 	if err != nil {
 		return nil, nil, err
 	}
+	if err = migrateWikiLanguage(ctx, db); err != nil {
+		return nil, nil, errors.Join(err, db.Close())
+	}
 	db.lock = lock
 	owned = true
 	return db, cipher, nil

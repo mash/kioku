@@ -107,6 +107,7 @@ func openCrashStorage(t *testing.T, root string) (*store.Database, *storageOpera
 	return db, o
 }
 func seedCrashStorage(t *testing.T, root, stage string) {
+	const wikiLanguage = "en"
 	db, o := openCrashStorage(t, root)
 	defer func() { _ = db.Close() }()
 	body := []byte("old wiki")
@@ -121,7 +122,7 @@ func seedCrashStorage(t *testing.T, root, stage string) {
 			func() error { return q.PutUser(store.UserRow{ID: "u", Email: "u@example.com"}) },
 			func() error { return q.PutOrganization(store.OrganizationRow{ID: "o", Slug: "org"}) },
 			func() error {
-				return q.PutProject(store.ProjectRow{ID: "p", OrgID: "o", Slug: "project", WikiRevision: store.NullableString("old")})
+				return q.PutProject(store.ProjectRow{ID: "p", OrgID: "o", Slug: "project", WikiRevision: store.NullableString("old"), Data: store.ProjectData{WikiLanguage: wikiLanguage}})
 			},
 			func() error { return q.PutProjectMember("p", "u", "owner") },
 			func() error {
@@ -150,7 +151,7 @@ func seedCrashStorage(t *testing.T, root, stage string) {
 			if e := q.PutView(store.ViewRow{ID: "v", ProjectID: "p", Slug: "map", Data: sqlTestViewData()}); e != nil {
 				return e
 			}
-			if e := q.PutJob(store.JobRow{ID: "parent", ProjectID: "p", Status: "running", Kind: "generate", GenerationSnapshot: store.NullableString("old"), Data: store.JobData{UserID: "u", ViewGeneration: &store.GenerationData{Remaining: 100}, Views: []store.ViewResultData{{ViewID: "v"}}}}); e != nil {
+			if e := q.PutJob(store.JobRow{ID: "parent", ProjectID: "p", Status: "running", Kind: "generate", GenerationSnapshot: store.NullableString("old"), Data: store.JobData{UserID: "u", WikiLanguage: wikiLanguage, ViewGeneration: &store.GenerationData{Remaining: 100}, Views: []store.ViewResultData{{ViewID: "v"}}}}); e != nil {
 				return e
 			}
 		case "cleanup":
@@ -159,6 +160,9 @@ func seedCrashStorage(t *testing.T, root, stage string) {
 		case "delete":
 			j.Status = "completed"
 			j.CleanupComplete = true
+		}
+		if j.Kind == "generate" {
+			j.Data.WikiLanguage = wikiLanguage
 		}
 		return q.PutJob(j)
 	})

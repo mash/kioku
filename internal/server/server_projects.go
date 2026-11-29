@@ -2,6 +2,7 @@ package server
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/mash/kioku/internal/auth"
+	"github.com/mash/kioku/internal/l10n"
 	"github.com/mash/kioku/internal/model"
 	"github.com/mash/kioku/internal/store"
 )
@@ -105,25 +107,54 @@ func (s *Server) projects(w http.ResponseWriter, r *http.Request, uid string) er
 	jsonOut(w, 200, out)
 	return nil
 }
+
+const projectLanguageRoute = "PATCH /api/projects/{org}/{slug}"
+
+func parseProjectWikiLanguage(raw json.RawMessage, omission string) (string, error) {
+	if len(raw) == 0 && omission != "" {
+		return omission, nil
+	}
+	if len(raw) == 0 || string(raw) == "null" {
+		return "", fail(400, l10n.InvalidWikiLanguage)
+	}
+	var value string
+	if err := json.Unmarshal(raw, &value); err != nil {
+		return "", fail(400, l10n.InvalidJSON)
+	}
+	tag, err := l10n.NormalizeTag(value)
+	if err != nil {
+		return "", fail(400, l10n.InvalidWikiLanguage)
+	}
+	return tag, nil
+}
+
 func (s *Server) createProject(w http.ResponseWriter, r *http.Request, uid string) error {
-	var req struct {
-		Name         string `json:"name"`
-		Organization string `json:"organization"`
-		Slug         string `json:"slug"`
+	var req *struct {
+		Name         string          `json:"name"`
+		Organization string          `json:"organization"`
+		Slug         string          `json:"slug"`
+		WikiLanguage json.RawMessage `json:"wiki_language"`
 	}
 	if err := decode(w, r, &req); err != nil {
 		return err
 	}
-	req.Name = strings.TrimSpace(req.Name)
-	if req.Name == "" || len(req.Name) > 100 {
-		return fail(400, "name must contain 1–100 bytes")
+	if req == nil {
+		return fail(400, l10n.InvalidJSON)
 	}
+	tag, err := parseProjectWikiLanguage(req.WikiLanguage, l10n.English)
+	if err != nil {
+		return err
+	}
+	req.Name = strings.TrimSpace(req.Name)
 	if strings.Contains(req.Name, "/") {
-		parts := strings.Split(req.Name, "/")
-		if len(parts) != 2 || req.Organization != "" {
+		org, slug, _ := strings.Cut(req.Name, "/")
+		if org == "" || strings.Contains(slug, "/") || req.Organization != "" {
 			return fail(400, "use organization/project")
 		}
-		req.Organization, req.Slug, req.Name = parts[0], parts[1], parts[1]
+		req.Organization, req.Slug, req.Name = org, slug, slug
+	}
+	if req.Name == "" || len(req.Name) > 100 {
+		return fail(400, "name must contain 1–100 bytes")
 	}
 	if req.Slug == "" {
 		req.Slug = projectSlug(req.Name)
@@ -131,7 +162,7 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request, uid strin
 	if !validSlug(req.Slug) {
 		return fail(400, "invalid project slug")
 	}
-	row := store.ProjectRow{ID: auth.Token()[:20], Slug: req.Slug, Created: time.Now().UnixMilli(), Data: store.ProjectData{Name: req.Name}}
+	row := store.ProjectRow{ID: auth.Token()[:20], Slug: req.Slug, Created: time.Now().UnixMilli(), Data: store.ProjectData{Name: req.Name, WikiLanguage: tag}}
 	// Check access before committing the organization, project and default Views.
 	if _, err := s.Blobs.List(r.Context(), "projects/"+row.ID+"/"); err != nil {
 		return err
@@ -187,6 +218,62 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request, uid strin
 	jsonOut(w, 201, result)
 	return nil
 }
+
+func (s *Server) updateProjectLanguage(w http.ResponseWriter, r *http.Request, uid string) error {
+	pid := r.PathValue("project")
+	body := readBody(w, r)
+	hook := s.httpMutation(r, uid, pid)
+	var result model.Project
+	var changed bool
+	if err := s.Store.Write(r.Context(), func(q *store.Queries) error {
+		if err := hook.check(q); err != nil {
+			return err
+		}
+		role, err := q.ProjectRole(pid, uid)
+		if err != nil {
+			return err
+		}
+		if role != "owner" {
+			return fail(403, l10n.ProjectOwnerRequired)
+		}
+		var req *struct {
+			WikiLanguage json.RawMessage `json:"wiki_language"`
+		}
+		if err := body.decode(&req); err != nil {
+			return err
+		}
+		if req == nil {
+			return fail(400, l10n.InvalidJSON)
+		}
+		tag, err := parseProjectWikiLanguage(req.WikiLanguage, "")
+		if err != nil {
+			return err
+		}
+		row, err := q.Project(pid)
+		if err != nil || row.Data.WikiLanguage == tag {
+			return err
+		}
+		if err = q.SetProjectWikiLanguage(pid, tag); err != nil {
+			return err
+		}
+		row.Data.WikiLanguage = tag
+		result, err = projectProjection(q, row)
+		if err != nil {
+			return err
+		}
+		changed = true
+		return hook.audit(q)
+	}); err != nil {
+		return err
+	}
+	if !changed {
+		w.WriteHeader(http.StatusNoContent)
+		return nil
+	}
+	jsonOut(w, http.StatusOK, result)
+	return nil
+}
+
 func seedSQLViews(q *store.Queries, p store.ProjectRow) error {
 	title, prompt, status := projectViewPresets[0].Title, projectViewPresets[0].Prompt, "pending"
 	return q.PutView(store.ViewRow{ProjectID: p.ID, ID: "vw_" + auth.Hash(p.ID + "/project-map")[:20], Slug: "project-map", CreatedAt: &p.Created, Data: store.ViewData{Title: &title, Prompt: &prompt, Status: &status}})

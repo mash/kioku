@@ -198,6 +198,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/me", s.wrap(s.me, true))
 	s.mux.HandleFunc("GET /api/projects", s.wrap(s.projects, true))
 	s.mux.HandleFunc("POST /api/projects", s.wrap(s.createProject, true))
+	s.mux.HandleFunc(projectLanguageRoute, s.wrap(s.updateProjectLanguage, true))
 	s.mux.HandleFunc("POST /api/join", s.wrap(s.join, true))
 	s.mux.HandleFunc("GET /api/projects/{org}/{slug}/members", s.wrap(s.members, true))
 	s.mux.HandleFunc("POST /api/projects/{org}/{slug}/invites", s.wrap(s.invite, true))
@@ -225,6 +226,15 @@ type handler func(http.ResponseWriter, *http.Request, string) error
 
 func (s *Server) wrap(fn handler, required bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Pattern == projectLanguageRoute {
+			if header := r.Header.Get("Authorization"); header != "" {
+				token, ok := strings.CutPrefix(header, "Bearer ")
+				if !ok || strings.TrimSpace(token) == "" {
+					writeError(w, fail(401, "login required"))
+					return
+				}
+			}
+		}
 		key, principal, err := s.session(r)
 		if err != nil {
 			writeError(w, err)
@@ -235,6 +245,12 @@ func (s *Server) wrap(fn handler, required bool) http.HandlerFunc {
 		if principal.Role == "job" && r.Pattern != agentInputRoute && r.Pattern != agentOutputRoute {
 			writeError(w, fail(403, "job credential permits only job input and output"))
 			return
+		}
+		if r.Pattern == projectLanguageRoute {
+			if err := s.authorizeAgent(r, principal); err != nil {
+				writeError(w, err)
+				return
+			}
 		}
 		if strings.HasPrefix(r.URL.Path, "/api/projects/") && r.PathValue("slug") != "" && r.PathValue("org") != "" {
 			if uid == "" {

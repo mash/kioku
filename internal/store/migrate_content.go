@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/mash/kioku/internal/blob"
+	"github.com/mash/kioku/internal/l10n"
 	"github.com/mash/kioku/internal/model"
 	"github.com/mash/kioku/internal/wiki"
 )
@@ -40,7 +41,7 @@ func (p *migrationPlan) readProject(ctx context.Context, old legacyV2Project, ob
 	if content.Incomplete {
 		return errors.New("complete Wiki publication before migration")
 	}
-	project := ProjectRow{ID: old.ID, OrgID: old.OrgID, Slug: old.Slug, Created: migrationCreated(old.Created), NextGenerateAt: migrationTime(content.NextGenerateAt), Data: ProjectData{Name: old.Name, WikiUpdatedAt: migrationTime(content.WikiUpdatedAt)}}
+	project := ProjectRow{ID: old.ID, OrgID: old.OrgID, Slug: old.Slug, Created: migrationCreated(old.Created), NextGenerateAt: migrationTime(content.NextGenerateAt), Data: ProjectData{Name: old.Name, WikiUpdatedAt: migrationTime(content.WikiUpdatedAt), WikiLanguage: l10n.Japanese}}
 	for user, role := range old.Members {
 		p.projectMembers = append(p.projectMembers, [3]string{old.ID, user, role})
 	}

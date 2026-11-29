@@ -11,6 +11,7 @@
   </section>
   <aside class="views-sidebar" aria-labelledby="views-title">
     <h2 id="views-title">Views</h2>
+    <ul>{{range .Views}}<li><a href="/{{$.Project.Namespace}}/views/{{.Slug}}">{{.Title}}</a>{{if or .Status .Error .GeneratedAt}} · <small>{{.Status}}{{if .Error}}{{if .Status}} · {{end}}{{.Error}}{{end}}{{if .GeneratedAt}}{{if or .Status .Error}} · {{end}}{{.GeneratedAt.Format "2006-01-02 15:04 UTC"}}{{end}}</small>{{end}}</li>{{else}}<li>View はまだありません</li>{{end}}</ul>
     {{if .CanEdit}}
     <details class="view-settings">
       <summary aria-label="View を追加">＋</summary>
@@ -24,7 +25,6 @@
       </form>
     </details>
     {{end}}
-    <ul>{{range .Views}}<li><a href="/{{$.Project.Namespace}}/views/{{.Slug}}">{{.Title}}</a>{{if or .Status .Error .GeneratedAt}} · <small>{{.Status}}{{if .Error}}{{if .Status}} · {{end}}{{.Error}}{{end}}{{if .GeneratedAt}}{{if or .Status .Error}} · {{end}}{{.GeneratedAt.Format "2006-01-02 15:04 UTC"}}{{end}}</small>{{end}}</li>{{else}}<li>View はまだありません</li>{{end}}</ul>
     <p><a href="/{{.Project.Namespace}}/jobs">生成ジョブ</a></p>
   </aside>
 </div>

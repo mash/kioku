@@ -20,7 +20,7 @@ func TestPullReturnsOrdinaryOutputAndPartialProgress(t *testing.T) {
 	}
 	before := (*hits)[""]
 	out.Reset()
-	if err := a.pull(); err != nil || strings.TrimSpace(out.String()) != "最新です" || (*hits)[""] != before+1 {
+	if err := a.pull(); err != nil || strings.TrimSpace(out.String()) != "Up to date." || (*hits)[""] != before+1 {
 		t.Fatal(out.String(), err)
 	}
 	(*files)["wiki/index.md"] = "changed"

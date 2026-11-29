@@ -259,7 +259,7 @@ func TestCaptureRun(t *testing.T) {
 		if err != nil || lock.BgID != "" {
 			t.Fatal(lock, err)
 		}
-		if got := a.Out.(*bytes.Buffer).String(); got != "kioku-capture を背景で起動した（org/a、5 件、id 不明）。capture.log を確認する。\n" {
+		if got := a.Out.(*bytes.Buffer).String(); got != "Started kioku-capture in the background (org/a, 5 sources, ID unknown). Check capture.log.\n" {
 			t.Fatal(got)
 		}
 

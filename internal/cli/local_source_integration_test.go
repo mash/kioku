@@ -234,7 +234,7 @@ func TestCaptureToWikiIntegration(t *testing.T) {
 	oldArgs := putArgs(cToken, dir, iSrc, issue)
 	var out bytes.Buffer
 	if err := Run(ctx, append([]string{"-C", project, "--server", httpServer.URL}, oldArgs...), &out, io.Discard); err == nil ||
-		!strings.Contains(err.Error(), "再登録") || out.Len() != 0 {
+		!strings.Contains(err.Error(), "re-registered") || out.Len() != 0 {
 		t.Fatal(out.String(), err)
 	}
 	result(cToken, iSrc, "skipped", "deleted fixture")

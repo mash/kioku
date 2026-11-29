@@ -9,12 +9,14 @@ import (
 
 func (a *App) jobWait(path string) error { return a.jobStatus(path, true) }
 
-func (a *App) wait(j model.Job) error {
+func (a *App) wait(j model.Job) error { return a.waitGeneration(j, false) }
+
+func (a *App) waitGeneration(j model.Job, rewrite bool) error {
 	p, err := a.projectPath()
 	if err != nil {
 		return err
 	}
-	_, _ = fmt.Fprintf(a.Out, "job %s\n", j.ID)
+	_, _ = fmt.Fprintln(a.Out, a.text("job.id", messageArgs{"ID": j.ID}))
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	for {
@@ -23,22 +25,33 @@ func (a *App) wait(j model.Job) error {
 				return a.print(j)
 			}
 			if j.Unchanged {
-				_, _ = fmt.Fprintln(a.Out, "No waiting inbox items; wiki is up to date.")
+				_, _ = fmt.Fprintln(a.Out, a.text("job.up_to_date", nil))
 			}
 			if j.Unchanged && j.Revision == "" {
 				return a.print(j)
 			}
 			for _, view := range j.Views {
-				_, _ = fmt.Fprintf(a.Out, "View %s: %s", view.Slug, view.Status)
+				line := a.text("job.view", messageArgs{"Slug": view.Slug, "Status": a.viewStatus(view.Status)})
 				if view.Error != "" {
-					_, _ = fmt.Fprintf(a.Out, " (%s)", view.Error)
+					line += " (" + a.diagnostic(view.Error) + ")"
 				}
-				_, _ = fmt.Fprintln(a.Out)
+				_, _ = fmt.Fprintln(a.Out, line)
 			}
-			return a.pull()
+			if err := a.pull(); err != nil {
+				return &cliMessageError{key: "job.pull_failed", cause: err}
+			}
+			return nil
 		}
 		if j.Status == "failed" {
-			return fmt.Errorf("job failed: %s; rerun with kioku generate --wait", j.Error)
+			cause := &apiError{raw: j.Error}
+			if j.WikiStatus == "completed" || j.WikiStatus == "unavailable" {
+				return &cliMessageError{key: "job.failed", cause: cause}
+			}
+			command := "kioku generate --wait"
+			if rewrite {
+				command = "kioku generate --rewrite --wait"
+			}
+			return &cliMessageError{key: "job.failed_retry", args: messageArgs{"Command": command}, cause: cause}
 		}
 		select {
 		case <-a.ctx.Done():
@@ -50,5 +63,14 @@ func (a *App) wait(j model.Job) error {
 			}
 			j = next
 		}
+	}
+}
+
+func (a *App) viewStatus(status string) string {
+	switch status {
+	case "queued", "running", "completed", "failed", "skipped":
+		return a.text("job.status."+status, nil)
+	default:
+		return status
 	}
 }

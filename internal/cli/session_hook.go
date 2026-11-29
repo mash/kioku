@@ -3,7 +3,6 @@ package cli
 import (
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -18,6 +17,7 @@ import (
 )
 
 type sessionHookInput struct {
+	locale    cliLocale
 	SessionID string          `json:"session_id"`
 	Event     string          `json:"hook_event_name"`
 	Source    string          `json:"source"`
@@ -40,15 +40,14 @@ func (a *App) sessionHook(args []string, input io.Reader) error {
 	if os.Getenv(captureModeEnv) == "1" {
 		return nil
 	}
-	f := flag.NewFlagSet("session hook", flag.ContinueOnError)
-	f.SetOutput(a.Err)
-	event := f.String("event", "", "hook event (defaults to the input event)")
-	prompts := f.String("prompts", "", "plugin prompt directory")
-	if err := f.Parse(args); err != nil {
+	f := a.flags("session hook", a.Err)
+	event := f.String("event", "", a.text("flag.hook_event", nil))
+	prompts := f.String("prompts", "", a.text("flag.hook_prompts", nil))
+	if err := parseFlags(f, args); err != nil {
 		return err
 	}
 	if f.NArg() != 0 || *prompts == "" || (*event != "" && !allowedHookEvent(*event)) {
-		return errors.New("usage: kioku session hook [--event EVENT] --prompts DIR")
+		return usageError("kioku session hook [--event EVENT] --prompts DIR")
 	}
 	var in sessionHookInput
 	if decodeHookEvent(input, &in) != nil || (*event != "" && in.Event != *event) || len(in.AgentID) != 0 {
@@ -63,6 +62,7 @@ func (a *App) sessionHook(args []string, input io.Reader) error {
 	if !allowedHookEvent(in.Event) {
 		return nil
 	}
+	in.locale = a.cliLocale
 	path, err := sessionPath(in.SessionID)
 	now := time.Now().UTC()
 
@@ -128,7 +128,7 @@ func writeHookOutput(out io.Writer, event, additionalContext, message string) er
 	return json.NewEncoder(out).Encode(result)
 }
 
-const sessionPullPendingContext = "背景の pull は終わっていない。wiki/ は 1 回前の pull のままか、まだ無い。"
+const sessionPullPendingContext = "The background pull is still running. wiki/ may be from the previous pull or may not exist yet."
 
 func renderTemplate(text string, vars map[string]string) string {
 	pairs := make([]string, 0, len(vars)*2)
@@ -207,10 +207,10 @@ func promptHook(in sessionHookInput, s *sessionState, prompts string, now time.T
 	for _, p := range ps {
 		key := projectKey(p)
 		if p.Namespace == config.Namespace && p.Server == config.Server {
-			hints[key] = append(hints[key], "cwd の .kioku/config")
+			hints[key] = append(hints[key], "cwd .kioku/config")
 		}
 		if len(words[key]) > 0 {
-			hints[key] = append(hints[key], "trigger 語 "+strings.Join(words[key], "、"))
+			hints[key] = append(hints[key], "trigger word(s) "+strings.Join(words[key], ", "))
 		}
 	}
 	header, _ := readHookPrompt(prompts, "hook-candidates.txt")
@@ -258,16 +258,16 @@ func autoSelect(in sessionHookInput, p projectEntry, words []string, prompts str
 		s.LastPullAt, s.LastPullResult = now, sessionPullFailure
 	}
 	vars := templateVars(exe, p.Server, p.Namespace, p.Path)
-	vars["words"] = strings.Join(words, "、")
+	vars["words"] = strings.Join(words, ", ")
 	turn, _ := readHookPrompt(prompts, "hook-turn.txt")
 	tail := renderTemplate(prompt, vars) + "\n" + renderTemplate(turn, vars)
 	if s.LastPullResult == sessionPullFailure {
 		tail += "\n" + sessionPullFailedContext
 	}
-	if !localCopy {
-		tail = "wiki は背景で取得中。" + filepath.Join(p.Path, "wiki/index.md") + " ができたら読む。\n" + tail
+	if !localCopy && s.LastPullResult != sessionPullFailure {
+		tail = "The background pull is still running. Read " + filepath.Join(p.Path, "wiki/index.md") + " when it appears.\n" + tail
 	} else if len(files) == 0 {
-		tail = "wiki/index.md と overview.md が無い。" + vars["wiki"] + " を grep する。\n" + tail
+		tail = missingEntryContext(vars["wiki"]) + "\n" + tail
 	}
 	return fitEntry(files, tail, contextLimit)
 }
@@ -402,10 +402,10 @@ func projectCaptureNotice(in sessionHookInput, p projectEntry, now time.Time) st
 		}
 	}
 	if launchFailed {
-		messages = append(messages, fmt.Sprintf("Kioku: %s の capture の起動に失敗した。kioku -C %s status と capture.log を確認する", p.Namespace, shellQuote(p.Path)))
+		messages = append(messages, in.locale.text("hook.capture_launch_failed", messageArgs{"Namespace": p.Namespace, "Path": shellQuote(p.Path)}))
 	}
 	if failed != 0 {
-		messages = append(messages, fmt.Sprintf("Kioku: %s で受付済みにならなかった資料 %d 件。kioku -C %s status で理由を見る", p.Namespace, failed, shellQuote(p.Path)))
+		messages = append(messages, in.locale.text("hook.capture_unsaved", messageArgs{"Namespace": p.Namespace, "Count": failed, "Path": shellQuote(p.Path)}))
 	}
 	return strings.Join(messages, "\n")
 }

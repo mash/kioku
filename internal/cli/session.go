@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -16,7 +17,7 @@ import (
 
 const sessionRetention = 30 * 24 * time.Hour
 
-const sessionPullFailedContext = "最後の pull は失敗。既存コピーを最新と呼ばず、kioku skill の失敗時の手順に従う。"
+const sessionPullFailedContext = "The last pull failed. Treat the local copy as outdated and follow the recovery steps in the kioku skill."
 
 type sessionPullResult string
 
@@ -166,7 +167,7 @@ func (a *App) recordSession(lastPullResult sessionPullResult) {
 	now := time.Now().UTC()
 	err := a.saveSessionSelection(sid, namespace, now, lastPullResult)
 	if err != nil && a.Err != nil {
-		_, _ = fmt.Fprintf(a.Err, "warning: could not update session state: %v\n", err)
+		_, _ = fmt.Fprintln(a.Err, a.text("session.state_warning", messageArgs{"Detail": a.errorText(err)}))
 	}
 }
 
@@ -210,16 +211,16 @@ func renderSessionContext(s *sessionState, action sessionAction) string {
 	var pull, tail string
 	switch action {
 	case sessionInitialPull:
-		pull = "pull 未実行"
-		tail = "再選択は不要。最初の pull と Wiki の参照を行う。"
+		pull = "pull not yet run"
+		tail = "Keep the selection. Run the first pull and read the Wiki."
 	case sessionHandlePullFailure:
-		pull = "pull " + s.LastPullAt.Format(time.RFC3339) + " 失敗"
+		pull = "pull " + s.LastPullAt.Format(time.RFC3339) + " failed"
 		tail = sessionPullFailedContext
 	case sessionContinue:
-		pull = "pull " + s.LastPullAt.Format(time.RFC3339) + " 成功"
-		tail = "再選択と再 pull は不要。"
+		pull = "pull " + s.LastPullAt.Format(time.RFC3339) + " succeeded"
+		tail = "Keep the selection. No need to pull again."
 	}
-	return fmt.Sprintf("Kioku: %s（%s, server=%s, P=%q, %s）。%s", s.Namespace, s.Mode, s.Server, s.Path, pull, tail)
+	return fmt.Sprintf("Kioku: %s (%s, server=%s, P=%q, %s). %s", s.Namespace, s.Mode, s.Server, s.Path, pull, tail)
 }
 
 func sessionContext(s *sessionState) string {
@@ -231,12 +232,12 @@ func sessionContext(s *sessionState) string {
 
 func (a *App) session(args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: kioku session hook [--event EVENT] --prompts DIR")
+		return usageError("kioku session hook [--event EVENT] --prompts DIR")
 	}
 	switch args[0] {
 	case "list":
 		if len(args) != 1 {
-			return errors.New("usage: kioku session list")
+			return usageError("kioku session list")
 		}
 		authDir, err := defaultAuthDir()
 		if err != nil {
@@ -258,13 +259,13 @@ func (a *App) session(args []string) error {
 	case "hook":
 		return a.sessionHook(args[1:], os.Stdin)
 	default:
-		return fmt.Errorf("unknown session command %q", args[0])
+		return messageError("session.unknown_command", messageArgs{"Command": strconv.Quote(args[0])})
 	}
 }
 
 // Session utilities require neither a project directory nor credentials.
-func runSession(args []string, out, errOut io.Writer) error {
-	err := (&App{Out: out, Err: errOut}).session(args)
+func (l cliLocale) runSession(args []string, out, errOut io.Writer) error {
+	err := (&App{cliLocale: l, Out: out, Err: errOut}).session(args)
 	if errors.Is(err, flag.ErrHelp) {
 		return nil
 	}

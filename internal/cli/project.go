@@ -1,7 +1,7 @@
 package cli
 
 import (
-	"errors"
+	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,7 +12,7 @@ import (
 
 func (a *App) projectPath() (string, error) {
 	if !validNamespace(a.Config.Namespace) {
-		return "", errors.New("no project configured; run kioku -n organization/project pull")
+		return "", messageError("project.unconfigured", nil)
 	}
 	return "/api/projects/" + a.Config.Namespace, nil
 }
@@ -33,10 +33,10 @@ func safeID(s string) bool {
 func (a *App) selectProject(p model.Project) error {
 	a.Config.Namespace = p.Namespace
 	if err := a.saveProjectConfig(); err != nil {
-		return fmt.Errorf("remote operation succeeded for %s, but saving .kioku/config failed: %w; retry kioku --server %s -n %s pull after fixing the local path", p.Namespace, err, a.Config.Server, p.Namespace)
+		return &cliMessageError{key: "project.config_save_failed", args: messageArgs{"Namespace": p.Namespace, "Server": shellQuote(a.Config.Server), "Path": shellQuote(a.Dir)}, cause: err}
 	}
 	if err := a.ensureProject(); err != nil {
-		return fmt.Errorf("remote operation succeeded for %s and configuration was saved, but local setup failed: %w; fix the local path and run kioku pull", p.Namespace, err)
+		return &cliMessageError{key: "project.setup_failed", args: messageArgs{"Namespace": p.Namespace}, cause: err}
 	}
 	_, _ = fmt.Fprintf(a.Out, "%s\n%s\n", p.Namespace, a.localDir())
 	a.recordSession(sessionPullNone)
@@ -51,7 +51,7 @@ func (a *App) ensureProject() error {
 		return err
 	}
 	if !validNamespace(a.Config.Namespace) {
-		return errors.New("no project configured; run kioku -n organization/project pull")
+		return messageError("project.unconfigured", nil)
 	}
 	for _, dir := range []string{a.metadataDir(), filepath.Join(a.Dir, "wiki")} {
 		if err := ensureDirectory(dir); err != nil {
@@ -70,7 +70,7 @@ func ensureDirectory(dir string) error {
 		return err
 	}
 	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-		return fmt.Errorf("project directory must be a real directory: %s", dir)
+		return messageError("project.directory_type", messageArgs{"Path": dir})
 	}
 	return nil
 }
@@ -123,15 +123,20 @@ func (a *App) checkUnboundMirror() error {
 			return err
 		}
 		if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("mirror directory is not a real directory: %s", path)
+			return messageError("project.mirror_type", messageArgs{"Path": path})
 		}
 		entries, err := os.ReadDir(path)
 		if err != nil {
 			return err
 		}
 		if len(entries) != 0 {
-			return errors.New("refusing to bind a non-empty mirror directory without .kioku/config")
+			return messageError("project.unmanaged_mirror", nil)
 		}
 	}
 	return nil
+}
+
+func (a *App) localizedDescriptionFlag(f *flag.FlagSet) {
+	a.descriptionFlag(f)
+	f.Lookup("description").Usage = a.text("flag.description", nil)
 }

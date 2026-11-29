@@ -43,7 +43,7 @@ func TestSessionSelect(t *testing.T) {
 		if !strings.Contains(out, testKiokuCommand(defaultServer)+" -n <namespace> session select") || strings.Contains(out, testKiokuCommand(a.Config.Server)+" -n <namespace> session select") {
 			t.Fatal("correction carries selected server", out)
 		}
-		if utf8.RuneCountInString(out) > 10000 || !strings.Contains(out, "以降を省いた") || !strings.Contains(out, "返答の冒頭に 1 行だけ書く") {
+		if utf8.RuneCountInString(out) > 10000 || !strings.Contains(out, "Truncated at the 10,000-character limit.") || !strings.Contains(out, "Start your reply with one line in the user's language") {
 			t.Fatal(out)
 		}
 	})
@@ -122,8 +122,8 @@ func TestSessionSelect(t *testing.T) {
 			}
 			exe, _ := os.Executable()
 			want := "# " + a.Dir + "/wiki/index.md\n# Index\n# " + a.Dir + "/wiki/overview.md\n# Overview\n" +
-				"Kioku: org/project を選んだ（P=" + a.Dir + "）。上が wiki の入口。本文のページは " + a.Dir + "/wiki/ にあり、index.md から必要なものだけ読む。\n" +
-				"返答の冒頭に 1 行だけ書く: 「Kioku: org/project の wiki を読み込みました（理由: <選んだ理由>）」。違うと利用者が言ったら、利用者が示した project で " + kiokuCommand(exe, defaultServer) + " -n <namespace> session select を実行する。"
+				"Kioku: Selected org/project (P=" + a.Dir + "). Any Wiki entry shown above is from " + a.Dir + "/wiki/. Read the relevant pages starting at index.md when it is available.\n" +
+				"Start your reply with one line in the user's language naming org/project, why you selected it, and what you actually read. Report a pending pull, an outdated local copy, or a missing entry as such. Say you loaded the Wiki only after reading it. If the user corrects the selection, run " + kiokuCommand(exe, defaultServer) + " -n <namespace> session select for their project."
 			result := sessionPullSuccess
 			if tc.failure || tc.broken {
 				want += "\n" + sessionPullFailedContext
@@ -149,7 +149,7 @@ func TestSessionSelect(t *testing.T) {
 			}
 			if result == sessionPullSuccess {
 				again, stderr, err := runProjectCLI("-C", a.Dir, "session", "select")
-				if err != nil || stderr != "" || again != out || strings.Contains(again, "最新です") {
+				if err != nil || stderr != "" || again != out || strings.Contains(again, "Up to date.") {
 					t.Fatal(again, stderr, err)
 				}
 			}
@@ -203,7 +203,7 @@ func TestSessionSelect(t *testing.T) {
 			if utf8.RuneCountInString(got) > contextLimit || !strings.HasSuffix(got, tail) || !strings.Contains(got, "# Index") {
 				t.Fatal(size, len(got))
 			}
-			if strings.Contains(got, "以降を省いた") != (size > contextLimit) {
+			if strings.Contains(got, "Truncated at the 10,000-character limit.") != (size > contextLimit) {
 				t.Fatal(size, got)
 			}
 		}
@@ -219,12 +219,12 @@ func TestSessionSelect(t *testing.T) {
 			t.Fatal(files, err)
 		}
 		got := fitEntry(files, "instruction", contextLimit)
-		if utf8.RuneCountInString(got) > contextLimit || !strings.Contains(got, "以降を省いた") {
+		if utf8.RuneCountInString(got) > contextLimit || !strings.Contains(got, "Truncated at the 10,000-character limit.") {
 			t.Fatal(len(got))
 		}
 		files = append(files, entryFile{Path: dir + "/wiki/overview.md", Body: strings.Repeat("overview", 2000)})
 		got = fitEntry(files, "instruction", contextLimit)
-		if utf8.RuneCountInString(got) > contextLimit || strings.Count(got, "以降を省いた") != 2 {
+		if utf8.RuneCountInString(got) > contextLimit || strings.Count(got, "Truncated at the 10,000-character limit.") != 2 {
 			t.Fatal(len(got))
 		}
 	})
@@ -235,7 +235,7 @@ func TestSessionSelect(t *testing.T) {
 		if err := a.sessionSelect(nil, time.Now()); err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(a.Out.(*bytes.Buffer).String(), "wiki/index.md と overview.md が無い。") {
+		if !strings.Contains(a.Out.(*bytes.Buffer).String(), "wiki/index.md and overview.md are missing.") {
 			t.Fatal(a.Out)
 		}
 	})

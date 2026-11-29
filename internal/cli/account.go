@@ -1,13 +1,10 @@
 package cli
 
-import (
-	"errors"
-	"fmt"
-)
+import "strconv"
 
 func (a *App) account(args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: kioku account status|sessions|revoke-session|revoke-all|unlink|delete")
+		return usageError("kioku account status|sessions|revoke-session|revoke-all|unlink|delete")
 	}
 	switch args[0] {
 	case "status":
@@ -23,7 +20,7 @@ func (a *App) account(args []string) error {
 	case "delete":
 		return a.accountDelete(args)
 	default:
-		return fmt.Errorf("unknown account command %q", args[0])
+		return messageError("account.unknown_command", messageArgs{"Command": strconv.Quote(args[0])})
 	}
 }
 

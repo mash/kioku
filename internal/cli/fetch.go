@@ -28,21 +28,21 @@ func fetchCommand(ctx context.Context, args []string, outputs ...io.Writer) (err
 		}
 	}()
 	if len(args) == 0 {
-		return errors.New("usage: kioku capture fetch URL --capture-token TOKEN --dir DIR --out FILE")
+		return usageError("kioku capture fetch URL --capture-token TOKEN --dir DIR --out FILE")
 	}
 	f := flag.NewFlagSet("fetch", flag.ContinueOnError)
 	f.SetOutput(io.Discard)
 	out := f.String("out", "", "output file inside capture directory")
 	dir := f.String("dir", "", "capture directory")
 	token := captureTokenFlag(f)
-	if err := f.Parse(args[1:]); err != nil {
+	if err := parseFlags(f, args[1:]); err != nil {
 		return err
 	}
 	if f.NArg() != 0 || *out == "" || *dir == "" {
-		return errors.New("--out と capture の一時ディレクトリを指定する必要がある")
+		return messageError("fetch.paths_required", nil)
 	}
 	if *token != filepath.Base(*dir) {
-		return errors.New("invalid capture token")
+		return messageError("fetch.invalid_token", nil)
 	}
 	return fetchURL(ctx, nil, args[0], *dir, *out, outputs...)
 }
@@ -53,7 +53,7 @@ func fetchURL(ctx context.Context, transport http.RoundTripper, rawURL, dir, out
 		return err
 	}
 	if !slices.ContainsFunc(rows, func(row queueRow) bool { return row.Source == rawURL }) {
-		return errors.New("URL は capture のスナップショットにない")
+		return messageError("fetch.not_in_snapshot", nil)
 	}
 	u, err := url.Parse(rawURL)
 	if err != nil {
@@ -69,7 +69,7 @@ func fetchURL(ctx context.Context, transport http.RoundTripper, rawURL, dir, out
 		}
 	}
 	if !filepath.IsLocal(output) || output == "." {
-		return errors.New("出力先は capture の一時ディレクトリ内に限る")
+		return messageError("fetch.output_outside", nil)
 	}
 	// Open every directory with O_NOFOLLOW; O_EXCL also rejects existing output links and files.
 	parent, err := openFetchDirectory(dir)
@@ -80,7 +80,7 @@ func fetchURL(ctx context.Context, transport http.RoundTripper, rawURL, dir, out
 	parts := strings.Split(output, string(filepath.Separator))
 	for _, part := range parts[:len(parts)-1] {
 		if part == "." || part == ".." || part == "" {
-			return errors.New("出力先のパスが不正")
+			return messageError("fetch.invalid_output", nil)
 		}
 		fd, err := unix.Openat(int(parent.Fd()), part, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 		if err != nil {
@@ -92,10 +92,10 @@ func fetchURL(ctx context.Context, transport http.RoundTripper, rawURL, dir, out
 	u = captureFetchURL(u)
 	client := &http.Client{Transport: transport, Timeout: 30 * time.Second, CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		if len(via) >= 10 {
-			return errors.New("リダイレクト回数の上限を超えた")
+			return messageError("fetch.redirect_limit", nil)
 		}
 		if req.URL.Host != u.Host {
-			return errors.New("別のホストへの転送は許可されていない")
+			return messageError("fetch.cross_host_redirect", nil)
 		}
 		return source.ValidateURL(req.URL)
 	}}
@@ -109,17 +109,17 @@ func fetchURL(ctx context.Context, transport http.RoundTripper, rawURL, dir, out
 	}
 	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return fmt.Errorf("HTTP ステータス %d", response.StatusCode)
+		return messageError("fetch.http_status", messageArgs{"Status": response.StatusCode})
 	}
 	if response.ContentLength > maxFetchBytes {
-		return errors.New("20 MiB の上限を超えた")
+		return messageError("fetch.size_limit", nil)
 	}
 	data, err := io.ReadAll(io.LimitReader(response.Body, maxFetchBytes+1))
 	if err != nil {
 		return err
 	}
 	if len(data) > maxFetchBytes {
-		return errors.New("20 MiB の上限を超えた")
+		return messageError("fetch.size_limit", nil)
 	}
 	name := parts[len(parts)-1]
 	contentType := response.Header.Get("Content-Type")
@@ -127,7 +127,7 @@ func fetchURL(ctx context.Context, transport http.RoundTripper, rawURL, dir, out
 	if isCaptureHTML(data, contentType) {
 		data, title, err = captureHTMLToMarkdown(data, contentType, response.Request.URL)
 		if err != nil {
-			return fmt.Errorf("HTML を Markdown に変換: %w", err)
+			return &cliMessageError{key: "fetch.convert_markdown", cause: err}
 		}
 		name = strings.TrimSuffix(name, filepath.Ext(name)) + ".md"
 	} else if filepath.Ext(name) == ".raw" {
@@ -215,7 +215,7 @@ func openFetchDirectory(dir string) (*os.File, error) {
 	for _, part := range strings.Split(strings.TrimPrefix(dir, "/"), "/") {
 		if part == "" || part == "." || part == ".." {
 			_ = unix.Close(fd)
-			return nil, errors.New("invalid capture directory")
+			return nil, messageError("fetch.invalid_directory", nil)
 		}
 		next, err := unix.Openat(fd, part, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 		_ = unix.Close(fd)
@@ -235,7 +235,7 @@ func captureSourcePath(dir, path string) (string, error) {
 	}
 	relative, err := filepath.Rel(dir, absolute)
 	if err != nil || !filepath.IsLocal(relative) {
-		return "", errors.New("capture put source must be inside the run directory")
+		return "", messageError("fetch.source_outside", nil)
 	}
 	return absolute, nil
 }

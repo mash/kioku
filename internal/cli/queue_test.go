@@ -163,7 +163,7 @@ func TestPutRejectsOldEntryPoints(t *testing.T) {
 		if err != nil || runErr == nil || out != "" || !bytes.Equal(before, after) {
 			t.Fatal(args, out, runErr, err)
 		}
-		if args[0] == "put" && !strings.Contains(runErr.Error(), putUsage) {
+		if args[0] == "put" && !strings.Contains(runErr.Error(), "usage: "+putCommand) {
 			t.Fatal(args, runErr)
 		}
 	}
@@ -255,7 +255,7 @@ func TestCaptureResultsReleaseAfterEveryRowEvenIfDeleted(t *testing.T) {
 	if err := a.registerQueueSource(tool, now); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.capturePut([]string{"--capture-token", lock.Token, "--source", tool, filepath.Join(dir, "source.md")}); err == nil || !strings.Contains(err.Error(), "再登録") {
+	if err := a.capturePut([]string{"--capture-token", lock.Token, "--source", tool, filepath.Join(dir, "source.md")}); err == nil || !strings.Contains(err.Error(), "re-registered") {
 		t.Fatal(err)
 	}
 	apply := func(result string, args ...string) error {

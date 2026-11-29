@@ -1,26 +1,20 @@
 package cli
 
-import (
-	"errors"
-	"flag"
-)
-
 func (a *App) job(args []string) error {
 	p, err := a.projectPath()
 	if err != nil {
 		return err
 	}
 	if len(args) == 0 {
-		return errors.New("usage: kioku job status|wait JOB_ID")
+		return usageError("kioku job status|wait JOB_ID")
 	}
-	f := flag.NewFlagSet("job "+args[0], flag.ContinueOnError)
-	f.SetOutput(a.Err)
-	wait := f.Bool("wait", false, "wait for completion; pull only generation results")
-	if err = f.Parse(args[1:]); err != nil {
+	f := a.flags("job "+args[0], a.Err)
+	wait := f.Bool("wait", false, a.text("flag.wait_job", nil))
+	if err = parseFlags(f, args[1:]); err != nil {
 		return err
 	}
 	if f.NArg() != 1 || !safeID(f.Arg(0)) {
-		return errors.New("usage: kioku job status|wait JOB_ID")
+		return usageError("kioku job status|wait JOB_ID")
 	}
 	switch args[0] {
 	case "status":
@@ -28,6 +22,6 @@ func (a *App) job(args []string) error {
 	case "wait":
 		return a.jobWait(p + "/jobs/" + f.Arg(0))
 	default:
-		return errors.New("unknown job command")
+		return messageError("job.unknown_command", nil)
 	}
 }

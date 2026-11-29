@@ -2,7 +2,6 @@ package cli
 
 import (
 	"errors"
-	"flag"
 	"fmt"
 
 	"github.com/mash/kioku/internal/model"
@@ -12,14 +11,13 @@ import (
 func (a *App) pull() error { return a.pullCommand(nil) }
 
 func (a *App) pullCommand(args []string) (resultErr error) {
-	f := flag.NewFlagSet("pull", flag.ContinueOnError)
-	f.SetOutput(a.Err)
-	a.descriptionFlag(f)
-	if err := f.Parse(args); err != nil {
+	f := a.flags("pull", a.Err)
+	a.localizedDescriptionFlag(f)
+	if err := parseFlags(f, args); err != nil {
 		return err
 	}
 	if f.NArg() != 0 {
-		return errors.New("usage: kioku [-n ORG/PROJECT] pull [--description TEXT]")
+		return usageError("kioku [-n ORG/PROJECT] pull [--description TEXT]")
 	}
 	defer func() { a.recordSessionPull(resultErr) }()
 	binding := a.Config.Namespace == "" && a.projectNamespace != ""
@@ -29,7 +27,7 @@ func (a *App) pullCommand(args []string) (resultErr error) {
 	}
 	var outputErr error
 	if !result.changed() && err == nil {
-		_, outputErr = fmt.Fprintln(a.Out, "最新です")
+		_, outputErr = fmt.Fprintln(a.Out, a.text("pull.up_to_date", nil))
 	} else {
 		outputErr = a.print(result)
 	}
@@ -63,7 +61,7 @@ func (a *App) bindPullProject(namespace string) (model.ProjectEntry, error) {
 		return model.ProjectEntry{}, err
 	}
 	if current.Server != "" && (current.Server != a.Config.Server || current.Namespace != namespace) {
-		return model.ProjectEntry{}, errors.New("working directory is already bound to a different project")
+		return model.ProjectEntry{}, messageError("project.other_binding", nil)
 	}
 	if err := a.checkUnboundMirror(); err != nil {
 		return model.ProjectEntry{}, err
@@ -81,5 +79,5 @@ func (a *App) bindPullProject(namespace string) (model.ProjectEntry, error) {
 			return project, nil
 		}
 	}
-	return model.ProjectEntry{}, fmt.Errorf("project %s not found, or you are not a member", namespace)
+	return model.ProjectEntry{}, messageError("project.not_member", messageArgs{"Namespace": namespace})
 }

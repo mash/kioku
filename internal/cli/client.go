@@ -3,12 +3,15 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"io"
 	"net/http"
 
 	"github.com/mash/kioku/internal/buildinfo"
 )
+
+type apiError struct{ raw string }
+
+func (e *apiError) Error() string { return e.raw }
 
 func (a *App) request(method, path string, input, output any) (int, error) {
 	var body io.Reader
@@ -45,9 +48,9 @@ func (a *App) request(method, path string, input, output any) (int, error) {
 		if e.Error == "" {
 			e.Error = resp.Status
 		}
-		return resp.StatusCode, errors.New(e.Error)
+		return resp.StatusCode, &apiError{raw: e.Error}
 	}
-	if output != nil {
+	if output != nil && resp.StatusCode != http.StatusNoContent {
 		// Wiki pages have no fixed per-page limit. JSON escaping can also make
 		// their wire representation larger than the server's archive limit.
 		decoder := json.NewDecoder(resp.Body)

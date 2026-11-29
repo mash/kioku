@@ -1,14 +1,12 @@
 package cli
 
 import (
-	"errors"
-
 	"github.com/mash/kioku/internal/model"
 )
 
 func (a *App) organization(args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: kioku org create <slug> | kioku org list")
+		return usageError("kioku org create <slug> | kioku org list")
 	}
 	switch args[0] {
 	case "transfer", "add-owner":
@@ -18,7 +16,7 @@ func (a *App) organization(args []string) error {
 	case "list":
 		return a.orgList(args)
 	default:
-		return errors.New("unknown organization command")
+		return messageError("org.unknown_command", nil)
 	}
 }
 

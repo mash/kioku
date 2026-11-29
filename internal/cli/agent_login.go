@@ -2,7 +2,6 @@ package cli
 
 import (
 	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -38,10 +37,10 @@ func (a *App) loadAgentCredentials(allowExpired bool) error {
 	}
 	var saved agentCredentials
 	if err = decodeJSON(b, &saved); err != nil {
-		return errors.New("invalid agent credential; run kioku agent login with a new code")
+		return messageError("agent.invalid_credential", nil)
 	}
 	if saved.Server != a.Config.Server || saved.Namespace != a.Config.Namespace {
-		return errors.New("agent credential server or namespace mismatch")
+		return messageError("agent.credential_scope", nil)
 	}
 	if err = saved.validate(allowExpired); err != nil {
 		return err
@@ -53,17 +52,17 @@ func (a *App) loadAgentCredentials(allowExpired bool) error {
 func (c agentCredentials) validate(allowExpired bool) error {
 	parts := strings.Split(c.Token, ".")
 	if c.ID == "" || len(parts) != 3 || parts[0] != "kioku_agent" || parts[1] != c.ID || parts[2] == "" || c.Role != "read" && c.Role != "write" || !validNamespace(c.Namespace) {
-		return errors.New("invalid agent credential; run kioku agent login with a new code")
+		return messageError("agent.invalid_credential", nil)
 	}
 	if !allowExpired && !c.Expires.After(time.Now()) {
-		return errors.New("agent credential expired; run kioku agent login with a new code")
+		return messageError("agent.expired_credential", nil)
 	}
 	return nil
 }
 
 func (a *App) agentLogin(args []string) error {
 	if len(args) != 1 || !strings.HasPrefix(args[0], "kioku_code.") {
-		return errors.New("usage: kioku agent login CODE")
+		return usageError("kioku agent login CODE")
 	}
 	// A human credential wins over any agent credential, so refuse before the
 	// code exchange and leave the code unused.
@@ -72,14 +71,14 @@ func (a *App) agentLogin(args []string) error {
 		return err
 	}
 	if human.Config.Token != "" {
-		return errors.New("a human login exists; run kioku logout first to use connector login")
+		return messageError("agent.human_login_exists", nil)
 	}
 	name, err := os.Hostname()
 	if err != nil {
 		return err
 	}
 	if len(strings.TrimSpace(name)) == 0 || len(name) > 100 {
-		return errors.New("hostname must contain 1–100 bytes")
+		return messageError("agent.hostname_length", nil)
 	}
 	unlock, err := a.localLock()
 	if err != nil {
@@ -94,7 +93,7 @@ func (a *App) agentLogin(args []string) error {
 		return err
 	}
 	if current.Server != "" && current.Server != a.Config.Server {
-		return errors.New("server conflicts with .kioku/config")
+		return messageError("cli.server_conflict", nil)
 	}
 	namespace := current.Namespace
 	if namespace == "" {
@@ -121,7 +120,7 @@ func (a *App) agentLogin(args []string) error {
 		return err
 	}
 	if namespace != "" && namespace != issued.Namespace {
-		return errors.New("working directory is already bound to a different project")
+		return messageError("project.other_binding", nil)
 	}
 	issued.Server = a.Config.Server
 	a.Config.Namespace = issued.Namespace
@@ -131,7 +130,7 @@ func (a *App) agentLogin(args []string) error {
 		return err
 	}
 	if info, e := os.Lstat(path); e == nil && !info.Mode().IsRegular() {
-		return errors.New("agent credential must be a regular file")
+		return messageError("agent.credential_not_file", nil)
 	} else if e != nil && !os.IsNotExist(e) {
 		return e
 	}

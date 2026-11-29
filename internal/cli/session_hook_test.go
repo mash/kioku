@@ -34,7 +34,7 @@ func TestSessionStartIgnoresBlockedCaptureLog(t *testing.T) {
 	}()
 	select {
 	case message := <-done:
-		if !strings.Contains(message, "起動に失敗") {
+		if !strings.Contains(message, "Could not start capture") {
 			t.Fatal(message)
 		}
 	case <-time.After(time.Second):
@@ -207,7 +207,7 @@ func TestHookUnreadableStateStillOffersCandidates(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(path, 0600) })
 	got := runPromptHook(t, map[string]any{"session_id": "session-1", "hook_event_name": "UserPromptSubmit", "prompt": "続けて"})
-	if got != testCandidateHeader(defaultServer)+"\n- org/p: （説明なし）" {
+	if got != testCandidateHeader(defaultServer)+"\n- org/p: (no description)" {
 		t.Fatal(got)
 	}
 }

@@ -12,7 +12,7 @@ import (
 
 func (a *App) deleteSources(args []string) (err error) {
 	if len(args) == 0 {
-		return errors.New("usage: kioku delete SOURCE...") //nolint:staticcheck // The usage ellipsis indicates repeatable source arguments.
+		return usageError("kioku delete SOURCE...")
 	}
 	queuedSources := make(map[string]bool)
 	for _, src := range args {
@@ -20,7 +20,7 @@ func (a *App) deleteSources(args []string) (err error) {
 			continue
 		}
 		if strings.HasPrefix(src, source.LocalSource) {
-			return errors.New("delete: ローカルキーは kioku:local/<64 桁> の全体を書く")
+			return messageError("delete.invalid_local_key", nil)
 		}
 		if _, err := parseCaptureSource(src); err != nil {
 			return err
@@ -42,7 +42,7 @@ func (a *App) deleteSources(args []string) (err error) {
 		unlock()
 		for _, src := range args {
 			if removed[src] {
-				if _, writeErr := fmt.Fprintf(a.Out, "removed %s\n", src); writeErr != nil {
+				if _, writeErr := fmt.Fprintln(a.Out, a.text("delete.removed", messageArgs{"Source": src})); writeErr != nil {
 					err = errors.Join(err, writeErr)
 					return
 				}
@@ -82,7 +82,7 @@ func (a *App) deleteSources(args []string) (err error) {
 			authorized = true
 		}
 		if _, requestErr := a.postPut(endpoint, model.PutRequest{Remove: true, SourceURL: src}, nil); requestErr != nil {
-			err = errors.Join(err, fmt.Errorf("remove %s: %w", src, requestErr))
+			err = errors.Join(err, &cliMessageError{key: "delete.remove_failed", args: messageArgs{"Source": src}, cause: requestErr})
 			continue
 		}
 		removed[src] = true

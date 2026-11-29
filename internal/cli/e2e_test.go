@@ -246,25 +246,25 @@ func TestCLIFullWorkflow(t *testing.T) {
 			}
 		}
 		write("---\nsource_url: https://example.com/a\n---\n" + body)
-		reject("通常のパスで put", uri)
+		reject("Use a regular path", uri)
 		for _, u := range []string{"ftp://example.com/x", key, "null"} {
 			write("---\nsource_url: " + u + "\n---\n" + body)
-			reject("省くか kioku:local", uri)
+			reject("or use kioku:local", uri)
 		}
 		write("---\nsource_url: " + key + "\n---\n" + body)
 		reject("delete", source, path)
 		write("---\nsource_url: kioku:local\n---\n" + body)
 		reject("file:///abs/notes.md", source, path)
-		reject("ホストとユーザー情報", "file://host/a.md")
-		reject("クエリとフラグメント", uri+"?#")
-		reject("解釈できない", "file:a.md")
-		reject("解釈できない", "file:///%zz")
-		reject("通常ファイル 1 つだけ", (&url.URL{Scheme: "file", Path: filepath.Dir(path)}).String())
+		reject("host or user information", "file://host/a.md")
+		reject("query or fragment", uri+"?#")
+		reject("could not parse the file URL", "file:a.md")
+		reject("could not parse the file URL", "file:///%zz")
+		reject("one regular file", (&url.URL{Scheme: "file", Path: filepath.Dir(path)}).String())
 		link := filepath.Join(filepath.Dir(path), "link.md")
 		if err := os.Symlink(path, link); err != nil {
 			t.Fatal(err)
 		}
-		reject("シンボリックリンク", (&url.URL{Scheme: "file", Path: link}).String())
+		reject("symbolic links", (&url.URL{Scheme: "file", Path: link}).String())
 		reject("usage:", uri, path)
 		reject("usage:", uri, uri)
 		reject("usage:", source, "--date")
@@ -282,7 +282,7 @@ func TestCLIFullWorkflow(t *testing.T) {
 		afterPut.Store(&lost)
 		out, err := run("put", uri)
 		afterPut.Store(nil)
-		if out != "" || err == nil || !strings.Contains(err.Error(), "本文を変えずに同じコマンド") {
+		if out != "" || err == nil || !strings.Contains(err.Error(), "retry the same command without changing the content") {
 			t.Fatal(out, err)
 		}
 		unchanged(body)
@@ -318,7 +318,7 @@ func TestCLIFullWorkflow(t *testing.T) {
 				unchanged(body)
 			}
 			count := putCount.Load()
-			runRejected("ローカルキー", "delete", "kioku:local")
+			runRejected("use the full local key", "delete", "kioku:local")
 			if putCount.Load() != count {
 				t.Fatal("sent remove for an incomplete key")
 			}
@@ -438,7 +438,7 @@ func TestCLIFullWorkflow(t *testing.T) {
 		result(token, "accepted", "", okURL)
 		must("delete", goneURL)
 		write(goneURL)
-		if out, err := run("capture", "put", "--capture-token", token, "--source", goneURL, path); err == nil || !strings.Contains(err.Error(), "delete 済み") || out != "" {
+		if out, err := run("capture", "put", "--capture-token", token, "--source", goneURL, path); err == nil || !strings.Contains(err.Error(), "queue entry was deleted") || out != "" {
 			t.Fatal(out, err)
 		}
 		enqueue(goneURL)

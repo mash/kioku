@@ -1,12 +1,10 @@
 package cli
 
-import "errors"
-
 func (a *App) shareInvite(args []string, p string) error {
 	var v any
 	email := ""
 	if len(args) > 2 {
-		return errors.New("usage: kioku project share invite [email]")
+		return usageError("kioku project share invite [email]")
 	}
 	if len(args) == 2 {
 		email = args[1]

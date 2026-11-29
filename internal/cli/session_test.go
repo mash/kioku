@@ -52,18 +52,18 @@ func mustSession(t *testing.T) *sessionState {
 func TestSessionContextFormat(t *testing.T) {
 	now := time.Date(2026, 11, 11, 11, 40, 0, 0, time.UTC)
 	s := sessionTestState(now)
-	want := "Kioku: org/p（local, server=https://kioku.magicians.ee, P=\"/tmp/project\", pull 2026-11-11T11:40:00Z 成功）。再選択と再 pull は不要。"
+	want := "Kioku: org/p (local, server=https://kioku.magicians.ee, P=\"/tmp/project\", pull 2026-11-11T11:40:00Z succeeded). Keep the selection. No need to pull again."
 	if got := sessionContext(s); got != want {
 		t.Fatalf("%q != %q", got, want)
 	}
 	s.LastPullResult = sessionPullFailure
 	line := sessionContext(s)
-	want = "Kioku: org/p（local, server=https://kioku.magicians.ee, P=\"/tmp/project\", pull 2026-11-11T11:40:00Z 失敗）。最後の pull は失敗。既存コピーを最新と呼ばず、kioku skill の失敗時の手順に従う。"
+	want = "Kioku: org/p (local, server=https://kioku.magicians.ee, P=\"/tmp/project\", pull 2026-11-11T11:40:00Z failed). The last pull failed. Treat the local copy as outdated and follow the recovery steps in the kioku skill."
 	if line != want {
 		t.Fatal(line)
 	}
 	s.LastPullAt, s.LastPullResult = time.Time{}, sessionPullNone
-	want = "Kioku: org/p（local, server=https://kioku.magicians.ee, P=\"/tmp/project\", pull 未実行）。再選択は不要。最初の pull と Wiki の参照を行う。"
+	want = "Kioku: org/p (local, server=https://kioku.magicians.ee, P=\"/tmp/project\", pull not yet run). Keep the selection. Run the first pull and read the Wiki."
 	if got := sessionContext(s); got != want {
 		t.Fatal(got)
 	}
@@ -145,7 +145,7 @@ func TestSessionPullRecordsSuccessFailureAndNoID(t *testing.T) {
 		t.Fatal("expected failure")
 	}
 	s = mustSession(t)
-	if s.LastPullResult != sessionPullFailure || !strings.Contains(sessionContext(s), "最後の pull は失敗") {
+	if s.LastPullResult != sessionPullFailure || !strings.Contains(sessionContext(s), "The last pull failed") {
 		t.Fatal(s)
 	}
 	t.Setenv("CLAUDE_CODE_SESSION_ID", "")

@@ -18,7 +18,7 @@ import (
 
 const listHeaderText = "Kioku: project 未選択。最初のメッセージの namespace を優先する。候補に無い指定は %[2]s -n <namespace> session select で選ぶ。指定が無ければ各 description を確認する。候補を一意に選べるなら %[1]s -n <namespace> session select を実行する。［server: …］の行は %[1]s --server <server> -n <namespace> session select を使う。決められなければ %[2]s project list の \"general\": true の namespace を %[2]s -n <namespace> session select で選ぶ。select に失敗したら kioku skill の復旧手順に従う。［ヒント: trigger 語 …］は、メッセージかブランチ名に一致した語を示す。"
 const turnRuleText = "Kioku: %[1]s（wiki: %[2]s/wiki/、入口は index.md）。調べる時はここを grep する。PostToolUse は対象の呼び出しから取得元を queue に足す。queue の行はサーバーの受付を示さない。"
-const failedPullText = "最後の pull は失敗。既存コピーを最新と呼ばず、kioku skill の失敗時の手順に従う。"
+const failedPullText = "The last pull failed. Treat the local copy as outdated and follow the recovery steps in the kioku skill."
 const startHookText = "Kioku: この会話で選んだ project があれば保持する。未選択なら、hook が最初のメッセージを trigger 語に照合する。1 project だけに当たれば hook が選び、Wiki の入口を渡す。ほかの時は hook に示された CLI の絶対パスと手順に従う。対象が一意に決まらなければ、ユーザーに聞かずにアカウントの General を選ぶ。\n"
 
 func candidateTestDir(t *testing.T) string {
@@ -49,7 +49,7 @@ func testCandidateHeader(server string) string {
 	return fmt.Sprintf(listHeaderText, testKiokuCommand(defaultServer), testKiokuCommand(server))
 }
 func testHintList(ns string) string {
-	return testCandidateHeader(defaultServer) + "\n- " + ns + ": （説明なし）［ヒント: cwd の .kioku/config］"
+	return testCandidateHeader(defaultServer) + "\n- " + ns + ": (no description) [hint: cwd .kioku/config]"
 }
 
 func writeHookFixture(t *testing.T, path string, value any) {
@@ -238,7 +238,7 @@ func TestPromptHookAcceptanceExamples(t *testing.T) {
 					t.Fatal(got)
 				}
 				if tc.noWiki {
-					if !strings.HasPrefix(got, "wiki は背景で取得中。") {
+					if !strings.HasPrefix(got, "The background pull is still running.") {
 						t.Fatal(got)
 					}
 				} else if !strings.HasPrefix(got, "# "+p.Path+"/wiki/index.md\n# Index\n") {
@@ -264,21 +264,21 @@ func TestPromptHookAcceptanceExamples(t *testing.T) {
 						t.Fatal(got)
 					}
 				case tc.many:
-					if !strings.Contains(got, "…ほか ") {
+					if !strings.Contains(got, " more. Run ") {
 						t.Fatal(got)
 					}
 				default:
 					aLine := "- org/a: A 案件の説明"
-					bLine := "- org/b: （説明なし）"
+					bLine := "- org/b: (no description)"
 					if tc.config == "org/a" {
-						aLine += "［ヒント: cwd の .kioku/config］"
+						aLine += " [hint: cwd .kioku/config]"
 					}
 					if tc.name == "E23_two_triggers" || tc.name == "R4_prompt_and_branch_conflicting_hits" {
-						aLine += "［ヒント: trigger 語 tesla］"
-						bLine += "［ヒント: trigger 語 充電］"
+						aLine += " [hint: trigger word(s) tesla]"
+						bLine += " [hint: trigger word(s) 充電]"
 					}
 					if tc.blocked {
-						aLine += "［ヒント: trigger 語 tesla］"
+						aLine += " [hint: trigger word(s) tesla]"
 					}
 					want := testCandidateHeader(defaultServer) + "\n" + aLine + "\n" + bLine
 					if got != want {
@@ -412,7 +412,7 @@ func TestPromptHookE26WalksAboveGitRoot(t *testing.T) {
 	}
 	const origin = "https://self-hosted.example"
 	writeHookFixture(t, filepath.Join(root, ".kioku/config"), Config{Server: origin, Namespace: "org/nearest"})
-	want := testCandidateHeader(origin) + "\n- org/nearest［server: " + origin + "］: （説明なし）［ヒント: cwd の .kioku/config］"
+	want := testCandidateHeader(origin) + "\n- org/nearest [server: " + origin + "]: (no description) [hint: cwd .kioku/config]"
 	if got := runPromptHook(t, input); got != want {
 		t.Fatalf("got %q, want %q", got, want)
 	}
@@ -483,7 +483,7 @@ func TestCandidateDiscoveryMatchesOnlyFullNamespacesAndConfig(t *testing.T) {
 			t.Fatal(err)
 		}
 		got := fitEntry(files, "instructions", contextLimit)
-		if utf8.RuneCountInString(got) > contextLimit || !strings.Contains(got, "以降を省いた") {
+		if utf8.RuneCountInString(got) > contextLimit || !strings.Contains(got, "Truncated at the 10,000-character limit.") {
 			t.Fatal(got)
 		}
 	})

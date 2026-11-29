@@ -18,13 +18,13 @@ const maxSourceFileBytes = 1 << 20
 func localFilePath(raw string) (string, error) {
 	u, err := url.Parse(raw)
 	if err == nil && (u.Host != "" || u.User != nil) {
-		return "", errors.New("put: file URL にホストとユーザー情報を書かない。file:///絶対パス の形にする")
+		return "", messageError("put.file_host", nil)
 	}
 	if err == nil && (u.ForceQuery || u.RawQuery != "" || strings.Contains(raw, "#")) {
-		return "", errors.New("put: file URL にクエリとフラグメントを書かない")
+		return "", messageError("put.file_query", nil)
 	}
 	if err != nil || !strings.HasPrefix(raw, "file:///") || !filepath.IsAbs(u.Path) || strings.ContainsRune(u.Path, 0) {
-		return "", fmt.Errorf("put: file URL を解釈できない: %s。file:///絶対パス の形にする", raw)
+		return "", messageError("put.invalid_file_url", messageArgs{"Path": raw})
 	}
 	return u.Path, nil
 }
@@ -36,10 +36,10 @@ func readLocalFile(path string) ([]byte, os.FileInfo, error) {
 		return nil, nil, err
 	}
 	if info.Mode()&os.ModeSymlink != 0 {
-		return nil, nil, fmt.Errorf("put: file: はシンボリックリンクを受け付けない: %s", path)
+		return nil, nil, messageError("put.file_symlink", messageArgs{"Path": path})
 	}
 	if !info.Mode().IsRegular() {
-		return nil, nil, fmt.Errorf("put: file: は通常ファイル 1 つだけを指す: %s", path)
+		return nil, nil, messageError("put.file_regular", messageArgs{"Path": path})
 	}
 	return readRegularAt(unix.AT_FDCWD, path, maxSourceFileBytes)
 }
@@ -57,13 +57,13 @@ func (a *App) putLocalFile(raw string) error {
 	submitted, err := source.LocalFileContent(name, string(original), info.ModTime())
 	switch {
 	case errors.Is(err, source.ErrHTTPSLocalFile):
-		return fmt.Errorf("put: %s の source_url は HTTPS の URL です。file: を付けず、通常のパスで put する: kioku put %s", name, shellQuote(path))
+		return messageError("put.use_path", messageArgs{"Name": name, "Path": shellQuote(path)})
 	case errors.Is(err, source.ErrLocalFileSource):
-		return fmt.Errorf("put: %s の source_url は省くか kioku:local にする", name)
+		return messageError("put.invalid_local_source", messageArgs{"Name": name})
 	case err != nil:
 		return fmt.Errorf("%s: %w", path, err)
 	case len(submitted) > maxSourceFileBytes:
-		return fmt.Errorf("%s exceeds 1 MiB", path)
+		return messageError("put.size_limit", messageArgs{"Path": path})
 	}
 	endpoint, err := a.projectPath()
 	if err != nil {
@@ -75,10 +75,10 @@ func (a *App) putLocalFile(raw string) error {
 	var result model.PutResponse
 	code, err := a.postPut(endpoint, model.PutRequest{File: &model.FileInput{Name: name, Content: submitted}}, &result)
 	if code >= 400 && err != nil {
-		return fmt.Errorf("server error: %w", err)
+		return &cliMessageError{key: "put.server_error", cause: err}
 	}
 	if err != nil || !source.IsLocalKey(result.SourceURL) {
-		return errors.New("put: 受付を確認できない。本文を変えずに同じコマンドで再試行する")
+		return messageError("put.unconfirmed_local", nil)
 	}
 	_, err = fmt.Fprintf(a.Out, "accepted %s\n", result.SourceURL)
 	return err

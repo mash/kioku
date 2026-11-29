@@ -152,11 +152,11 @@ func TestLoginLoopbackSuccessAndStateMismatch(t *testing.T) {
 	var callback string
 	stubBrowser(t, func(server, target string) error {
 		start := <-f.started
-		if server != f.server.URL || !strings.Contains(f.out.String(), "ログイン先: "+server) || !strings.Contains(f.out.String(), target) || !strings.Contains(f.out.String(), "Ctrl-C") {
+		if server != f.server.URL || !strings.Contains(f.out.String(), "Login server: "+server) || !strings.Contains(f.out.String(), target) || !strings.Contains(f.out.String(), "Ctrl-C") {
 			t.Fatal("login target not displayed before launch")
 		}
 		wrong := start["redirect_uri"] + "?state=wrong&code=" + loopbackTestCode
-		checkLoginPage(t, fetchLoginPage(wrong), 400, "ログイン要求と一致しません")
+		checkLoginPage(t, fetchLoginPage(wrong), 400, "does not match the current login request")
 		if response := fetchLoginPage(strings.TrimSuffix(start["redirect_uri"], "/callback") + "/other"); response.err != nil || response.status != 404 {
 			t.Fatal("unknown callback path accepted", response)
 		}
@@ -172,14 +172,14 @@ func TestLoginLoopbackSuccessAndStateMismatch(t *testing.T) {
 			t.Fatal("unexpected callback method accepted", post.StatusCode)
 		}
 		callback = loginCallbackURL(start, url.Values{"code": {loopbackTestCode}})
-		checkLoginPage(t, fetchLoginPage(callback), 200, "ログインしました: user@example.com (google)")
+		checkLoginPage(t, fetchLoginPage(callback), 200, "Logged in: user@example.com (google)")
 		checkSavedLogin(t, f)
 		return nil
 	})
 	if err := f.app.login(nil); err != nil {
 		t.Fatal(err)
 	}
-	if f.app.Config.Token != loopbackTestToken || f.exchangeCount() != 1 || !strings.Contains(f.out.String(), "ログインしました: user@example.com (google)\n") {
+	if f.app.Config.Token != loopbackTestToken || f.exchangeCount() != 1 || !strings.Contains(f.out.String(), "Logged in: user@example.com (google)\n") {
 		t.Fatal("login did not complete")
 	}
 	if response := fetchLoginPage(callback); response.err == nil {
@@ -207,9 +207,9 @@ func TestLoginHandlesOnlyFirstMatchingCallback(t *testing.T) {
 		case <-f.app.ctx.Done():
 			t.Fatal("exchange did not start")
 		}
-		checkLoginPage(t, fetchLoginPage(callback), 200, "このログインは終わりました")
+		checkLoginPage(t, fetchLoginPage(callback), 200, "This login attempt is already finished")
 		once.Do(func() { close(release) })
-		checkLoginPage(t, <-first, 200, "ログインしました")
+		checkLoginPage(t, <-first, 200, "Logged in")
 		return nil
 	})
 	if err := f.app.login(nil); err != nil {
@@ -256,8 +256,8 @@ func TestLoginCallbackFailures(t *testing.T) {
 			stubBrowser(t, func(_, _ string) error {
 				start := <-f.started
 				response := fetchLoginPage(loginCallbackURL(start, values))
-				checkLoginPage(t, response, 400, "ログインに失敗しました")
-				if failure == "access_denied" && !strings.Contains(response.body, "<p>"+want+"\nkioku login をもう一度実行してください。</p>") {
+				checkLoginPage(t, response, 400, "Login failed")
+				if failure == "access_denied" && !strings.Contains(response.body, "<p>"+want+"\nRun kioku login again.</p>") {
 					t.Fatal("unexpected cancellation message", response.body)
 				}
 				if !strings.Contains(response.body, "kioku login") || strings.Contains(response.body, "<script>") {
@@ -268,11 +268,11 @@ func TestLoginCallbackFailures(t *testing.T) {
 			if err := f.app.login(nil); err == nil || want != "" && err.Error() != want {
 				t.Fatalf("error: %v, want %q", err, want)
 			}
-			if f.app.Config.Token != "" || strings.Contains(f.out.String(), "ログインしました:") {
+			if f.app.Config.Token != "" || strings.Contains(f.out.String(), "Logged in:") {
 				t.Fatal("failed login reported success")
 			}
 			if failure == "access_denied" {
-				wantOut := fmt.Sprintf("ログイン先: %s\n同じ端末のブラウザで認証してください:\n%s/auth/google/start?device=test-device\n中断は Ctrl-C\n", f.server.URL, f.server.URL)
+				wantOut := fmt.Sprintf("Login server: %s\nAuthenticate in a browser on this device:\n%s/auth/google/start?device=test-device\nPress Ctrl-C to cancel\n", f.server.URL, f.server.URL)
 				if f.out.String() != wantOut || f.errOut.Len() != 0 {
 					t.Fatalf("unexpected cancellation output: stdout=%q stderr=%q", &f.out, &f.errOut)
 				}
@@ -297,7 +297,7 @@ func TestLoginWaitsAfterLauncherFailure(t *testing.T) {
 	go func() { done <- f.app.login(nil) }()
 	start := <-f.started
 	<-launched
-	checkLoginPage(t, fetchLoginPage(loginCallbackURL(start, url.Values{"code": {loopbackTestCode}})), 200, "ログインしました")
+	checkLoginPage(t, fetchLoginPage(loginCallbackURL(start, url.Values{"code": {loopbackTestCode}})), 200, "Logged in")
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
@@ -444,7 +444,7 @@ func TestLoginReverseCSRFShowsAttackerAccount(t *testing.T) {
 		}
 		// The victim opens the attacker-supplied URL on the victim's machine.
 		page := fetchLoginPage(response.Header.Get("Location"))
-		checkLoginPage(t, page, 200, "ログインしました: attacker@example.com (google)")
+		checkLoginPage(t, page, 200, "Logged in: attacker@example.com (google)")
 		if !strings.Contains(page.body, "Attacker &lt;script&gt;") || strings.Contains(page.body, "<script>") {
 			t.Fatal("account name was missing or not escaped", page.body)
 		}
@@ -453,7 +453,7 @@ func TestLoginReverseCSRFShowsAttackerAccount(t *testing.T) {
 	if err := victim.login(nil); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "ログインしました: attacker@example.com (google)\n") {
+	if !strings.Contains(out.String(), "Logged in: attacker@example.com (google)\n") {
 		t.Fatal("reverse login CSRF silently succeeded", out.String())
 	}
 	loaded := &App{AuthDir: victim.AuthDir, Config: Config{Server: ts.URL}}

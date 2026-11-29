@@ -21,11 +21,11 @@ func (a *App) capturePut(args []string) error {
 	f.SetOutput(io.Discard)
 	captureToken := captureTokenFlag(f)
 	src := f.String("source", "", "capture snapshot source")
-	if err := f.Parse(args); err != nil {
+	if err := parseFlags(f, args); err != nil {
 		return err
 	}
 	if f.NArg() != 1 || *captureToken == "" || *src == "" {
-		return errors.New("usage: kioku capture put --capture-token TOKEN --source SOURCE FILE")
+		return usageError("kioku capture put --capture-token TOKEN --source SOURCE FILE")
 	}
 	endpoint, err := a.projectPath()
 	if err != nil {
@@ -42,7 +42,7 @@ func (a *App) capturePut(args []string) error {
 	}
 	i := snapshotRow(snapshot, *src)
 	if i < 0 {
-		return errors.New("put: 取得元は capture の snapshot にない")
+		return messageError("capture.put_not_in_snapshot", nil)
 	}
 	attempt := snapshot[i]
 	sourceID := attempt.Source
@@ -52,21 +52,21 @@ func (a *App) capturePut(args []string) error {
 	}
 	j := snapshotRow(queue, sourceID)
 	if j < 0 {
-		return errors.New("put: queue に行が無い（delete 済み）")
+		return messageError("capture.put_deleted", nil)
 	}
 	if queue[j].State != queueQueued || !sameQueueAttempt(queue[j], attempt) {
-		return errors.New("put: queue の行が再登録されたため、この capture では送らない")
+		return messageError("capture.put_reregistered", nil)
 	}
 	results, err := readCaptureResults(dir)
 	if err != nil {
 		return err
 	}
 	if results[sourceID].Outcome != "" {
-		return errors.New("put: この capture は取得元の結果を記録済み")
+		return messageError("capture.result_already_recorded", nil)
 	}
 	path := f.Arg(0)
 	if !strings.EqualFold(filepath.Ext(path), ".md") {
-		return errors.New("put: capture の資料は Markdown (.md) にする")
+		return messageError("capture.markdown_required", nil)
 	}
 	b, err := readCaptureSource(dir, path)
 	if err != nil {
@@ -79,7 +79,7 @@ func (a *App) capturePut(args []string) error {
 		return fmt.Errorf("%s: %w", path, err)
 	}
 	if !strings.HasPrefix(sourceID, toolSourcePrefix) && doc.URL != sourceID {
-		return errors.New("put: source_url が capture の HTTPS 取得元と一致しない")
+		return messageError("capture.put_source_mismatch", nil)
 	}
 	if ack := results[sourceID].PutURL; ack != "" {
 		_, err := fmt.Fprintf(a.Out, "accepted %s\n", ack)
@@ -96,20 +96,20 @@ func (a *App) capturePut(args []string) error {
 	results[sourceID] = captureProgress{PutURL: doc.URL}
 	receiptErr := writeCaptureResults(dir, results)
 	if logErr := a.captureNote("accepted " + doc.URL); logErr != nil {
-		_, _ = fmt.Fprintf(a.Err, "warning: could not record acceptance in capture.log: %v\n", logErr)
+		_, _ = fmt.Fprintln(a.Err, a.text("capture.accept_log_warning", messageArgs{"Detail": a.errorText(logErr)}))
 	}
 	_, err = fmt.Fprintf(a.Out, "accepted %s\n", doc.URL)
 	return errors.Join(receiptErr, err)
 }
 
 func (a *App) captureResult(args []string) error {
-	usage := errors.New("usage: kioku capture result --capture-token TOKEN --result accepted|unsaved|skipped [--reason TEXT] SOURCE")
+	usage := usageError("kioku capture result --capture-token TOKEN --result accepted|unsaved|skipped [--reason TEXT] SOURCE")
 	f := flag.NewFlagSet("capture result", flag.ContinueOnError)
 	f.SetOutput(io.Discard)
 	token := captureTokenFlag(f)
 	result := f.String("result", "", "capture result")
 	reason := f.String("reason", "", "reason for the result")
-	if err := f.Parse(args); err != nil || f.NArg() != 1 || *token == "" {
+	if err := parseFlags(f, args); err != nil || f.NArg() != 1 || *token == "" {
 		return usage
 	}
 	switch *result {
@@ -136,7 +136,7 @@ func (a *App) captureResult(args []string) error {
 	}
 	index := snapshotRow(snapshot, f.Arg(0))
 	if index < 0 {
-		return errors.New("capture result: 取得元は capture の snapshot にない")
+		return messageError("capture.result_not_in_snapshot", nil)
 	}
 	src := snapshot[index].Source
 	results, err := readCaptureResults(dir)

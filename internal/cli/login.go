@@ -2,10 +2,10 @@ package cli
 
 import (
 	"context"
+	"embed"
 	"errors"
-	"flag"
 	"fmt"
-	"html"
+	"html/template"
 	"net"
 	"net/http"
 	"sync"
@@ -13,10 +13,9 @@ import (
 )
 
 func (a *App) login(args []string) error {
-	f := flag.NewFlagSet("login", flag.ContinueOnError)
-	f.SetOutput(a.Err)
-	provider := f.String("provider", "google", "google or github")
-	if err := f.Parse(args); err != nil {
+	f := a.flags("login", a.Err)
+	provider := f.String("provider", "google", a.text("flag.login_provider", nil))
+	if err := parseFlags(f, args); err != nil {
 		return err
 	}
 	return a.loopback(*provider)
@@ -24,7 +23,6 @@ func (a *App) login(args []string) error {
 
 func (a *App) loopback(provider string) error {
 	startPath, finishPath := "/api/auth/loopback", "/api/auth/loopback/token"
-	action, label := "login", "ログイン"
 	ctx, cancel := context.WithTimeout(a.ctx, 10*time.Minute)
 	defer cancel()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
@@ -48,7 +46,7 @@ func (a *App) loopback(provider string) error {
 		return err
 	}
 	if device.Device == "" {
-		return fmt.Errorf("server returned an empty %s request; run kioku %s again", action, action)
+		return messageError("login.empty_request", nil)
 	}
 	result := make(chan error, 1)
 	var accountMessage string
@@ -61,12 +59,12 @@ func (a *App) loopback(provider string) error {
 		}
 		if r.Method != http.MethodGet {
 			w.Header().Set("Allow", http.MethodGet)
-			loginPage(w, http.StatusMethodNotAllowed, label+"を確認できませんでした", "認証を始めたブラウザに戻ってください。")
+			a.loginPage(w, http.StatusMethodNotAllowed, a.text("login.unverified", nil), a.text("login.return_to_browser", nil))
 			return
 		}
 		q := r.URL.Query()
 		if q.Get("state") != state {
-			loginPage(w, http.StatusBadRequest, label+"を確認できませんでした", "現在のログイン要求と一致しません。認証を始めたブラウザに戻ってください。")
+			a.loginPage(w, http.StatusBadRequest, a.text("login.unverified", nil), a.text("login.state_mismatch", nil))
 			return
 		}
 		mu.Lock()
@@ -74,7 +72,7 @@ func (a *App) loopback(provider string) error {
 		handled = true
 		mu.Unlock()
 		if alreadyHandled {
-			loginPage(w, http.StatusOK, "この"+label+"は終わりました", "CLI に戻って結果を確認してください。")
+			a.loginPage(w, http.StatusOK, a.text("login.finished", nil), a.text("login.check_result", nil))
 			return
 		}
 		var err error
@@ -84,16 +82,16 @@ func (a *App) loopback(provider string) error {
 		switch {
 		case q.Has("error"):
 			if q.Get("error") == "access_denied" {
-				err = fmt.Errorf("%s was cancelled in the browser", action)
+				err = messageError("login.cancelled", nil)
 			} else {
-				err = fmt.Errorf("%s failed on the server; run kioku %s again", action, action)
+				err = messageError("login.server_failed", nil)
 			}
 		case q.Get("code") == "":
-			err = fmt.Errorf("%s callback did not include a code", action)
+			err = messageError("login.missing_code", nil)
 		default:
 			_, err = attempt.request("POST", finishPath, map[string]string{"device": device.Device, "code": q.Get("code"), "code_verifier": verifier}, &response)
 			if err == nil && response.Token == "" {
-				err = errors.New("server returned an empty login token")
+				err = messageError("login.empty_token", nil)
 			}
 			if err == nil {
 				err = ctx.Err()
@@ -104,10 +102,10 @@ func (a *App) loopback(provider string) error {
 			}
 		}
 		if err != nil {
-			loginPage(w, http.StatusBadRequest, label+"に失敗しました", err.Error()+"\nkioku "+action+" をもう一度実行してください。")
+			a.loginPage(w, http.StatusBadRequest, a.text("login.failed", nil), a.errorText(err)+"\n"+a.text("login.retry", nil))
 		} else {
-			accountMessage = fmt.Sprintf("ログインしました: %s (%s)", response.Email, response.Provider)
-			loginPage(w, http.StatusOK, accountMessage, response.Name+"\nこのタブを閉じて CLI に戻ってください。")
+			accountMessage = a.text("login.success", messageArgs{"Email": response.Email, "Provider": response.Provider})
+			a.loginPage(w, http.StatusOK, accountMessage, response.Name+"\n"+a.text("login.close_tab", nil))
 		}
 		result <- err
 	})}
@@ -122,9 +120,9 @@ func (a *App) loopback(provider string) error {
 			_ = server.Close()
 		}
 	}()
-	_, _ = fmt.Fprintf(a.Out, "%s先: %s\n同じ端末のブラウザで認証してください:\n%s\n中断は Ctrl-C\n", label, origin, device.URL)
+	_, _ = fmt.Fprintln(a.Out, a.text("login.target", messageArgs{"Origin": origin, "URL": device.URL}))
 	if err := openBrowser(a.Config.Server, device.URL); err != nil {
-		_, _ = fmt.Fprintf(a.Err, "ブラウザを開けませんでした。表示された URL を同じ端末のブラウザに貼り付けてください: %v\n", err)
+		_, _ = fmt.Fprintln(a.Err, a.text("login.browser_failed", messageArgs{"Detail": a.errorText(err)}))
 	}
 	select {
 	case err := <-result:
@@ -136,7 +134,7 @@ func (a *App) loopback(provider string) error {
 		return nil
 	case <-ctx.Done():
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return fmt.Errorf("%s timed out; run kioku %s again", action, action)
+			return messageError("login.timeout", nil)
 		}
 		return ctx.Err()
 	case err := <-serveErr:
@@ -144,10 +142,15 @@ func (a *App) loopback(provider string) error {
 	}
 }
 
-func loginPage(w http.ResponseWriter, status int, title, message string) {
+//go:embed templates/login.html
+var loginPageFiles embed.FS
+
+var loginPageTemplate = template.Must(template.ParseFS(loginPageFiles, "templates/login.html"))
+
+func (a *App) loginPage(w http.ResponseWriter, status int, title, message string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.WriteHeader(status)
-	_, _ = fmt.Fprintf(w, `<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>%s · kioku</title><h1>%s</h1><p>%s</p></html>`, html.EscapeString(title), html.EscapeString(title), html.EscapeString(message))
+	_ = loginPageTemplate.Execute(w, struct{ Language, Title, Message string }{a.uiLanguage(), title, message})
 }

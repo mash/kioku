@@ -36,7 +36,7 @@ func TestProjectTriggersAndSessionList(t *testing.T) {
 			want  string
 		}{
 			{[]string{" tesla ", "EV充電", "tesla"}, "tesla, EV充電"},
-			{nil, "（なし）"},
+			{nil, "(none)"},
 		} {
 			out, stderr, err := runProjectCLI(append([]string{"-n", "org/a", "project", "triggers"}, tc.words...)...)
 			if err != nil || stderr != "" || out != "org/a triggers: "+tc.want+"\n" {
@@ -45,7 +45,7 @@ func TestProjectTriggersAndSessionList(t *testing.T) {
 			list, stderr, err := runProjectCLI("session", "list")
 			want := "- org/a: A 案件の説明"
 			if len(tc.words) > 0 {
-				want += "［trigger 語: tesla、EV充電］"
+				want += " [trigger words: tesla, EV充電]"
 			}
 			if err != nil || stderr != "" || list != want+"\n" {
 				t.Fatal(list, stderr, err)
@@ -109,7 +109,7 @@ func TestProjectTriggersAndSessionList(t *testing.T) {
 		a := setup(t)
 		writeProjectsFixture(t, a, `{"projects":[{"server":"https://kioku.magicians.ee","namespace":"org/a","path":"/work/a","description":"A\n案件"},{"server":"https://other.example","namespace":"org/b","path":"/work/b"}]}`)
 		out, stderr, err := runProjectCLI("session", "list")
-		if err != nil || stderr != "" || out != "- org/a: A 案件\n- org/b［server: https://other.example］: （説明なし）\n" {
+		if err != nil || stderr != "" || out != "- org/a: A 案件\n- org/b [server: https://other.example]: (no description)\n" {
 			t.Fatal(out, stderr, err)
 		}
 		writeProjectsFixture(t, a, "broken")
@@ -139,13 +139,13 @@ func TestProjectTriggersAndSessionList(t *testing.T) {
 		}
 		data, _ := json.Marshal(projectsFile{Projects: ps})
 		writeProjectsFixture(t, a, string(data))
-		hints := map[string][]string{projectKey(ps[199]): {"trigger 語 tesla"}, projectKey(ps[198]): {"cwd の .kioku/config"}}
+		hints := map[string][]string{projectKey(ps[199]): {"trigger word(s) tesla"}, projectKey(ps[198]): {"cwd .kioku/config"}}
 		got := renderProjectList("/bin/kioku", ps, hints, contextLimit)
 		if utf8.RuneCountInString(got) > contextLimit || !strings.HasPrefix(got, "- org/p199:") {
 			t.Fatal(got)
 		}
 		lines := strings.Split(got, "\n")
-		wantTail := fmt.Sprintf("…ほか %d 件。/bin/kioku session list で全件を見る。", 200-(len(lines)-1))
+		wantTail := fmt.Sprintf("… %d more. Run /bin/kioku session list to see all projects.", 200-(len(lines)-1))
 		if lines[len(lines)-1] != wantTail {
 			t.Fatal(lines[len(lines)-1])
 		}

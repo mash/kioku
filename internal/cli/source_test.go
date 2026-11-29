@@ -13,7 +13,7 @@ func TestRemovedSourceCommandsPointToPutAndWebViewer(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), "unknown command") {
 				t.Fatal("missing replacement guidance", err)
 			}
-			if strings.Contains(help, "source "+command) {
+			if strings.Contains((cliLocale{}).text("help", nil), "source "+command) {
 				t.Fatal("removed command is advertised in help")
 			}
 		})

@@ -14,30 +14,30 @@ import (
 	"github.com/mash/kioku/internal/source"
 )
 
-const putUsage = "usage: kioku put PATH... | kioku put file:///PATH"
+const putCommand = "kioku put PATH... | kioku put file:///PATH"
 
 var putScheme = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:`)
 
 func (a *App) put(args []string) error {
 	if len(args) == 0 {
-		return errors.New(putUsage)
+		return usageError(putCommand)
 	}
 	scheme := putScheme.FindString(args[0])
 	for _, arg := range args {
 		if strings.HasPrefix(arg, "-") || putScheme.FindString(arg) != scheme {
-			return errors.New(putUsage)
+			return usageError(putCommand)
 		}
 	}
 	switch scheme {
 	case "file:":
 		if len(args) != 1 {
-			return errors.New(putUsage)
+			return usageError(putCommand)
 		}
 		return a.putLocalFile(args[0])
 	case "":
 		return a.putPaths(args)
 	default:
-		return fmt.Errorf("put: 対応しないスキーム %s。コロンを含む相対パスは ./ を付ける\n%s", scheme, putUsage)
+		return &cliMessageError{key: "put.unsupported_scheme", args: messageArgs{"Scheme": scheme}, cause: usageError(putCommand)}
 	}
 }
 
@@ -57,7 +57,7 @@ func (a *App) postPut(endpoint string, input model.PutRequest, output *model.Put
 	if err != nil {
 		return code, err
 	}
-	return code, fmt.Errorf("put: 受付を確かめられない（HTTP %d）", code)
+	return code, messageError("put.unconfirmed", messageArgs{"Status": code})
 }
 
 func (a *App) putPaths(paths []string) error {
@@ -83,20 +83,20 @@ func (a *App) putPaths(paths []string) error {
 				return walkErr
 			}
 			if d.Type()&os.ModeSymlink != 0 {
-				return fmt.Errorf("symlink source is not supported: %s", p)
+				return messageError("put.symlink", messageArgs{"Path": p})
 			}
 			if d.IsDir() {
 				return nil
 			}
 			if !d.Type().IsRegular() {
-				return errors.New("only regular files are supported")
+				return messageError("put.regular_files", nil)
 			}
 			info, err := d.Info()
 			if err != nil {
 				return err
 			}
 			if info.Size() > maxSourceFileBytes {
-				return fmt.Errorf("%s exceeds 1 MiB", p)
+				return messageError("put.size_limit", messageArgs{"Path": p})
 			}
 			b, err := os.ReadFile(p)
 			if err != nil {
@@ -110,9 +110,9 @@ func (a *App) putPaths(paths []string) error {
 			if _, err := source.FileWithProvenance(name, content); err != nil {
 				switch {
 				case errors.Is(err, source.ErrLocalKeyForPut):
-					return fmt.Errorf("put: %s のローカルキーは delete にだけ指定する", name)
+					return messageError("put.local_key", messageArgs{"Name": name})
 				case errors.Is(err, source.ErrLocalMarker):
-					return fmt.Errorf("put: %s の source_url は %s です。ローカル資料は file:///abs/notes.md の形で put する", name, source.LocalSource)
+					return messageError("put.use_file_url", messageArgs{"Name": name, "Source": source.LocalSource})
 				}
 				return fmt.Errorf("%s: %w", p, err)
 			}
@@ -124,7 +124,7 @@ func (a *App) putPaths(paths []string) error {
 		}
 	}
 	if len(inputs) == 0 {
-		_, _ = fmt.Fprintln(a.Out, "新しい投入ファイルはありません。")
+		_, _ = fmt.Fprintln(a.Out, a.text("put.empty", nil))
 		return nil
 	}
 	if err := a.selectCredential(false); err != nil {

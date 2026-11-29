@@ -11,8 +11,14 @@ import (
 	"unicode/utf8"
 )
 
-const selectInstruction = `Kioku: %s を選んだ（P=%s）。上が wiki の入口。本文のページは %s にあり、index.md から必要なものだけ読む。
-返答の冒頭に 1 行だけ書く: 「Kioku: %s の wiki を読み込みました（理由: <選んだ理由>）」。違うと利用者が言ったら、利用者が示した project で %s -n <namespace> session select を実行する。`
+const selectInstruction = `Kioku: Selected %s (P=%s). Any Wiki entry shown above is from %s. Read the relevant pages starting at index.md when it is available.
+Start your reply with one line in the user's language naming %s, why you selected it, and what you actually read. Report a pending pull, an outdated local copy, or a missing entry as such. Say you loaded the Wiki only after reading it. If the user corrects the selection, run %s -n <namespace> session select for their project.`
+
+const entryTruncated = "\n… (Truncated at the 10,000-character limit. Read %s for the rest.)"
+
+func missingEntryContext(wiki string) string {
+	return "wiki/index.md and overview.md are missing. Search " + wiki + " if it exists."
+}
 
 type entryFile struct {
 	Path, Body string
@@ -56,7 +62,7 @@ func fitEntry(files []entryFile, tail string, limit int) string {
 		for _, file := range files {
 			part := "# " + file.Path + "\n" + file.Body
 			if file.Truncated {
-				part += fmt.Sprintf("\n…（上限 10,000 文字で以降を省いた。続きは %s を読む）。", file.Path)
+				part += fmt.Sprintf(entryTruncated, file.Path)
 			}
 			parts = append(parts, part)
 		}
@@ -66,7 +72,7 @@ func fitEntry(files []entryFile, tail string, limit int) string {
 	for i := len(files) - 1; i >= 0 && remaining < 0; i-- {
 		if !files[i].Truncated {
 			files[i].Truncated = true
-			remaining -= utf8.RuneCountInString(fmt.Sprintf("\n…（上限 10,000 文字で以降を省いた。続きは %s を読む）。", files[i].Path))
+			remaining -= utf8.RuneCountInString(fmt.Sprintf(entryTruncated, files[i].Path))
 		}
 		body := []rune(files[i].Body)
 		cut := min(len(body), -remaining)
@@ -78,7 +84,7 @@ func fitEntry(files []entryFile, tail string, limit int) string {
 
 func (a *App) sessionSelect(args []string, now time.Time) error {
 	if len(args) != 0 {
-		return errors.New("usage: kioku [-n ORG/PROJECT] session select")
+		return usageError("kioku [-n ORG/PROJECT] session select")
 	}
 	// syncWiki creates wiki/ before contacting the server; only a preexisting copy is a fallback.
 	info, err := os.Stat(filepath.Join(a.Dir, "wiki"))
@@ -95,19 +101,19 @@ func (a *App) sessionSelect(args []string, now time.Time) error {
 		return pullErr
 	}
 	if !validNamespace(ns) {
-		return errors.New("session select requires a valid project namespace")
+		return messageError("session.invalid_namespace", nil)
 	}
 	result := sessionPullSuccess
 	if pullErr != nil {
 		result = sessionPullFailure
-		_, _ = fmt.Fprintf(a.Err, "warning: pull failed: %v; using the local copy\n", pullErr)
+		_, _ = fmt.Fprintln(a.Err, a.text("session.pull_warning", messageArgs{"Detail": a.errorText(pullErr)}))
 	}
 	if sid := os.Getenv("CLAUDE_CODE_SESSION_ID"); sid != "" {
 		err := updateSession(sid, now, func(*sessionState) (*sessionState, bool) {
 			return &sessionState{Server: a.Config.Server, Namespace: ns, Mode: "local", Path: a.Dir, LastPullAt: now, LastPullResult: result}, true
 		})
 		if err != nil {
-			_, _ = fmt.Fprintf(a.Err, "warning: could not update session state: %v\n", err)
+			_, _ = fmt.Fprintln(a.Err, a.text("session.state_warning", messageArgs{"Detail": a.errorText(err)}))
 		}
 	}
 	files, err := readEntryFiles(a.Dir)
@@ -124,7 +130,7 @@ func (a *App) sessionSelect(args []string, now time.Time) error {
 		tail += "\n" + sessionPullFailedContext
 	}
 	if len(files) == 0 {
-		tail = "wiki/index.md と overview.md が無い。" + vars["wiki"] + " を grep する。\n" + tail
+		tail = missingEntryContext(vars["wiki"]) + "\n" + tail
 	}
 	_, err = fmt.Fprintln(a.Out, fitEntry(files, tail, contextLimit-1))
 	return err

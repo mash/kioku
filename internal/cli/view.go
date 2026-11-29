@@ -2,26 +2,15 @@ package cli
 
 import (
 	"encoding/json"
-	"errors"
-	"flag"
-	"fmt"
 	"io"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/mash/kioku/internal/model"
 )
-
-const viewHelp = `Usage: kioku [-n ORG/PROJECT] view COMMAND
-
-  list                          List project Views and generation status
-  show SLUG                     Show the saved settings and last result
-  set --prompt-file FILE SLUG    Save a UTF-8 prompt as the project owner
-
-Use generate --wait to run the project pipeline and see each View's result.
-`
 
 func (a *App) view(args []string) error {
 	method := http.MethodGet
@@ -30,22 +19,21 @@ func (a *App) view(args []string) error {
 	switch args[0] {
 	case "list":
 		if len(args) != 1 {
-			return errors.New("usage: kioku view list")
+			return usageError("kioku view list")
 		}
 	case "show":
 		if len(args) != 2 || !safeSlug(args[1]) {
-			return errors.New("usage: kioku view show SLUG")
+			return usageError("kioku view show SLUG")
 		}
 		suffix = "/" + args[1]
 	case "set":
-		flags := flag.NewFlagSet("view set", flag.ContinueOnError)
-		flags.SetOutput(a.Err)
-		file := flags.String("prompt-file", "", "UTF-8 file containing the View prompt")
-		if err := flags.Parse(args[1:]); err != nil {
+		flags := a.flags("view set", a.Err)
+		file := flags.String("prompt-file", "", a.text("flag.prompt_file", nil))
+		if err := parseFlags(flags, args[1:]); err != nil {
 			return err
 		}
 		if flags.NArg() != 1 || !safeSlug(flags.Arg(0)) || *file == "" {
-			return errors.New("usage: kioku view set --prompt-file FILE SLUG")
+			return usageError("kioku view set --prompt-file FILE SLUG")
 		}
 		prompt, err := readViewPrompt(*file)
 		if err != nil {
@@ -58,11 +46,11 @@ func (a *App) view(args []string) error {
 			return err
 		}
 		if len(payload) > model.MaxJSONRequestBytes {
-			return errors.New("encoded View settings exceed 16 MiB")
+			return messageError("view.settings_too_large", nil)
 		}
 		input = json.RawMessage(payload)
 	default:
-		return fmt.Errorf("unknown view command %q; run kioku view --help", args[0])
+		return messageError("view.unknown_command", messageArgs{"Command": strconv.Quote(args[0])})
 	}
 	project, err := a.projectPath()
 	if err != nil {
@@ -86,11 +74,11 @@ func readViewPrompt(name string) (string, error) {
 		return "", err
 	}
 	if len(body) > model.MaxJSONRequestBytes {
-		return "", errors.New("View prompt exceeds 16 MiB") //nolint:staticcheck // View is the Kioku feature name.
+		return "", messageError("view.prompt_too_large", nil)
 	}
 	prompt := string(body)
 	if !utf8.ValidString(prompt) || strings.TrimSpace(prompt) == "" {
-		return "", errors.New("View prompt must contain UTF-8 text") //nolint:staticcheck // View is the Kioku feature name.
+		return "", messageError("view.prompt_utf8", nil)
 	}
 	return prompt, nil
 }

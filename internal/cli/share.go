@@ -1,14 +1,12 @@
 package cli
 
-import "errors"
-
 func (a *App) share(args []string) error {
 	p, err := a.projectPath()
 	if err != nil {
 		return err
 	}
 	if len(args) == 0 {
-		return errors.New("usage: kioku project share list|invite [email]|remove <email-or-id>")
+		return usageError("kioku project share list|invite [email]|remove <email-or-id>")
 	}
 	switch args[0] {
 	case "transfer":
@@ -20,6 +18,6 @@ func (a *App) share(args []string) error {
 	case "remove":
 		return a.shareRemove(args, p)
 	default:
-		return errors.New("unknown share command")
+		return messageError("share.unknown_command", nil)
 	}
 }

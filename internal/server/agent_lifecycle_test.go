@@ -53,10 +53,13 @@ func managedJob(t *testing.T, f *fixture, token, pid string, ensureItem bool) fi
 		t.Fatal(c)
 	}
 	if err := f.stateStore.Write(context.Background(), func(st *store.Queries) error {
-		job = fixtureJobsGet(t, st, job.ID)
-		job.Status = "queued"
-		fixtureJobsPut(t, st, job.ID, job)
-		return nil
+		row, err := st.Job(job.ID)
+		if err != nil {
+			return err
+		}
+		job = fixtureJobProjection(t, st, row)
+		job.Status, row.Status = "queued", "queued"
+		return st.PutJob(row)
 	}); err != nil {
 		t.Fatal(err)
 	}

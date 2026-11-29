@@ -100,7 +100,7 @@ func TestUserOverrideKeepsJOBMetadata(t *testing.T) {
 		t.Fatal("session not created")
 	}
 	files := readInput(t, ma.Input(storedJob(t, f, j.ID).Run.Ref.InputFileID))
-	want := agentgen.JobMetadata(agentgen.InputSpec{JobID: j.ID, Namespace: p.Namespace})
+	want := agentgen.JobMetadata(agentgen.InputSpec{JobID: j.ID, Namespace: p.Namespace, Language: "en"})
 	if files["JOB.md"] != want || strings.Contains(files["JOB.md"], "Read ") {
 		t.Fatal(files["JOB.md"])
 	}

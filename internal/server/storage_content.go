@@ -8,6 +8,7 @@ import (
 
 	"github.com/mash/kioku/internal/auth"
 	"github.com/mash/kioku/internal/blob"
+	"github.com/mash/kioku/internal/l10n"
 	"github.com/mash/kioku/internal/model"
 	"github.com/mash/kioku/internal/store"
 )
@@ -156,7 +157,7 @@ func sqlJobAuthorization(q *store.Queries, j store.JobRow, now int64) error {
 			return nil
 		}
 	}
-	return fail(403, "generation authorization was revoked")
+	return fail(403, l10n.GenerationRevoked)
 }
 func (o *storageOperations) runningJob(q *store.Queries, id string) (store.JobRow, error) {
 	j, err := q.Job(id)
@@ -167,7 +168,7 @@ func (o *storageOperations) runningJob(q *store.Queries, id string) (store.JobRo
 		return j, fail(409, "generation job was canceled")
 	}
 	if j.Data.Run.AbortReason != nil {
-		return j, fail(403, "generation authorization was revoked")
+		return j, fail(403, l10n.GenerationRevoked)
 	}
 	if err = sqlJobAuthorization(q, j, o.now().UnixMilli()); err != nil {
 		return j, err
@@ -185,7 +186,7 @@ func checkJobParent(q *store.Queries, j store.JobRow) (store.JobRow, error) {
 			return j, err
 		}
 		if j.Data.ViewTask == nil || parent.Status != "running" || parent.ProjectID != j.ProjectID || parent.GenerationSnapshot == nil || !equalOptional(p.WikiRevision, parent.GenerationSnapshot) {
-			return j, fail(409, "Wiki または生成ジョブが変更されました")
+			return j, fail(409, l10n.GenerationChanged)
 		}
 	}
 	return j, nil

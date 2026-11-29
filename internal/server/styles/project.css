@@ -21,3 +21,6 @@
   .project-columns{grid-template-columns:minmax(0,1fr)}
   .views-sidebar{border-left:0;border-top:1px solid var(--line);padding:1rem 0}
 }
+.wiki-language label{display:inline-block;margin-block:.6rem}
+.wiki-language [role=status]{white-space:pre-line}
+.wiki-language p:empty{margin:0}

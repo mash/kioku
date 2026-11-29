@@ -13,6 +13,7 @@ import (
 // The Kioku settings script runs in the parent page. Generated content is
 // rendered in a sandboxed frame with its own stricter policy.
 var viewSettingsCSP = "; connect-src 'self'; script-src " + scriptHash("view-settings.js")
+var projectSettingsCSP = viewSettingsCSP + " " + scriptHash("wiki-language.js")
 
 // The consent page script only filters and toggles its checkboxes; it needs no connections.
 // Its select-all checkbox toggles the listed projects and reads "Select these" while a search narrows the list.
@@ -33,17 +34,21 @@ type viewPageItem struct {
 	GeneratedAt                *time.Time
 }
 
-var viewStatusLabels = map[string]string{
-	"pending": "未生成", "running": "生成中", "completed": "生成済み",
-	"failed": "生成失敗", "skipped": "生成をスキップ",
+func webStatus(lang, prefix, status string) string {
+	text, err := webCatalog.Render(lang, prefix+status, nil)
+	if err != nil {
+		return status
+	}
+	return text
 }
 
-func makeViewPageItem(v viewDefinition) viewPageItem {
-	return viewPageItem{v.Slug, v.Title, viewStatusLabels[v.Status], v.Error, v.GeneratedAt}
+func makeViewPageItem(lang string, v viewDefinition) viewPageItem {
+	return viewPageItem{v.Slug, v.Title, webStatus(lang, "view.status.", v.Status), webCatalog.Diagnostic(lang, v.Error), v.GeneratedAt}
 }
 
 func (s *Server) viewPage(w http.ResponseWriter, r *http.Request, uid string) error {
 	ctx := r.Context()
+	lang := requestLanguage(r)
 	resolve := func() (p model.Project, rev wikiTree, err error) {
 		err = s.Store.Read(ctx, func(q *store.Queries) error {
 			var err error
@@ -83,13 +88,14 @@ func (s *Server) viewPage(w http.ResponseWriter, r *http.Request, uid string) er
 	isWiki := v.Slug == wikiViewSlug
 	data := struct {
 		Namespace, API, Document, Prompt      string
+		OutputLanguage                        string
 		SettingsVersion                       string
 		View                                  viewPageItem
 		CanEdit, WikiUpdated, Pending, IsWiki bool
 		Citations                             []viewCitation
 	}{
 		Namespace: p.Namespace, API: "/api/projects/" + p.Namespace + "/views/" + v.Slug,
-		View: makeViewPageItem(v), CanEdit: current.Members[uid] == "owner",
+		View: makeViewPageItem(lang, v), CanEdit: current.Members[uid] == "owner",
 		Pending: v.Status == "pending", IsWiki: isWiki,
 	}
 	if data.CanEdit {
@@ -107,6 +113,7 @@ func (s *Server) viewPage(w http.ResponseWriter, r *http.Request, uid string) er
 				return err
 			}
 			data.Document = bundle.Document()
+			data.OutputLanguage = bundle.language
 			if updated := viewHasNewWiki(v, current); updated != nil {
 				data.WikiUpdated = *updated
 			}
@@ -123,5 +130,5 @@ func (s *Server) viewPage(w http.ResponseWriter, r *http.Request, uid string) er
 		policy += viewSettingsCSP
 	}
 	w.Header().Set("Content-Security-Policy", policy)
-	return render(w, v.Title, data, viewTemplate, headerFor(r, uid))
+	return render(w, r, v.Title, data, viewTemplate, headerFor(r, uid))
 }

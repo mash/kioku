@@ -1,32 +1,50 @@
-{{define "body"}}
+{{define "body"}}{{$lang := .Lang}}{{with .Data}}
 <style>{{template "project.css"}}</style>
 <div class="project-columns">
-  <section aria-label="Wiki">
-    {{if not .Published}}<p>Wiki はまだありません。</p>{{end}}
-    {{if .Body}}<article class="wiki-body">{{.Markdown}}</article>{{end}}
-    {{if .Files}}<details><summary>原文とファイル</summary>
-      {{if .Selected}}<pre class="wiki-source">{{.Body}}</pre>{{end}}
+  <section aria-label="{{msg $lang "wiki.name"}}">
+    {{if not .Published}}<p>{{msg $lang "wiki.empty"}}</p>{{end}}
+    {{if .Body}}<article class="wiki-body"{{if .RawPage}} lang=""{{end}}>{{.Markdown}}</article>{{end}}
+    {{if .Files}}<details><summary>{{msg $lang "wiki.source_files"}}</summary>
+      {{if .Selected}}<pre class="wiki-source" lang="">{{.Body}}</pre>{{end}}
       <ul class="wiki-files">{{range .Files}}<li><a href="?file={{.}}">{{.}}</a></li>{{end}}</ul>
     </details>{{end}}
+    {{if .CanEdit}}
+    <details class="wiki-language">
+      <summary>{{msg $lang "wiki.language"}}</summary>
+      <form method="dialog" action="/api/projects/{{.Project.Namespace}}" data-wiki-language
+        data-errors="{{formErrors $lang}}"
+        data-saved="{{msg $lang "wiki.language_saved" (arg "Tag" "{tag}")}}" data-rewrite="{{msg $lang "wiki.rewrite"}}"
+        data-no-change="{{msg $lang "form.no_change"}}" data-save-failed="{{msg $lang "wiki.language_failed"}}" data-network-error="{{msg $lang "wiki.language_network"}}">
+        <label>{{msg $lang "wiki.language"}} <input name="wiki_language" value="{{.Project.WikiLanguage}}" list="wiki-language-suggestions" required autocapitalize="none" spellcheck="false"></label>
+        <datalist id="wiki-language-suggestions"><option value="en"><option value="ja"><option value="en-GB"></datalist>
+        <button>{{msg $lang "form.save"}}</button>
+        <p role="status"></p>
+        <p role="alert"></p>
+      </form>
+      <noscript><p>{{msg $lang "wiki.language_javascript"}}</p></noscript>
+    </details>
+    {{end}}
   </section>
   <aside class="views-sidebar" aria-labelledby="views-title">
-    <h2 id="views-title">Views</h2>
-    <ul>{{range .Views}}<li><a href="/{{$.Project.Namespace}}/views/{{.Slug}}">{{.Title}}</a>{{if or .Status .Error .GeneratedAt}} · <small>{{.Status}}{{if .Error}}{{if .Status}} · {{end}}{{.Error}}{{end}}{{if .GeneratedAt}}{{if or .Status .Error}} · {{end}}{{.GeneratedAt.Format "2006-01-02 15:04 UTC"}}{{end}}</small>{{end}}</li>{{else}}<li>View はまだありません</li>{{end}}</ul>
+    <h2 id="views-title">{{msg $lang "view.list"}}</h2>
+    <ul>{{range .Views}}<li><a href="/{{$.Data.Project.Namespace}}/views/{{.Slug}}">{{.Title}}</a>{{if or .Status .Error .GeneratedAt}} · <small>{{.Status}}{{if .Error}}{{if .Status}} · {{end}}<span lang="">{{.Error}}</span>{{end}}{{if .GeneratedAt}}{{if or .Status .Error}} · {{end}}{{.GeneratedAt.Format "2006-01-02 15:04 UTC"}}{{end}}</small>{{end}}</li>{{else}}<li>{{msg $lang "view.empty"}}</li>{{end}}</ul>
     {{if .CanEdit}}
     <details class="view-settings">
-      <summary aria-label="View を追加">＋</summary>
-      <form method="post" action="/api/projects/{{.Project.Namespace}}/views" data-view-action="POST">
-        <label>タイトル <input name="title" required></label>
-        <label>プロンプト <textarea name="prompt" required></textarea></label>
-        <button type="button" data-preset-title="" data-preset-prompt="">自由入力</button>
-        {{range .Presets}}<button type="button" data-preset-title="{{.Title}}" data-preset-prompt="{{.Prompt}}">{{.Label}}</button> {{end}}
-        <p><button>保存</button></p>
+      <summary aria-label="{{msg $lang "view.add"}}">＋</summary>
+      <form method="post" action="/api/projects/{{.Project.Namespace}}/views" data-view-action="POST" data-errors="{{formErrors $lang}}" data-save-failed="{{msg $lang "view.save_failed"}}" data-action-failed="{{msg $lang "view.action_failed"}}">
+        <label>{{msg $lang "view.title"}} <input name="title" required></label>
+        <label>{{msg $lang "view.prompt"}} <textarea lang="" name="prompt" required></textarea></label>
+        <button type="button" data-preset-title="" data-preset-prompt="">{{msg $lang "view.custom"}}</button>
+        <button type="button" data-preset-title="{{msg $lang "view.project_map"}}" data-preset-prompt="{{.ProjectMapRequest}}">{{msg $lang "view.project_status"}}</button>
+        <button type="button" data-preset-title="{{msg $lang "view.kanban"}}" data-preset-prompt="{{.KanbanRequest}}">{{msg $lang "view.kanban"}}</button>
+        <p><button>{{msg $lang "form.save"}}</button></p>
         <p role="alert"></p>
       </form>
     </details>
     {{end}}
-    <p><a href="/{{.Project.Namespace}}/jobs">生成ジョブ</a></p>
+    <p><a href="/{{.Project.Namespace}}/jobs">{{msg $lang "jobs.title"}}</a></p>
   </aside>
 </div>
-{{if .CanEdit}}<script>{{template "view-settings.js"}}</script>{{end}}
-{{end}}
+{{if .CanEdit}}<script>{{template "view-settings.js"}}</script>
+<script>{{template "wiki-language.js"}}</script>{{end}}
+{{end}}{{end}}

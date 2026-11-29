@@ -210,10 +210,10 @@ func TestViewOutputDetailsIdentifySyntaxAndOmitValues(t *testing.T) {
 	for _, tc := range []struct {
 		file, body, detail string
 	}{
-		{"index.html", `<div onclick="private-value"></div>`, `属性 "onclick"`},
-		{"index.html", `<a href="https://example.com/private-value">link</a>`, "a の href"},
-		{"assets/style.css", `@import "private-value";`, `規則 "@import"`},
-		{"data.json", privateValue, "有効な JSON"},
+		{"index.html", `<div onclick="private-value"></div>`, `attribute "onclick"`},
+		{"index.html", `<a href="https://example.com/private-value">link</a>`, "a href"},
+		{"assets/style.css", `@import "private-value";`, `rule "@import"`},
+		{"data.json", privateValue, "valid JSON"},
 	} {
 		files := map[string][]byte{"index.html": []byte("<h1>View</h1>"), tc.file: []byte(tc.body)}
 		_, err := readViewRunnerOutput(viewTarFixture(t, files))

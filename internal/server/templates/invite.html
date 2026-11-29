@@ -1,1 +1,1 @@
-{{define "body"}}<h1>プロジェクトへの招待</h1><p>参加すると、このプロジェクトの原資料とWikiを閲覧・取得・更新できます。</p><p>CLIで実行してください。</p><pre>kioku project join {{.URL}}</pre>{{end}}
+{{define "body"}}{{$lang := .Lang}}{{with .Data}}<h1>{{msg $lang "invite.title"}}</h1><p>{{msg $lang "invite.about"}}</p><p>{{msg $lang "invite.command"}}</p><pre>kioku project join {{.URL}}</pre>{{end}}{{end}}

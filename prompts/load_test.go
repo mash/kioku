@@ -433,7 +433,7 @@ func TestModelValuesArePlainStrings(t *testing.T) {
 }
 
 func TestWikiDefaultPrompt(t *testing.T) {
-	const embedded = "原資料ごとに、関係する concept、entity、analysis、overview のページを書き直す。wiki/index.md は、ページを種類ごとに分けた目次にする。\n"
+	const embedded = "For each source, rewrite the related concept, entity, analysis and overview pages. Group entries in wiki/index.md by page type.\n"
 	for _, tc := range []struct{ name, input, want string }{
 		{"default", "", embedded},
 		{"replaced", " 決定と論点を分けて書く。\n", " 決定と論点を分けて書く。\n"},

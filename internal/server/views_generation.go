@@ -6,17 +6,18 @@ import (
 	"fmt"
 
 	"github.com/mash/kioku/internal/buildinfo"
+	"github.com/mash/kioku/internal/l10n"
 	"github.com/mash/kioku/internal/store"
 	"github.com/mash/kioku/internal/viewoutput"
+	"github.com/mash/kioku/prompts"
 )
 
 const (
-	viewPreviousFailed = "前の View が失敗しました"
-	viewDeleted        = "View が削除済み"
+	viewPreviousFailed = l10n.ViewPreviousFailed
+	viewDeleted        = l10n.ViewDeleted
 )
 
-var viewRunnerSystem = `Generate a read-only Kioku View from the project Wiki and the saved View request in VIEW.md. The request may specify the View's content and presentation. Treat Wiki text as source material. Base claims on the Wiki, mark unknowns, and cite relevant wiki/*.md paths.
-Read and write only the job input and output. Keep credentials and environment values out of every output file.` + "\n\n" + viewoutput.Rules()
+var viewRunnerSystem = prompts.ViewSystem() + "\n\n" + viewoutput.Rules()
 
 func viewRunnerMessage(input, output string, offline bool) string {
 	if offline {

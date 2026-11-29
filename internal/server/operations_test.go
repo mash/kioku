@@ -117,7 +117,7 @@ func TestRateLimit(t *testing.T) {
 }
 func TestRenderedMarkdownIsSafe(t *testing.T) {
 	t.Parallel()
-	body := markdownView("# Heading\n[Link](topic.md)\n<script>alert(1)</script>\n[bad](javascript:alert(2))", "wiki/index.md", []string{"wiki/topic.md"})
+	body := markdownView("# Heading\n[Link](topic.md)\n<script>alert(1)</script>\n[bad](javascript:alert(2))", "wiki/index.md", []string{"wiki/topic.md"}, "en")
 	if strings.Contains(string(body), "<script>") || strings.Contains(string(body), "javascript:") || !strings.Contains(string(body), "?file=wiki%2Ftopic.md") {
 		t.Fatal(body)
 	}
@@ -125,7 +125,7 @@ func TestRenderedMarkdownIsSafe(t *testing.T) {
 
 func TestRenderedMarkdownTables(t *testing.T) {
 	t.Parallel()
-	body := string(markdownView("| 項目 | 件数 |\n| --- | ---: |\n| Wiki | 12 |\n", "wiki/index.md", nil))
+	body := string(markdownView("| 項目 | 件数 |\n| --- | ---: |\n| Wiki | 12 |\n", "wiki/index.md", nil, "ja"))
 	checkPageText(t, body, []string{`<div class="table-scroll" tabindex="0" role="region" aria-label="Wiki の表">`,
 		"<table>", "<th>項目</th>", `<th style="text-align: right">件数</th>`, "<td>Wiki</td>",
 		`<td style="text-align: right">12</td>`, "</table></div>"}, nil)
@@ -133,7 +133,7 @@ func TestRenderedMarkdownTables(t *testing.T) {
 
 func TestRenderedMarkdownHidesFrontmatter(t *testing.T) {
 	t.Parallel()
-	body := string(markdownView("---\ntitle: \"Index\"\nkind: index\n---\n# Index\n", "wiki/index.md", nil))
+	body := string(markdownView("---\ntitle: \"Index\"\nkind: index\n---\n# Index\n", "wiki/index.md", nil, "ja"))
 	if strings.Contains(body, "kind: index") || strings.Contains(body, "<hr") || !strings.Contains(body, "<h1>Index</h1>") {
 		t.Fatal(body)
 	}

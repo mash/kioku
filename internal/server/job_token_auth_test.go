@@ -104,6 +104,7 @@ func TestJobTokenRouteAudit(t *testing.T) {
 		"GET /metrics":             "Dedicated metrics credential; not wrapped",
 		"GET /healthz":             "Public liveness only; not wrapped",
 		"GET /assets/{file}":       "Public embedded fonts and license; no credential lookup",
+		"GET /settings/language":   "Public browser language preference only; no credential lookup",
 	}
 	allowed := []string{agentInputRoute, agentOutputRoute}
 	source, err := os.ReadFile("server.go")

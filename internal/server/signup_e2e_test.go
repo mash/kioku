@@ -83,7 +83,7 @@ func signupCookies(t *testing.T, res *httptest.ResponseRecorder, issued bool) st
 
 func assertSignupDenied(t *testing.T, res *httptest.ResponseRecorder) {
 	t.Helper()
-	const message = "このログイン ID では Kioku のアカウントを作れません。管理者に問い合わせてください。"
+	const message = "This sign-in ID cannot create a Kioku account. Contact your administrator."
 	if res.Code != http.StatusForbidden || res.Header().Get("Location") != "" ||
 		res.Header().Get("Content-Type") != "text/html; charset=utf-8" ||
 		!strings.Contains(res.Body.String(), message) || strings.Contains(res.Body.String(), "nature.global") {
@@ -349,7 +349,7 @@ func TestE2EUserSlugChoiceAndReservation(t *testing.T) {
 	for _, slug := range []string{"mcp", "oauth", "Upper", "with--gap"} {
 		invalid := e.submitSignup(page, slug)
 		e.expect(invalid, 400, nil)
-		if !strings.Contains(invalid.Body.String(), "ユーザースラッグには") {
+		if !strings.Contains(invalid.Body.String(), "Use lowercase ASCII letters, digits, and single hyphens") {
 			t.Fatal("missing signup validation message", invalid.Body)
 		}
 	}
@@ -384,7 +384,7 @@ func TestE2EUserSlugChoiceAndReservation(t *testing.T) {
 		}
 		occupied := e.submitSignup(second, name)
 		e.expect(occupied, 409, nil)
-		if !strings.Contains(occupied.Body.String(), "使用中か予約済み") {
+		if !strings.Contains(occupied.Body.String(), "That user slug is in use or reserved") {
 			t.Fatal("missing slug conflict message", occupied.Body)
 		}
 	}
@@ -429,7 +429,7 @@ func TestAssetsSignupAndLoginReturn(t *testing.T) {
 	}
 	res := e.submitSignup(page, "assets")
 	if res.Code != http.StatusBadRequest || !strings.Contains(res.Header().Get("Content-Type"), "text/html") ||
-		!strings.Contains(res.Body.String(), "予約語は使えません") {
+		!strings.Contains(res.Body.String(), "Reserved words are not allowed") {
 		t.Errorf("explicit assets signup returned %d (%s)", res.Code, res.Header().Get("Content-Type"))
 	}
 

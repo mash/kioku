@@ -1,17 +1,17 @@
-{{define "body"}}<h1>Authorize Kioku connector</h1>
-<p>Signed in as {{.Email}}</p>
-{{if .Problem}}<p role="alert">{{.Problem}}</p>{{end}}
-{{if .Projects}}{{if .Name}}<p>Connector name (provided by the app): <bdi>{{.Name}}</bdi></p>{{end}}
-<p>The authorization code will be sent to <strong><code dir="ltr">{{.CallbackOrigin}}</code></strong>.
-Only allow this destination if you trust it to read and search the wikis, add sources, and issue kioku CLI login codes for the projects you select.</p>
+{{define "body"}}{{$lang := .Lang}}{{with .Data}}<h1>{{msg $lang "consent.heading"}}</h1>
+<p>{{msg $lang "consent.signed_in" (arg "Email" .Email)}}</p>
+{{if .Problem}}<p role="alert">{{msg $lang .Problem}}</p>{{end}}
+{{if .Projects}}{{if .Name}}<p>{{msg $lang "consent.client_name"}} <bdi>{{.Name}}</bdi></p>{{end}}
+<p>{{msg $lang "consent.destination_before"}} <strong><code dir="ltr">{{.CallbackOrigin}}</code></strong>{{msg $lang "consent.destination_after"}}
+{{msg $lang "consent.permissions"}}</p>
 <form method="post" action="{{.Action}}"><input type="hidden" name="consent_user" value="{{.UserID}}">
-<fieldset class="project-picker" data-project-picker><legend>Select at least one project</legend>
+<fieldset class="project-picker" data-project-picker data-select-all-label="{{msg $lang "consent.select_all"}}" data-select-these-label="{{msg $lang "consent.select_these"}}" data-selected-pattern="{{countPattern $lang}}"><legend>{{msg $lang "consent.select_one"}}</legend>
 <div class="picker-tools" data-picker-tools hidden>
-<input type="search" aria-label="Search projects" placeholder="Search projects" autocomplete="off" spellcheck="false">
-<div class="picker-all"><label><input type="checkbox" data-select-all> <span data-select-all-text>Select all</span></label> <small data-selected-count aria-live="polite"></small></div>
+<input type="search" aria-label="{{msg $lang "consent.search"}}" placeholder="{{msg $lang "consent.search"}}" autocomplete="off" spellcheck="false">
+<div class="picker-all"><label><input type="checkbox" data-select-all> <span data-select-all-text>{{msg $lang "consent.select_all"}}</span></label> <small data-selected-count aria-live="polite"></small></div>
 </div>
 {{range .Projects}}<div data-project="{{.Namespace}}"><label><input type="checkbox" name="namespace" value="{{.Namespace}}"> {{.Namespace}}</label></div>{{end}}
-<p class="muted" data-no-match hidden>No projects match.</p>
-</fieldset><button type="submit">Allow</button></form>
+<p class="muted" data-no-match hidden>{{msg $lang "consent.no_match"}}</p>
+</fieldset><button type="submit">{{msg $lang "consent.allow"}}</button></form>
 <script>{{template "connector-consent.js"}}</script>
-{{else}}<p>You have no projects to share. Create or join a Kioku project, then connect again.</p>{{end}}{{end}}
+{{else}}<p>{{msg $lang "consent.none"}}</p>{{end}}{{end}}{{end}}

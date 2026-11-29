@@ -249,17 +249,16 @@ func (s *Server) oauthAuthorize(w http.ResponseWriter, r *http.Request, _ string
 		w.Header().Set("Referrer-Policy", "same-origin")
 		// Browsers also check the cross-origin redirect after the same-origin form POST.
 		w.Header().Set("Content-Security-Policy", pageCSP+" "+callbackOrigin+connectorConsentCSP)
+		status := http.StatusOK
 		if r.Method == "POST" {
-			status := http.StatusBadRequest
-			data.Problem = "No project was selected. Check a project to continue."
+			status = http.StatusBadRequest
+			data.Problem = "consent.unselected"
 			if accountChanged {
 				status = http.StatusConflict
-				data.Problem = "The signed-in account changed. Review this account's projects before allowing access."
+				data.Problem = "consent.changed"
 			}
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			w.WriteHeader(status)
 		}
-		return render(w, "Authorize connector", data, connectorConsentTemplate, headerFor(r, session.UserID))
+		return renderStatus(w, r, status, webText(requestLanguage(r), "consent.title"), data, connectorConsentTemplate, headerFor(r, session.UserID))
 	}
 	var provider fosite.OAuth2Provider
 	var request fosite.AuthorizeRequester

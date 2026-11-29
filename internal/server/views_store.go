@@ -3,25 +3,35 @@ package server
 import (
 	"context"
 	"database/sql"
+	"embed"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/mash/kioku/internal/auth"
+	"github.com/mash/kioku/internal/l10n"
 	"github.com/mash/kioku/internal/model"
 	"github.com/mash/kioku/internal/store"
 	"github.com/mash/kioku/prompts"
 )
 
-type viewPreset struct {
-	Label, Title, Prompt string
-}
+//go:embed presets/*.md
+var viewPresetFiles embed.FS
 
-var projectViewPresets = []viewPreset{
-	{"プロジェクトのステータス", "Project map", "Wiki をもとに、プロジェクトの現在地、日程、次のマイルストーン、直近の判断、根拠を示す。"},
-	{"カンバン", "カンバン", "Wiki の作業を状態別に並べ、担当と根拠を示す。"},
+var (
+	projectMapRequest = readViewPreset("project-map.md")
+	kanbanRequest     = readViewPreset("kanban.md")
+)
+
+func readViewPreset(name string) string {
+	body, err := viewPresetFiles.ReadFile("presets/" + name)
+	if err != nil {
+		panic(err)
+	}
+	return strings.TrimSpace(string(body))
 }
 
 const wikiViewSlug = "wiki"
@@ -260,7 +270,7 @@ func (s *Server) updateViewLocked(ctx context.Context, pid, slug string, body re
 			return err
 		}
 		if version != "" && version != viewSettingsVersion(s.viewProjection(row, project)) {
-			return fail(409, "編集中に View の設定が更新されました")
+			return fail(409, l10n.ViewSettingsChanged)
 		}
 		if title != nil {
 			row.Data.Title = title

@@ -105,7 +105,7 @@ func TestProjectPageLinksToGenerationHistory(t *testing.T) {
 		t.Fatal(out.Code, out.Body.String())
 	}
 	body := out.Body.String()
-	if !strings.Contains(body, `href="/`+p.Namespace+`/jobs">生成ジョブ</a>`) || strings.Contains(body, "/api/projects/"+p.Namespace+"/jobs/") {
+	if !strings.Contains(body, `href="/`+p.Namespace+`/jobs">Generation jobs</a>`) || strings.Contains(body, "/api/projects/"+p.Namespace+"/jobs/") {
 		t.Fatal("project page must link to history without exposing its rows")
 	}
 	out = browserPage(t, f, "/"+p.Namespace+"/jobs", token)

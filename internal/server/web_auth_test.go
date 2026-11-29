@@ -21,6 +21,7 @@ import (
 func browserPage(t *testing.T, f *fixture, path, token string) *httptest.ResponseRecorder {
 	t.Helper()
 	req := httptest.NewRequest("GET", f.publicPath(path), nil)
+	req.Header.Set("Accept-Language", "ja")
 	if token != "" {
 		req.AddCookie(&http.Cookie{Name: "kioku_session", Value: token})
 	}
@@ -91,7 +92,8 @@ func TestWikiBrowserAccess(t *testing.T) {
 		if missing.Code != 404 {
 			t.Fatal(missing.Code)
 		}
-		if token != "" && missing.Body.String() != denied.Body.String() {
+		deniedBody := strings.Replace(denied.Body.String(), "return="+url.QueryEscape("/acme/platform"), "return="+url.QueryEscape("/acme/missing"), 2)
+		if token != "" && missing.Body.String() != deniedBody {
 			t.Fatal("nonexistent and unauthorized pages differ")
 		}
 	}

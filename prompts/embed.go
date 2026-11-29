@@ -2,9 +2,12 @@
 // Hook files are not embedded; only capture-run.txt is embedded for CLI capture sessions.
 package prompts
 
-import "embed"
+import (
+	"embed"
+	"strings"
+)
 
-//go:embed wiki-agent.system.md wiki-agent.user.md wiki-agent.default-prompt.md mcp-server.yaml
+//go:embed wiki-agent.system.md wiki-agent.user.md wiki-agent.default-prompt.md mcp-server.yaml view-agent.system.md
 var defaults embed.FS
 
 // OutputRules is checked against the default system prompt.
@@ -16,6 +19,11 @@ var OutputRules string
 func DefaultWikiPrompt() string {
 	body, _ := defaults.ReadFile(DefaultPromptFile)
 	return string(body)
+}
+
+func ViewSystem() string {
+	body, _ := defaults.ReadFile("view-agent.system.md")
+	return strings.TrimSpace(string(body))
 }
 
 // CaptureRun instructs the background capture session.

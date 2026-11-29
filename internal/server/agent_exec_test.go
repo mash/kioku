@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -35,16 +36,17 @@ func TestExecRunnerHelper(t *testing.T) {
 	if err := json.NewDecoder(os.Stdin).Decode(&in); err != nil {
 		os.Exit(90)
 	}
-	view := in.Prompt == viewRunnerSystem
+	view := strings.HasPrefix(in.Prompt, viewRunnerSystem+"\n\nDefault output language: en (English).")
+	const wikiLanguage = "\n\nWrite the Wiki in en (English), even if WIKI.md requests another language."
 	switch {
 	case view:
 	case role == "custom":
-		if in.Prompt != "Custom system\n\n"+prompts.WikiInstructionsParagraph || in.Model != "custom-model" || in.FirstMessage != "Fetch "+in.InputURL+" then upload "+in.OutputURL {
+		if in.Prompt != "Custom system\n\n"+prompts.WikiInstructionsParagraph+wikiLanguage || in.Model != "custom-model" || in.FirstMessage != "Fetch "+in.InputURL+" then upload "+in.OutputURL {
 			os.Exit(97)
 		}
 	default:
 		rendered, err := prompts.Load(prompts.Variables{ClientVersion: MinimumClientVersion, MaxOutputBytes: 128 << 20}, MCPToolNames())
-		if err != nil || in.Prompt != rendered.System() {
+		if err != nil || in.Prompt != rendered.System()+wikiLanguage {
 			os.Exit(96)
 		}
 	}

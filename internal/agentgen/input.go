@@ -25,11 +25,11 @@ type InboxText struct {
 	Text string
 }
 type InputSpec struct {
-	JobID, Namespace, InputURL, OutputURL string
-	Inbox                                 []InboxText
-	Wiki                                  map[string]string
-	ViewPrompt                            *string
-	WikiPrompt                            *string
+	JobID, Namespace, Language, InputURL, OutputURL string
+	Inbox                                           []InboxText
+	Wiki                                            map[string]string
+	ViewPrompt                                      *string
+	WikiPrompt                                      *string
 }
 
 func AgentPage(name string) bool { return wiki.ValidFile(name) && strings.HasPrefix(name, "wiki/") }

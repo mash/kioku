@@ -90,7 +90,7 @@ func TestGenerationCLIWithoutPersonalConnection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if resp.StatusCode != 200 || !strings.Contains(string(body), "生成ジョブ") || strings.Contains(string(body), "/settings/anthropic") {
+	if resp.StatusCode != 200 || !strings.Contains(string(body), "Generation jobs") || strings.Contains(string(body), "/settings/anthropic") {
 		t.Fatal(resp.StatusCode, string(body))
 	}
 	req, _ = http.NewRequest("POST", f.url+"/api/projects/"+p.Namespace+"/generate", nil)

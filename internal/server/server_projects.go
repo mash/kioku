@@ -275,7 +275,7 @@ func (s *Server) updateProjectLanguage(w http.ResponseWriter, r *http.Request, u
 }
 
 func seedSQLViews(q *store.Queries, p store.ProjectRow) error {
-	title, prompt, status := projectViewPresets[0].Title, projectViewPresets[0].Prompt, "pending"
+	title, prompt, status := webText(l10n.English, "view.project_map"), projectMapRequest, "pending"
 	return q.PutView(store.ViewRow{ProjectID: p.ID, ID: "vw_" + auth.Hash(p.ID + "/project-map")[:20], Slug: "project-map", CreatedAt: &p.Created, Data: store.ViewData{Title: &title, Prompt: &prompt, Status: &status}})
 }
 func (s *Server) members(w http.ResponseWriter, r *http.Request, uid string) error {

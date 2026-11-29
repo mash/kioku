@@ -41,13 +41,16 @@ func startTestGeneration(t *testing.T, f *fixture, id string) fixtureJob {
 	t.Helper()
 	var job fixtureJob
 	if err := f.stateStore.Write(context.Background(), func(st *store.Queries) error {
-		job = fixtureJobsGet(t, st, id)
-		job.Status = "queued"
-		if job.WikiStatus != "" {
-			job.WikiStatus = "running"
+		row, err := st.Job(id)
+		if err != nil {
+			return err
 		}
-		fixtureJobsPut(t, st, id, job)
-		return nil
+		job = fixtureJobProjection(t, st, row)
+		row.Status = "queued"
+		if row.Data.WikiStatus != nil {
+			row.Data.WikiStatus = store.NullableString("running")
+		}
+		return st.PutJob(row)
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -159,6 +162,7 @@ func TestProjectGenerationPublishesViewsInBudgetOrder(t *testing.T) {
 	path := "/" + p.Namespace + "/views/delivery"
 	get := func(token string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(http.MethodGet, path, nil)
+		r.Header.Set("Accept-Language", "ja")
 		if token != "" {
 			r.AddCookie(&http.Cookie{Name: "kioku_session", Value: token})
 		}
@@ -308,7 +312,7 @@ func TestViewRegenerationKeepsThePreviousResultUntilSourceRemoval(t *testing.T) 
 		t.Fatal(err)
 	}
 	advance(parent)
-	if v := detail(); v.Status != "skipped" || v.JobID != initial.JobID || !strings.Contains(v.Error, "予算") {
+	if v := detail(); v.Status != "skipped" || v.JobID != initial.JobID || v.Error != "not enough remaining generation budget" {
 		t.Fatalf("exhausted budget should keep the previous result: %+v", v)
 	}
 
@@ -338,7 +342,7 @@ func TestViewRegenerationKeepsThePreviousResultUntilSourceRemoval(t *testing.T) 
 		t.Fatal(err)
 	}
 	advance(parent)
-	if v := detail(); v.Status != "failed" || v.JobID != initial.JobID || !strings.Contains(v.Error, `invalid output: index.html: `+errViewHTML.Error()+` (要素 "form")`) {
+	if v := detail(); v.Status != "failed" || v.JobID != initial.JobID || !strings.Contains(v.Error, `invalid output: index.html: `+errViewHTML.Error()+` (element "form")`) {
 		t.Fatalf("failed generation should keep the previous result: %+v", v)
 	}
 
@@ -642,7 +646,7 @@ func TestViewBudgetStopIsReported(t *testing.T) {
 	if err := f.s.storage.advanceViews(t.Context(), parent.ID); err != nil {
 		t.Fatal(err)
 	}
-	const want = "View の生成が予算上限に達しました"
+	const want = "View generation reached its budget limit"
 	result := storedJob(t, f, parent.ID)
 	if len(result.Views) != 1 || result.Views[0].Status != "failed" || result.Views[0].Error != want {
 		t.Fatalf("wrong job result: %+v", result.Views)

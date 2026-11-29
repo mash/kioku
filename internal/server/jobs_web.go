@@ -9,6 +9,7 @@ import (
 )
 
 func (s *Server) jobsPage(w http.ResponseWriter, r *http.Request, uid string) error {
+	lang := requestLanguage(r)
 	data := struct {
 		Namespace string
 		Recent    []model.Job
@@ -24,7 +25,8 @@ func (s *Server) jobsPage(w http.ResponseWriter, r *http.Request, uid string) er
 			return err
 		}
 		for _, j := range jobProjections(rows) {
-			j.Error = strings.ReplaceAll(j.Error, project.ID, "[project]")
+			j.Error = webCatalog.Diagnostic(lang, strings.ReplaceAll(j.Error, project.ID, "[project]"))
+			j.Status = webStatus(lang, "job.status.", j.Status)
 			data.Recent = append(data.Recent, j)
 		}
 		return nil
@@ -34,5 +36,5 @@ func (s *Server) jobsPage(w http.ResponseWriter, r *http.Request, uid string) er
 	w.Header().Set("Referrer-Policy", "same-origin")
 	header := headerFor(r, uid)
 	header.Namespace = data.Namespace
-	return render(w, "生成ジョブ", data, jobsTemplate, header)
+	return render(w, r, webText(lang, "jobs.title"), data, jobsTemplate, header)
 }

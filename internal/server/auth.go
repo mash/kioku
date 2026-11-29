@@ -22,8 +22,8 @@ func loopbackRedirect(value string) bool {
 	return err == nil && port >= 1 && port <= 65535 && u.Host == "127.0.0.1:"+u.Port()
 }
 
-func loopbackExpired(w http.ResponseWriter) error {
-	return renderStatus(w, http.StatusGone, "CLI login expired", struct{ Message string }{"CLI login expired; run kioku login again"}, messageTemplate)
+func loopbackExpired(w http.ResponseWriter, r *http.Request) error {
+	return renderMessage(w, r, http.StatusGone, "cli.expired_title", "cli.expired")
 }
 
 func (s *Server) loopbackStart(w http.ResponseWriter, r *http.Request, _ string) error {
@@ -135,7 +135,7 @@ func (s *Server) loopbackFailure(w http.ResponseWriter, r *http.Request, id, rea
 		return err
 	}
 	if target == "" {
-		return loopbackExpired(w)
+		return loopbackExpired(w, r)
 	}
 	http.Redirect(w, r, target, http.StatusFound)
 	return nil
@@ -158,10 +158,13 @@ func (s *Server) oauthStart(w http.ResponseWriter, r *http.Request, _ string) er
 				return e
 			}
 			if !ok {
-				return fail(410, "login request expired")
+				return errLoopbackExpired
 			}
 			return nil
 		}); err != nil {
+			if errors.Is(err, errLoopbackExpired) {
+				return loopbackExpired(w, r)
+			}
 			return err
 		}
 	}
@@ -246,11 +249,11 @@ func (s *Server) oauthCallback(w http.ResponseWriter, r *http.Request, _ string)
 		if device != "" {
 			return s.loopbackFailure(w, r, device, "access_denied")
 		}
-		return renderStatus(w, http.StatusForbidden, "アカウントを作成できません", struct{ Message string }{signupDeniedMessage}, messageTemplate)
+		return renderMessage(w, r, http.StatusForbidden, "signup.denied_title", "signup.denied")
 	}
 	if errors.Is(err, errLoopbackExpired) {
 		s.setOAuthCookie(w, "", -1)
-		return loopbackExpired(w)
+		return loopbackExpired(w, r)
 	}
 	if err != nil {
 		return err
@@ -258,7 +261,7 @@ func (s *Server) oauthCallback(w http.ResponseWriter, r *http.Request, _ string)
 	s.setOAuthCookie(w, "", -1)
 	if signup != "" {
 		s.setSignupCookie(w, signup, 600)
-		return signupPage(w, http.StatusOK, auth.Hash(signup), defaultUserSlug(identity.Email), "", loopbackOrigin)
+		return signupPage(w, r, http.StatusOK, auth.Hash(signup), defaultUserSlug(identity.Email), "", loopbackOrigin)
 	}
 	return s.finishOAuth(w, r, completed, store.ValueString(pending.ReturnPath))
 }

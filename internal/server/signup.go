@@ -51,5 +51,3 @@ func (a SignupAllowlist) allows(provider, hostedDomain string) bool {
 }
 
 var errSignupDenied = errors.New("signup denied")
-
-const signupDeniedMessage = "このログイン ID では Kioku のアカウントを作れません。管理者に問い合わせてください。"

@@ -17,6 +17,7 @@ import (
 
 	"github.com/mash/kioku/internal/auth"
 	"github.com/mash/kioku/internal/blob"
+	"github.com/mash/kioku/internal/l10n"
 	"github.com/mash/kioku/internal/model"
 	"github.com/mash/kioku/internal/runner"
 	"github.com/mash/kioku/internal/store"
@@ -173,6 +174,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/orgs", s.wrap(s.createOrganization, true))
 	s.mux.HandleFunc("GET /api/orgs", s.wrap(s.organizations, true))
 	s.mux.HandleFunc("GET /assets/{file}", s.assetsPage)
+	s.mux.HandleFunc("GET /settings/language", s.switchLanguage)
 	s.mux.HandleFunc("GET /{org}/{slug}", s.web(s.namespacePage, true))
 	s.mux.HandleFunc("GET /{org}/{slug}/jobs", s.web(s.jobsPage, true))
 	s.mux.HandleFunc("GET /{org}/{slug}/views/{view}", s.web(s.viewPage, true))
@@ -314,7 +316,7 @@ func writeError(w http.ResponseWriter, err error) {
 		return
 	}
 	slog.Error("request failed", "error", err)
-	jsonOut(w, 500, map[string]string{"error": "internal server error"})
+	jsonOut(w, 500, map[string]string{"error": l10n.InternalServerError})
 }
 func jsonOut(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -339,15 +341,15 @@ func readBody(w http.ResponseWriter, r *http.Request) requestBody {
 }
 func (b requestBody) decode(v any) error {
 	if b.err != nil {
-		return fail(400, "invalid JSON or request exceeds 16 MiB")
+		return fail(400, l10n.InvalidJSON)
 	}
 	d := json.NewDecoder(bytes.NewReader(b.raw))
 	d.DisallowUnknownFields()
 	if err := d.Decode(v); err != nil {
-		return fail(400, "invalid JSON or request exceeds 16 MiB")
+		return fail(400, l10n.InvalidJSON)
 	}
 	if err := d.Decode(new(any)); err != io.EOF {
-		return fail(400, "unexpected trailing JSON")
+		return fail(400, l10n.TrailingJSON)
 	}
 	return nil
 }

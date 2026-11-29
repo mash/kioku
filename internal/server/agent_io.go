@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mash/kioku/internal/agentgen"
+	"github.com/mash/kioku/internal/l10n"
 	"github.com/mash/kioku/internal/model"
 	"github.com/mash/kioku/internal/store"
 	"github.com/mash/kioku/internal/viewoutput"
@@ -122,7 +123,7 @@ func (s *Server) agentOutput(w http.ResponseWriter, r *http.Request, uid string)
 				}
 				problem = errViewLimit.Error()
 			}
-			jsonOut(w, 400, map[string]any{"error": "invalid output", "problems": []string{problem}})
+			jsonOut(w, 400, map[string]any{"error": l10n.InvalidOutput, "problems": []string{problem}})
 			return nil
 		}
 		return fail(400, "could not read output")
@@ -131,7 +132,7 @@ func (s *Server) agentOutput(w http.ResponseWriter, r *http.Request, uid string)
 	if err != nil {
 		var invalid *agentgen.OutputError
 		if errors.As(err, &invalid) {
-			jsonOut(w, 400, map[string]any{"error": "invalid output", "problems": invalid.Problems})
+			jsonOut(w, 400, map[string]any{"error": l10n.InvalidOutput, "problems": invalid.Problems})
 			return nil
 		}
 		return err

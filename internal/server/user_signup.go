@@ -50,13 +50,21 @@ func (s *Server) beginSignup(q *store.Queries, token string, pending auth.OAuthC
 	return q.InsertSession(store.SessionRow{ID: auth.Hash(token), Kind: "signup", Status: "pending", UserID: uid, Created: now.UnixMilli(), Expires: now.Add(10 * time.Minute).UnixMilli(), Data: raw})
 }
 
-func signupPage(w http.ResponseWriter, status int, csrf, slug, problem, loopbackOrigin string) error {
+func signupPage(w http.ResponseWriter, r *http.Request, status int, csrf, slug, problemKey, loopbackOrigin string) error {
 	// A form POST needs a same-origin Origin and may redirect to the registered CLI listener.
 	w.Header().Set("Referrer-Policy", "same-origin")
 	if loopbackOrigin != "" {
 		w.Header().Set("Content-Security-Policy", pageCSP+" "+loopbackOrigin)
 	}
-	return renderStatus(w, status, "アカウントを作成", struct{ CSRF, Slug, Error string }{csrf, slug, problem}, signupTemplate)
+	lang := requestLanguage(r)
+	var problem string
+	if problemKey != "" {
+		problem = problemKey
+		if text, err := webCatalog.Render(lang, problemKey, nil); err == nil {
+			problem = text
+		}
+	}
+	return renderStatus(w, r, status, webText(lang, "signup.title"), struct{ CSRF, Slug, Error string }{csrf, slug, problem}, signupTemplate)
 }
 
 func (s *Server) signup(w http.ResponseWriter, r *http.Request, _ string) error {
@@ -90,7 +98,7 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request, _ string) error 
 			return err
 		}
 		if _, err := authorizeReturn(data.ReturnPath); err != nil {
-			return err
+			return fail(400, "signup.invalid_return")
 		}
 		var login store.SessionRow
 		var loginData store.CLILoginData
@@ -107,19 +115,19 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request, _ string) error 
 		}
 		provider, identity := store.ValueString(data.IdentityProvider), store.ValueString(data.IdentityID)
 		if _, err = q.UserByIdentity(provider, identity); err == nil {
-			return fail(409, "このログイン ID は登録済みです。ログインし直してください。")
+			return fail(409, "signup.exists")
 		} else if !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
 		if !validSlug(slug) || reservedNamespace(slug) {
-			return fail(400, "ユーザースラッグには半角小文字、数字、単独のハイフンを使ってください。予約語は使えません。")
+			return fail(400, "signup.invalid_slug")
 		}
 		taken, err := q.OrganizationSlugTaken(slug, now.UnixMilli())
 		if err != nil {
 			return err
 		}
 		if taken {
-			return fail(409, "そのユーザースラッグは使用中か予約済みです。別の値を入力してください。")
+			return fail(409, "signup.slug_taken")
 		}
 		if err = createAccount(q, row.UserID, slug, data.Email, data.Name, now.UnixMilli(), l10n.SignupTag(r.Header.Values("Accept-Language"))); err != nil {
 			return err
@@ -132,11 +140,11 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request, _ string) error 
 	})
 	if errors.Is(err, errLoopbackExpired) {
 		s.setSignupCookie(w, "", -1)
-		return loopbackExpired(w)
+		return loopbackExpired(w, r)
 	}
 	var problem apiError
 	if errors.As(err, &problem) && (problem.status == 400 || problem.status == 409) {
-		return signupPage(w, problem.status, id, slug, problem.Error(), loopbackOrigin)
+		return signupPage(w, r, problem.status, id, slug, problem.Error(), loopbackOrigin)
 	}
 	if err != nil {
 		return err

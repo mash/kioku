@@ -1,1 +1,1 @@
-{{define "body"}}<section class="not-found"><p class="error-code">404</p><h1>ページが見つかりません</h1>{{if not .LoggedIn}}<p>アクセスできるページか確認するには、ログインしてください。</p>{{end}}</section>{{end}}
+{{define "body"}}{{$lang := .Lang}}{{with .Data}}<section class="not-found"><p class="error-code">404</p><h1>{{msg $lang "not_found.title"}}</h1>{{if not .LoggedIn}}<p>{{msg $lang "not_found.help"}}</p>{{end}}</section>{{end}}{{end}}

@@ -10,24 +10,37 @@ import (
 	"time"
 
 	"github.com/mash/kioku/internal/auth"
+	"github.com/mash/kioku/internal/l10n"
 	"github.com/mash/kioku/internal/model"
 	"github.com/mash/kioku/internal/store"
 )
 
 func (s *Server) generate(w http.ResponseWriter, r *http.Request, uid string) error {
-	var req struct {
-		BudgetCents int64 `json:"budget_cents,omitempty"`
-	}
+	req := &struct {
+		BudgetCents int64           `json:"budget_cents,omitempty"`
+		Rewrite     json.RawMessage `json:"rewrite,omitempty"`
+	}{}
+	rewrite := false
 	// A missing body retains the default budget.
 	if r.Body != nil && r.Body != http.NoBody {
 		r.Body = http.MaxBytesReader(w, r.Body, 16<<20)
 		d := json.NewDecoder(r.Body)
 		d.DisallowUnknownFields()
 		if err := d.Decode(&req); err != nil && err != io.EOF {
-			return fail(400, "invalid generation request")
+			return fail(400, l10n.InvalidGeneration)
+		}
+		if req == nil {
+			return fail(400, l10n.InvalidGeneration)
+		}
+		switch string(req.Rewrite) {
+		case "true":
+			rewrite = true
+		case "", "false":
+		default:
+			return fail(400, l10n.InvalidGeneration)
 		}
 		if err := d.Decode(new(any)); err != io.EOF {
-			return fail(400, "unexpected trailing JSON")
+			return fail(400, l10n.TrailingJSON)
 		}
 	}
 	_, principal, err := s.session(r)
@@ -41,9 +54,9 @@ func (s *Server) generate(w http.ResponseWriter, r *http.Request, uid string) er
 			return err
 		}
 		if req.BudgetCents != 0 && (req.BudgetCents < 50 || req.BudgetCents > s.Config.AgentMaxSessionCents) {
-			return fail(400, "budget is outside the allowed range")
+			return fail(400, l10n.InvalidBudget)
 		}
-		row, err := s.queueGeneration(q, p, uid, principal.AgentID, req.BudgetCents, false, time.Now(), false)
+		row, err := s.queueGeneration(q, p, uid, principal.AgentID, req.BudgetCents, false, time.Now(), rewrite)
 		if err != nil {
 			return err
 		}
@@ -68,7 +81,7 @@ func (s *Server) queueGeneration(q *store.Queries, p store.ProjectRow, uid, agen
 		return job, err
 	}
 	if pending >= s.Config.MaxQueued {
-		return job, fail(429, "project generation queue is full")
+		return job, fail(429, l10n.GenerationQueueFull)
 	}
 	return job, q.PutJob(job)
 }

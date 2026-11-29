@@ -72,7 +72,7 @@ func TestProjectWikiFileSelection(t *testing.T) {
 		return out.Body.String()
 	}
 	checkPageText(t, page("", 200), []string{"原文とファイル", ">wiki/a.md<", ">wiki/b.md<", ">wiki/z.md<"}, []string{"<h1>", "<article", "<pre", "Wiki はまだありません。"})
-	checkPageText(t, page("?file=wiki/z.md", 200), []string{"原文とファイル", `<pre class="wiki-source"></pre>`}, []string{"<h1>", "<article"})
+	checkPageText(t, page("?file=wiki/z.md", 200), []string{"原文とファイル", `<pre class="wiki-source" lang=""></pre>`}, []string{"<h1>", "<article"})
 	checkPageText(t, page("?file=wiki/a.md", 200), []string{`?file=wiki%2Fb.md"`, ">Topic</a>", "[Topic](b.md)", ">wiki/a.md<", ">wiki/b.md<"}, []string{"<h1>"})
 	page("?file=wiki/absent.md", 404)
 	page("?file=../invalid.md", 404)
@@ -115,7 +115,7 @@ func TestProjectViewRowOrder(t *testing.T) {
 		path := "/" + p.Namespace
 		body := browserPage(t, f, path, token).Body.String()
 		checkPageText(t, body, []string{`href="` + path + `/views/wiki">Team Wiki</a> · <small>未生成</small></li>`,
-			`href="` + path + `/views/project-map">Project map</a> · <small>生成失敗 · budget exceeded · 2026-11-28 09:22 UTC</small></li>`}, nil)
+			`href="` + path + `/views/project-map">Project map</a> · <small>生成失敗 · <span lang="">budget exceeded</span> · 2026-11-28 09:22 UTC</small></li>`}, nil)
 	}
 }
 
@@ -162,8 +162,8 @@ func TestJobsShowsRecentGenerationHistory(t *testing.T) {
 	add("unrelated", "completed", "generate", "other", "", dates+1000, false)
 	// ID descending for ties. The Project ID stays intact in the ID/link
 	// column but is replaced wherever it occurs in the error column.
-	checkPageText(t, page(5), []string{">job-4</a>", ">skipped</td>", ">job-3</a>", ">failed</td>", "project [project] failed",
-		">job-2</a>", ">completed</td>", ">job-1</a>", ">running</td>", ">job-0</a>", ">queued</td>", ">—</td>"},
+	checkPageText(t, page(5), []string{">job-4</a>", ">スキップ</td>", ">job-3</a>", ">失敗</td>", "project [project] failed",
+		">job-2</a>", ">完了</td>", ">job-1</a>", ">実行中</td>", ">job-0</a>", ">待機中</td>", ">—</td>"},
 		[]string{"view-child", "unrelated", p.ID})
 	add(p.ID, "completed", "generate", p.ID, p.ID, dates+1, false)
 	checkPageText(t, page(5), []string{">" + p.ID + "</a>", ">[project]</td>", ">job-4</a>", ">job-1</a>"}, []string{"job-0", "view-child", "unrelated"})
@@ -230,6 +230,7 @@ func TestJobsAccessAndErrorResponses(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			req := httptest.NewRequest("GET", tc.path, nil)
+			req.Header.Set("Accept-Language", "ja")
 			if tc.bearer != "" {
 				req.Header.Set("Authorization", "Bearer "+tc.bearer)
 			}
@@ -371,7 +372,7 @@ func TestGenerationAPIUpdatesJobHistory(t *testing.T) {
 		t.Fatal("missing committed $0.50 job")
 	}
 	detail := `href="` + api + "/jobs/" + jobID + `"`
-	checkPageText(t, history.Body.String(), []string{detail, ">queued</td>"}, nil)
+	checkPageText(t, history.Body.String(), []string{detail, ">待機中</td>"}, nil)
 	if again := post(reader, f.url); again.Code != 429 || again.Header().Get("Content-Type") != "application/json; charset=utf-8" {
 		t.Fatal(again.Code, again.Header(), again.Body)
 	}
@@ -403,6 +404,7 @@ func TestJobHistoryConcurrency(t *testing.T) {
 			read := func(name string) <-chan *httptest.ResponseRecorder {
 				got := make(chan *httptest.ResponseRecorder, 1)
 				r := httptest.NewRequest("GET", path+"?gate="+name, nil)
+				r.Header.Set("Accept-Language", "ja")
 				r.AddCookie(&http.Cookie{Name: "kioku_session", Value: owner})
 				go func() { got <- serveWebRequest(f, r) }()
 				return got
@@ -426,7 +428,7 @@ func TestJobHistoryConcurrency(t *testing.T) {
 				close(resume)
 				old := <-a
 				if b.Code != 200 || old.Code != 200 || b.Body.String() == old.Body.String() || !strings.Contains(old.Body.String(), "生成ジョブはまだありません") ||
-					!strings.Contains(b.Body.String(), ">queued</td>") {
+					!strings.Contains(b.Body.String(), ">待機中</td>") {
 					t.Fatal("GET did not reflect its own completed read")
 				}
 			} else {
@@ -434,7 +436,9 @@ func TestJobHistoryConcurrency(t *testing.T) {
 				ready()
 				close(resume)
 				first, second := <-a, <-b
-				if first.Code != 200 || second.Code != 200 || first.Body.String() != second.Body.String() {
+				_, firstHistory, _ := strings.Cut(first.Body.String(), "<main>")
+				_, secondHistory, _ := strings.Cut(second.Body.String(), "<main>")
+				if first.Code != 200 || second.Code != 200 || firstHistory != secondHistory {
 					t.Fatal("parallel GETs rendered different history")
 				}
 			}

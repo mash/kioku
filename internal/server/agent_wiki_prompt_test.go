@@ -64,7 +64,7 @@ func TestWikiPromptGeneration(t *testing.T) {
 				if req.Method == "POST" && req.Path == "/v1/sessions" {
 					agent := req.Body["agent"].(map[string]any)
 					system, _ := agent["system"].(string)
-					if system != f.s.Config.Prompts.FileSystem() || !strings.Contains(system, prompts.WikiInstructionsParagraph) {
+					if system != f.s.Config.Prompts.FileSystem()+"\n\nWrite the Wiki in en (English), even if WIKI.md requests another language." || !strings.Contains(system, prompts.WikiInstructionsParagraph) {
 						t.Fatalf("unexpected runner system: %q", system)
 					}
 					systemSeen = true

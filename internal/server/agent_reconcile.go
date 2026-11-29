@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/mash/kioku/internal/agentgen"
+	"github.com/mash/kioku/internal/l10n"
 	"github.com/mash/kioku/internal/model"
 	"github.com/mash/kioku/internal/runner"
 	"github.com/mash/kioku/internal/runner/claudemanaged"
@@ -57,7 +58,7 @@ func (s *Server) reconcileAgentJobLocked(ctx context.Context, job store.JobRow) 
 	if s.runner == nil {
 		// A runner from an earlier process started this job.
 		if !agentRunFinished(job) && time.Now().UnixMilli() > job.Data.Run.Deadline {
-			return s.failAgentJobLocked(ctx, job, "managed agents unavailable; job timed out", nil)
+			return s.failAgentJobLocked(ctx, job, l10n.ManagedAgentsTimedOut, nil)
 		}
 		return fmt.Errorf("%w: %w", runner.ErrTemporary, runner.ErrNotConfigured)
 	}
@@ -100,9 +101,9 @@ func (s *Server) reconcileAgentJobLocked(ctx context.Context, job store.JobRow) 
 				reason = "managed agent failed"
 			}
 			if job.ParentID != nil {
-				reason = "View の実行エラーで生成が停止しました"
+				reason = l10n.ViewExecutionFailed
 				if status.BudgetReached {
-					reason = "View の生成が予算上限に達しました"
+					reason = l10n.ViewBudgetReached
 				}
 				reason = withViewOutputRejection(reason, job.Data.Run)
 			}
@@ -116,9 +117,9 @@ func (s *Server) reconcileAgentJobLocked(ctx context.Context, job store.JobRow) 
 		}
 		reason := status.Reason
 		if job.ParentID != nil {
-			reason = "View の出力が提出されませんでした"
+			reason = l10n.ViewOutputMissing
 			if rejected := job.Data.Run.OutputRejection; rejected != nil {
-				reason = "invalid output: " + *rejected
+				reason = l10n.InvalidOutput + ": " + *rejected
 			}
 		} else if reason == "" {
 			reason = "agent stopped without uploading output"
@@ -130,9 +131,9 @@ func (s *Server) reconcileAgentJobLocked(ctx context.Context, job store.JobRow) 
 		}
 	default:
 		if time.Now().UnixMilli() > job.Data.Run.Deadline {
-			reason := "agent job timed out"
+			reason := l10n.AgentTimedOut
 			if job.ParentID != nil {
-				reason = "View の生成が時間切れになりました"
+				reason = l10n.ViewTimedOut
 				reason = withViewOutputRejection(reason, job.Data.Run)
 			}
 			return s.failAgentJobLocked(ctx, job, reason, &status)
@@ -145,7 +146,7 @@ func (s *Server) reconcileAgentJobLocked(ctx context.Context, job store.JobRow) 
 }
 func withViewOutputRejection(reason string, run *store.RunData) string {
 	if run.OutputRejection != nil {
-		return reason + " · invalid output: " + *run.OutputRejection
+		return reason + " · " + l10n.InvalidOutput + ": " + *run.OutputRejection
 	}
 	return reason
 }

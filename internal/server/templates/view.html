@@ -1,35 +1,36 @@
-{{define "body"}}
+{{define "body"}}{{$lang := .Lang}}{{with .Data}}
 <style>{{template "view.css"}}</style>
-<p><a href="/{{.Namespace}}">Wiki</a></p>
+<p><a href="/{{.Namespace}}">{{msg $lang "wiki.name"}}</a></p>
 <h1>{{.View.Title}}</h1>
-<p>{{.View.Status}}{{if .View.Error}} · {{.View.Error}}{{end}}</p>
+<p>{{.View.Status}}{{if .View.Error}} · <span lang="">{{.View.Error}}</span>{{end}}</p>
 {{if .IsWiki}}
-  {{if .View.GeneratedAt}}<p><small>最終更新 {{.View.GeneratedAt.Format "2006-01-02 15:04 UTC"}}</small></p>{{end}}
+  {{if .View.GeneratedAt}}<p><small>{{msg $lang "view.last_updated" (arg "Time" (.View.GeneratedAt.Format "2006-01-02 15:04 UTC"))}}</small></p>{{end}}
 {{else if .Document}}
-  <p><small>最終成功 {{.View.GeneratedAt.Format "2006-01-02 15:04 UTC"}} · {{if .WikiUpdated}}生成後に Wiki が更新されました{{else}}生成後の Wiki 更新なし{{end}}</small></p>
+  <p><small>{{msg $lang "view.last_success" (arg "Time" (.View.GeneratedAt.Format "2006-01-02 15:04 UTC"))}} · {{if .WikiUpdated}}{{msg $lang "view.wiki_updated"}}{{else}}{{msg $lang "view.wiki_current"}}{{end}}</small></p>
+  {{if .OutputLanguage}}<p><small>{{msg $lang "view.output_language" (arg "Tag" .OutputLanguage)}}</small></p>{{end}}
   <iframe class="view-content" title="{{.View.Title}}" sandbox srcdoc="{{.Document}}"></iframe>
-  {{if .Citations}}<h2>Wiki の出典</h2><ul>{{range .Citations}}<li><a href="/{{$.Namespace}}?file={{.Path}}">{{.Label}}</a></li>{{end}}</ul>{{end}}
-{{else if not .Pending}}<p>未生成</p>{{end}}
+  {{if .Citations}}<h2>{{msg $lang "view.citations"}}</h2><ul>{{range .Citations}}<li><a href="/{{$.Data.Namespace}}?file={{.Path}}">{{.Label}}</a></li>{{end}}</ul>{{end}}
+{{else if not .Pending}}<p>{{msg $lang "view.status.pending"}}</p>{{end}}
 {{if .CanEdit}}
 <details class="view-settings">
-  <summary>View の設定</summary>
+  <summary>{{msg $lang "view.settings"}}</summary>
   {{/* If the script is unavailable, dialog mode prevents an incompatible navigation. */}}
-  <form method="dialog" action="{{.API}}" data-view-action="PATCH" data-settings-version="{{.SettingsVersion}}">
-    <label>タイトル <input name="title" value="{{.View.Title}}" required></label>
-    <label>プロンプト <textarea name="prompt" required>
+  <form method="dialog" action="{{.API}}" data-view-action="PATCH" data-settings-version="{{.SettingsVersion}}" data-errors="{{formErrors $lang}}" data-no-change="{{msg $lang "form.no_change"}}" data-save-failed="{{msg $lang "view.save_failed"}}" data-action-failed="{{msg $lang "view.action_failed"}}">
+    <label>{{msg $lang "view.title"}} <input name="title" value="{{.View.Title}}" required></label>
+    <label>{{msg $lang "view.prompt"}} <textarea lang="" name="prompt" required>
 {{.Prompt}}</textarea></label>
-    <button>保存</button>
+    <button>{{msg $lang "form.save"}}</button>
     <p role="alert"></p>
-    <p data-view-conflict hidden><a href="/{{.Namespace}}/views/{{.View.Slug}}" target="_blank" rel="noopener">現在の設定を開く</a></p>
+    <p data-view-conflict hidden><a href="/{{.Namespace}}/views/{{.View.Slug}}" target="_blank" rel="noopener">{{msg $lang "view.latest_settings"}}</a></p>
   </form>
-  <noscript><p>View の設定を保存するには JavaScript を有効にしてください。</p></noscript>
+  <noscript><p>{{msg $lang "view.settings_javascript"}}</p></noscript>
   {{if not .IsWiki}}
-  <form method="post" action="{{.API}}" data-view-action="DELETE" data-success="/{{.Namespace}}">
-    <button>View を削除</button>
+  <form method="post" action="{{.API}}" data-view-action="DELETE" data-success="/{{.Namespace}}" data-errors="{{formErrors $lang}}" data-save-failed="{{msg $lang "view.save_failed"}}" data-action-failed="{{msg $lang "view.action_failed"}}">
+    <button>{{msg $lang "view.delete"}}</button>
     <p role="alert"></p>
   </form>
   {{end}}
   <script>{{template "view-settings.js"}}</script>
 </details>
 {{end}}
-{{end}}
+{{end}}{{end}}

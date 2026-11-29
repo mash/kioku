@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 
+	"github.com/mash/kioku/internal/l10n"
 	"github.com/mash/kioku/internal/store"
 )
 
@@ -194,12 +195,12 @@ func (o *storageOperations) advanceViews(ctx context.Context, id string) error {
 			result := &p.Data.Views[g.Next]
 			reason := ""
 			if store.ValueString(p.GenerationSnapshot) == "" {
-				reason = "Wiki が未生成"
+				reason = l10n.ViewWikiUnavailable
 				if p.Data.Revision != nil {
-					reason = "Wiki の公開が未完了"
+					reason = l10n.ViewWikiUnpublished
 				}
 			} else if g.Remaining < 50 {
-				reason = "生成予算の残額が不足しています"
+				reason = l10n.ViewBudgetInsufficient
 			}
 			if reason != "" {
 				if e = setStatus(result, "skipped", reason); e != nil {

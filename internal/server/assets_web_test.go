@@ -120,7 +120,7 @@ func TestAssetMissDoesNotUseProjectRoute(t *testing.T) {
 			code, head, empty := assetRequest(t, e, "HEAD", path, nil)
 			if status != 404 || get.Get("Content-Type") != "text/html; charset=utf-8" ||
 				get.Get("Cache-Control") != "no-store" || get.Get("Content-Length") != strconv.Itoa(len(b)) ||
-				!bytes.Contains(b, []byte("<h1>ページが見つかりません</h1>")) {
+				!bytes.Contains(b, []byte("<h1>Page not found</h1>")) {
 				t.Fatalf("GET miss = %d, %v, %q", status, get, b)
 			}
 			if code != status || !reflect.DeepEqual(get, head) || len(empty) != 0 {
@@ -185,7 +185,7 @@ func TestWebCSPFontSourceOrder(t *testing.T) {
 	for _, tc := range []struct{ path, token, suffix string }{
 		{"/", "", ""},
 		{"/" + p.Namespace, reader, ""},
-		{"/" + p.Namespace, owner, viewSettingsCSP},
+		{"/" + p.Namespace, owner, projectSettingsCSP},
 		{"/" + p.Namespace + "/views/wiki", owner, "; img-src data:" + viewSettingsCSP},
 	} {
 		req, err := http.NewRequestWithContext(t.Context(), "GET", f.url+tc.path, nil)

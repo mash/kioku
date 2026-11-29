@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/mash/kioku/internal/l10n"
 	"github.com/mash/kioku/internal/source"
 	"github.com/microcosm-cc/bluemonday"
 	"github.com/yuin/goldmark"
@@ -26,11 +27,11 @@ var wikiHTMLPolicy = func() *bluemonday.Policy {
 	p.AllowAttrs("class").Matching(regexp.MustCompile(`^table-scroll$`)).OnElements("div")
 	p.AllowAttrs("tabindex").Matching(regexp.MustCompile(`^0$`)).OnElements("div")
 	p.AllowAttrs("role").Matching(regexp.MustCompile(`^region$`)).OnElements("div")
-	p.AllowAttrs("aria-label").Matching(regexp.MustCompile(`^Wiki の表$`)).OnElements("div")
+	p.AllowAttrs("aria-label").Matching(regexp.MustCompile("^(" + regexp.QuoteMeta(webText(l10n.English, "wiki.table")) + "|" + regexp.QuoteMeta(webText(l10n.Japanese, "wiki.table")) + ")$")).OnElements("div")
 	return p
 }()
 
-func markdownView(body, file string, files []string) template.HTML {
+func markdownView(body, file string, files []string, lang string) template.HTML {
 	var b bytes.Buffer
 	if err := wikiMarkdown.Convert([]byte(source.StripFrontmatter(body)), &b); err != nil {
 		return ""
@@ -74,7 +75,7 @@ func markdownView(body, file string, files []string) template.HTML {
 					{Key: "class", Val: "table-scroll"},
 					{Key: "tabindex", Val: "0"},
 					{Key: "role", Val: "region"},
-					{Key: "aria-label", Val: "Wiki の表"},
+					{Key: "aria-label", Val: webText(lang, "wiki.table")},
 				}}
 				n.InsertBefore(scroll, c)
 				n.RemoveChild(c)

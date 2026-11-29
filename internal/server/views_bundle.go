@@ -22,6 +22,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/gorilla/css/scanner"
+	"github.com/mash/kioku/internal/l10n"
 	"github.com/mash/kioku/internal/viewoutput"
 	"github.com/mash/kioku/internal/wiki"
 	"golang.org/x/net/html"
@@ -29,12 +30,12 @@ import (
 )
 
 var (
-	errViewArchive = errors.New("View のアーカイブ形式が無効です")    //nolint:staticcheck // View is the Kioku feature name.
-	errViewLimit   = errors.New("View の成果物が上限を超えています")   //nolint:staticcheck // View is the Kioku feature name.
-	errViewEntry   = errors.New("View のファイル名または形式が無効です") //nolint:staticcheck // View is the Kioku feature name.
-	errViewHTML    = errors.New("許可されていない HTML 要素または属性")
-	errViewAsset   = errors.New("View の参照先は同梱ファイルまたは Wiki に限ります") //nolint:staticcheck // View is the Kioku feature name.
-	errViewCSS     = errors.New("許可されていない CSS")
+	errViewArchive = errors.New(l10n.ViewArchiveInvalid) //nolint:staticcheck // View is the Kioku feature name.
+	errViewLimit   = errors.New(l10n.ViewOutputTooLarge) //nolint:staticcheck // View is the Kioku feature name.
+	errViewEntry   = errors.New(l10n.ViewFileInvalid)    //nolint:staticcheck // View is the Kioku feature name.
+	errViewHTML    = errors.New(l10n.ViewHTMLInvalid)
+	errViewAsset   = errors.New(l10n.ViewReferenceInvalid) //nolint:staticcheck // View is the Kioku feature name.
+	errViewCSS     = errors.New(l10n.ViewCSSInvalid)
 )
 
 type viewCitation struct {
@@ -45,6 +46,7 @@ type viewCitation struct {
 type viewBundle struct {
 	files     map[string][]byte
 	document  string
+	language  string
 	citations []viewCitation
 }
 
@@ -257,6 +259,7 @@ func (e *viewEntries) add(name string, size int64, dir bool, open func() (io.Rea
 }
 
 type viewDocument struct {
+	language  string
 	images    map[string]string
 	sheets    map[string]string
 	citations []viewCitation
@@ -264,10 +267,18 @@ type viewDocument struct {
 	bytes     int
 }
 
+type viewProblem struct {
+	cause   error
+	message string
+}
+
+func (e viewProblem) Error() string { return e.message }
+func (e viewProblem) Unwrap() error { return e.cause }
+
 func validateViewEntries(files map[string][]byte) (*viewBundle, error) {
 	entry, ok := files["index.html"]
 	if !ok || len(bytes.TrimSpace(entry)) == 0 {
-		return nil, fmt.Errorf("index.html: %w (必須のファイルが空か存在しません)", errViewEntry)
+		return nil, viewProblem{errViewEntry, l10n.ViewRequiredFile("index.html")}
 	}
 	for _, name := range viewTextPaths {
 		body, exists := files[name]
@@ -275,10 +286,10 @@ func validateViewEntries(files map[string][]byte) (*viewBundle, error) {
 			continue
 		}
 		if !utf8.Valid(body) {
-			return nil, fmt.Errorf("%s: %w (UTF-8 が必要です)", name, errViewEntry)
+			return nil, viewProblem{errViewEntry, fmt.Sprintf(l10n.ViewUTF8Format, name)}
 		}
 		if name == "data.json" && !json.Valid(body) {
-			return nil, fmt.Errorf("%s: %w (有効な JSON が必要です)", name, errViewEntry)
+			return nil, viewProblem{errViewEntry, fmt.Sprintf(l10n.ViewJSONFormat, name)}
 		}
 	}
 	doc := &viewDocument{
@@ -317,7 +328,7 @@ func validateViewEntries(files map[string][]byte) (*viewBundle, error) {
 	if err != nil {
 		return nil, fmt.Errorf("index.html: %w", err)
 	}
-	return &viewBundle{files: files, document: document, citations: doc.citations}, nil
+	return &viewBundle{files: files, document: document, language: doc.language, citations: doc.citations}, nil
 }
 
 func validateViewImage(name string, body []byte, pixelsRemaining int) (string, int, error) {
@@ -360,6 +371,12 @@ func (d *viewDocument) render(entry []byte) (string, error) {
 	if err := d.rewriteHTML(root, 0); err != nil {
 		return "", err
 	}
+	for n := root.FirstChild; n != nil; n = n.NextSibling {
+		if n.Type == html.ElementNode && n.DataAtom == atom.Html {
+			d.language, _ = l10n.NormalizeTag(viewAttr(n, "lang"))
+			break
+		}
+	}
 	var out bytes.Buffer
 	if err := html.Render(&out, root); err != nil {
 		return "", err
@@ -373,22 +390,22 @@ func (d *viewDocument) render(entry []byte) (string, error) {
 // Report only short syntax names, without attribute values or source snippets.
 func viewSyntaxName(name string) string {
 	if len(name) > 48 {
-		return "(名前が長すぎます)"
+		return l10n.ViewNameTooLong
 	}
 	return fmt.Sprintf("%q", name)
 }
 
 func checkViewHTML(element string, attrs []html.Attribute) error {
 	if !viewoutput.AllowsElement(element) {
-		return fmt.Errorf("%w (要素 %s)", errViewHTML, viewSyntaxName(element))
+		return viewProblem{errViewHTML, fmt.Sprintf(l10n.ViewElementFormat, viewSyntaxName(element))}
 	}
 	names := make(map[string]bool, len(attrs))
 	for _, a := range attrs {
 		if names[a.Key] {
-			return fmt.Errorf("%w (要素 %s の重複した属性 %s)", errViewHTML, element, viewSyntaxName(a.Key))
+			return viewProblem{errViewHTML, fmt.Sprintf(l10n.ViewDuplicateAttributeFormat, viewSyntaxName(a.Key), element)}
 		}
 		if a.Namespace != "" || !viewoutput.AllowsAttribute(element, a.Key) {
-			return fmt.Errorf("%w (要素 %s の属性 %s)", errViewHTML, element, viewSyntaxName(a.Key))
+			return viewProblem{errViewHTML, fmt.Sprintf(l10n.ViewAttributeFormat, viewSyntaxName(a.Key), element)}
 		}
 		names[a.Key] = true
 	}
@@ -403,7 +420,7 @@ func (d *viewDocument) rewriteHTML(n *html.Node, depth int) error {
 	}
 	if n.Type == html.ElementNode {
 		if n.Namespace != "" {
-			return fmt.Errorf("%w (要素 %s の名前空間)", errViewHTML, viewSyntaxName(n.Data))
+			return viewProblem{errViewHTML, fmt.Sprintf(l10n.ViewNamespaceFormat, viewSyntaxName(n.Data))}
 		}
 		if err := checkViewHTML(n.Data, n.Attr); err != nil {
 			return err
@@ -412,12 +429,12 @@ func (d *viewDocument) rewriteHTML(n *html.Node, depth int) error {
 		case atom.Meta:
 			if !strings.EqualFold(viewAttr(n, "charset"), "utf-8") &&
 				!slices.Contains([]string{"viewport", "description"}, strings.ToLower(viewAttr(n, "name"))) {
-				return fmt.Errorf("%w (meta の charset または name)", errViewHTML)
+				return viewProblem{errViewHTML, l10n.ViewMetaInvalid}
 			}
 		case atom.Img:
 			imageURL := d.images[viewAssetName(".", viewAttr(n, "src"))]
 			if imageURL == "" {
-				return fmt.Errorf("%w (img の src)", errViewAsset)
+				return viewProblem{errViewAsset, l10n.ViewImageSourceInvalid}
 			}
 			if err := d.addDocumentBytes(len(imageURL)); err != nil {
 				return err
@@ -427,7 +444,7 @@ func (d *viewDocument) rewriteHTML(n *html.Node, depth int) error {
 			sheet := viewAssetName(".", viewAttr(n, "href"))
 			css, exists := d.sheets[sheet]
 			if !strings.EqualFold(viewAttr(n, "rel"), "stylesheet") || !exists {
-				return fmt.Errorf("%w (link の rel または href)", errViewAsset)
+				return viewProblem{errViewAsset, l10n.ViewStylesheetInvalid}
 			}
 			if err := d.addDocumentBytes(len(css)); err != nil {
 				return err
@@ -443,7 +460,7 @@ func (d *viewDocument) rewriteHTML(n *html.Node, depth int) error {
 			if child := n.FirstChild; child != nil {
 				css, err := d.rewriteCSS(child.Data, ".", true)
 				if err != nil {
-					return fmt.Errorf("style 要素: %w", err)
+					return viewProblem{err, fmt.Sprintf(l10n.ViewStyleElementFormat, err)}
 				}
 				if err := d.addDocumentBytes(len(css)); err != nil {
 					return err
@@ -452,13 +469,13 @@ func (d *viewDocument) rewriteHTML(n *html.Node, depth int) error {
 			}
 		case atom.A:
 			if err := d.rewriteLink(n); err != nil {
-				return fmt.Errorf("%w (a の href)", err)
+				return viewProblem{err, l10n.ViewAnchorInvalid}
 			}
 		}
 		if style := viewAttr(n, "style"); style != "" {
 			css, err := d.rewriteCSS(style, ".", false)
 			if err != nil {
-				return fmt.Errorf("%s の style 属性: %w", n.Data, err)
+				return viewProblem{err, fmt.Sprintf(l10n.ViewStyleAttributeFormat, n.Data, err)}
 			}
 			if err := d.addDocumentBytes(len(css)); err != nil {
 				return err
@@ -601,19 +618,19 @@ func (d *viewDocument) rewriteCSS(source, base string, stylesheet bool) (string,
 			return "", errViewCSS
 		case scanner.TokenAtKeyword:
 			if !stylesheet || !viewoutput.AllowsCSSRule(strings.ToLower(value)) {
-				return "", fmt.Errorf("%w (規則 %s)", errViewCSS, viewSyntaxName(value))
+				return "", viewProblem{errViewCSS, fmt.Sprintf(l10n.ViewCSSRuleFormat, viewSyntaxName(value))}
 			}
 		case scanner.TokenURI:
 			ref := strings.Trim(strings.TrimSpace(value[len("url("):len(value)-1]), "'\"")
 			imageURL := d.images[viewAssetName(base, ref)]
 			if imageURL == "" {
-				return "", fmt.Errorf("%w (CSS の url())", errViewAsset)
+				return "", viewProblem{errViewAsset, l10n.ViewCSSURLInvalid}
 			}
 			value = "url(\"" + imageURL + "\")"
 		case scanner.TokenFunction:
 			name := strings.ToLower(strings.TrimSuffix(value, "("))
 			if !viewoutput.AllowsCSSFunction(name) {
-				return "", fmt.Errorf("%w (関数 %s)", errViewCSS, viewSyntaxName(name))
+				return "", viewProblem{errViewCSS, fmt.Sprintf(l10n.ViewCSSFunctionFormat, viewSyntaxName(name))}
 			}
 			closures = append(closures, ')')
 		case scanner.TokenChar:

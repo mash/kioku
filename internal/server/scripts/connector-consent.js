@@ -14,10 +14,12 @@ for (const fieldset of document.querySelectorAll('fieldset[data-project-picker]'
     const checked = shown.filter((box) => box.checked).length;
     all.checked = shown.length > 0 && checked === shown.length;
     all.indeterminate = checked > 0 && checked < shown.length;
-    allText.textContent = search.value.trim() ? 'Select these' : 'Select all';
+    allText.textContent = search.value.trim() ? fieldset.dataset.selectTheseLabel : fieldset.dataset.selectAllLabel;
     allLabel.hidden = shown.length === 0;
     empty.hidden = shown.length > 0;
-    count.textContent = boxes.filter((box) => box.checked).length + ' of ' + boxes.length + ' selected';
+    count.textContent = fieldset.dataset.selectedPattern
+      .replace('{selected}', boxes.filter((box) => box.checked).length)
+      .replace('{total}', boxes.length);
   };
   search.addEventListener('input', () => {
     const terms = search.value.toLowerCase().split(/\s+/).filter(Boolean);

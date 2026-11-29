@@ -8,17 +8,21 @@ import (
 	"net/url"
 	"sort"
 	"strconv"
+	"strings"
 
 	"github.com/mash/kioku/internal/blob"
+	"github.com/mash/kioku/internal/l10n"
 	"github.com/mash/kioku/internal/model"
 	"github.com/mash/kioku/internal/store"
 	"github.com/mash/kioku/internal/wiki"
 )
 
 type pageHeader struct {
-	LoggedIn  bool
-	LoginURL  string
-	Namespace string
+	LoggedIn                          bool
+	LoginURL                          string
+	Namespace                         string
+	OtherLanguageURL, AutoLanguageURL string
+	OtherLanguage                     string
 }
 
 func headerFor(r *http.Request, uid string) pageHeader {
@@ -30,14 +34,26 @@ func headerFor(r *http.Request, uid string) pageHeader {
 	if err != nil {
 		target = "/"
 	}
-	return pageHeader{LoggedIn: uid != "", LoginURL: "/?return=" + url.QueryEscape(target)}
+	header := pageHeader{LoggedIn: uid != "", LoginURL: "/?return=" + url.QueryEscape(target)}
+	if (r.Method == http.MethodGet || r.Method == http.MethodHead) && languagePagePattern(r.Pattern) && languagePagePath(r.URL.Path) {
+		uri := r.URL.RequestURI()
+		if l10n.ReturnPath(uri, languagePagePath) == uri {
+			header.OtherLanguage = l10n.Japanese
+			if requestLanguage(r) == l10n.Japanese {
+				header.OtherLanguage = l10n.English
+			}
+			header.OtherLanguageURL = languageSwitchURL(header.OtherLanguage, uri)
+			header.AutoLanguageURL = languageSwitchURL("auto", uri)
+		}
+	}
+	return header
 }
 
-func render(w http.ResponseWriter, title string, data any, page *template.Template, headers ...pageHeader) error {
-	return renderStatus(w, 0, title, data, page, headers...)
+func render(w http.ResponseWriter, r *http.Request, title string, data any, page *template.Template, headers ...pageHeader) error {
+	return renderStatus(w, r, http.StatusOK, title, data, page, headers...)
 }
 
-func renderStatus(w http.ResponseWriter, status int, title string, data any, page *template.Template, headers ...pageHeader) error {
+func renderStatus(w http.ResponseWriter, r *http.Request, status int, title string, data any, page *template.Template, headers ...pageHeader) error {
 	var header *pageHeader
 	if len(headers) > 0 {
 		header = &headers[0]
@@ -46,20 +62,29 @@ func renderStatus(w http.ResponseWriter, status int, title string, data any, pag
 	var output bytes.Buffer
 	if err := page.Execute(&output, struct {
 		Title  string
+		Lang   string
 		Data   any
 		Header *pageHeader
-	}{title, data, header}); err != nil {
+	}{title, requestLanguage(r), data, header}); err != nil {
 		return err
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Add("Vary", "Accept-Language, Cookie")
 	if status == http.StatusNotFound {
 		w.Header().Set("Content-Length", strconv.Itoa(output.Len()))
 	}
-	if status != 0 {
-		w.WriteHeader(status)
+	w.WriteHeader(status)
+	if r.Method == http.MethodHead {
+		return nil
 	}
 	_, err := w.Write(output.Bytes())
 	return err
+}
+
+func renderMessage(w http.ResponseWriter, r *http.Request, status int, titleKey, messageKey string) error {
+	lang := requestLanguage(r)
+	return renderStatus(w, r, status, webText(lang, titleKey), struct{ Message string }{webText(lang, messageKey)}, messageTemplate)
 }
 
 func renderNotFound(w http.ResponseWriter, r *http.Request, uid string) error {
@@ -67,7 +92,7 @@ func renderNotFound(w http.ResponseWriter, r *http.Request, uid string) error {
 	if r.Pattern == "GET /{org}/{slug}/views/{view}" {
 		header.LoginURL = "/"
 	}
-	return renderStatus(w, http.StatusNotFound, "ページが見つかりません", header, notFoundTemplate, header)
+	return renderStatus(w, r, http.StatusNotFound, webText(requestLanguage(r), "not_found.title"), header, notFoundTemplate, header)
 }
 
 // Keep authentication and agent authorization in wrap; only browser page errors
@@ -119,20 +144,21 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request, uid string) error 
 		return err
 	}
 	sort.Slice(data.Projects, func(i, j int) bool { return data.Projects[i].Name < data.Projects[j].Name })
-	return render(w, "Projects", data, homeTemplate, headerFor(r, uid))
+	return render(w, r, webText(requestLanguage(r), "home.title"), data, homeTemplate, headerFor(r, uid))
 }
 
 func (s *Server) projectPage(w http.ResponseWriter, r *http.Request, uid string) error {
 	data := struct {
-		Project    model.Project
-		Files      []string
-		File, Body string
-		Markdown   template.HTML
-		Published  bool
-		Selected   bool
-		CanEdit    bool
-		Views      []viewPageItem
-		Presets    []viewPreset
+		Project                          model.Project
+		Files                            []string
+		File, Body                       string
+		Markdown                         template.HTML
+		Published                        bool
+		Selected                         bool
+		RawPage                          bool
+		CanEdit                          bool
+		Views                            []viewPageItem
+		ProjectMapRequest, KanbanRequest string
 	}{}
 	unlock, err := s.storage.lock(r.Context(), r.PathValue("project"))
 	if err != nil {
@@ -148,7 +174,10 @@ func (s *Server) projectPage(w http.ResponseWriter, r *http.Request, uid string)
 		}
 		data.Project = p
 		data.CanEdit = p.Members[uid] == "owner"
-		data.Presets = projectViewPresets
+		if data.CanEdit {
+			data.ProjectMapRequest = projectMapRequest
+			data.KanbanRequest = kanbanRequest
+		}
 		project, err := q.Project(p.ID)
 		if err != nil {
 			return err
@@ -191,23 +220,25 @@ func (s *Server) projectPage(w http.ResponseWriter, r *http.Request, uid string)
 		}
 		data.Body = body
 	}
-	data.Markdown = markdownView(data.Body, data.File, data.Files)
+	lang := requestLanguage(r)
+	data.RawPage = data.File == "wiki/log.md" || strings.HasPrefix(data.File, "wiki/source-")
+	data.Markdown = markdownView(data.Body, data.File, data.Files, lang)
 	views, err := s.listViewsLocked(r.Context(), data.Project.ID)
 	if err != nil {
 		return err
 	}
 	for _, view := range views {
-		data.Views = append(data.Views, makeViewPageItem(view))
+		data.Views = append(data.Views, makeViewPageItem(lang, view))
 	}
 	if data.CanEdit {
-		w.Header().Set("Content-Security-Policy", pageCSP+viewSettingsCSP)
+		w.Header().Set("Content-Security-Policy", pageCSP+projectSettingsCSP)
 	}
 	w.Header().Set("Referrer-Policy", "same-origin")
 	header := headerFor(r, uid)
 	header.Namespace = data.Project.Namespace
-	return render(w, data.Project.Name, data, projectTemplate, header)
+	return render(w, r, data.Project.Name, data, projectTemplate, header)
 }
 
 func (s *Server) invitePage(w http.ResponseWriter, r *http.Request, uid string) error {
-	return render(w, "Invitation", struct{ URL string }{s.Config.BaseURL + "/invite/" + r.PathValue("invite")}, inviteTemplate, headerFor(r, uid))
+	return render(w, r, webText(requestLanguage(r), "invite.title"), struct{ URL string }{s.Config.BaseURL + "/invite/" + r.PathValue("invite")}, inviteTemplate, headerFor(r, uid))
 }

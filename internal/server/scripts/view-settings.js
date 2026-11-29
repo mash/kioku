@@ -1,5 +1,6 @@
 
 for (const form of document.querySelectorAll('form[data-view-action]')) {
+  const errors = JSON.parse(form.dataset.errors);
   const method = form.dataset.viewAction;
   const version = form.dataset.settingsVersion;
   const initial = version ? new FormData(form) : null;
@@ -15,6 +16,7 @@ for (const form of document.querySelectorAll('form[data-view-action]')) {
     const button = event.submitter;
     if (button) button.disabled = true;
     status.textContent = '';
+    status.removeAttribute('lang');
     try {
       const options = {method};
       if (method !== 'DELETE') {
@@ -25,7 +27,7 @@ for (const form of document.querySelectorAll('form[data-view-action]')) {
             if (fields.get(name) === value) fields.delete(name);
           }
           if (fields.keys().next().done) {
-            status.textContent = '変更はありません';
+            status.textContent = form.dataset.noChange;
             return;
           }
           options.headers['Kioku-View-Settings-Version'] = version;
@@ -35,13 +37,15 @@ for (const form of document.querySelectorAll('form[data-view-action]')) {
       const response = await fetch(form.action, options);
       if (!response.ok) {
         const error = await response.json();
-        status.textContent = error.error || 'View を保存できませんでした';
+        const detail = error.error;
+        if (detail && !Object.hasOwn(errors, detail)) status.lang = '';
+        status.textContent = detail ? (Object.hasOwn(errors, detail) ? errors[detail] : detail) : form.dataset.saveFailed;
         if (version && response.status === 409) form.querySelector('[data-view-conflict]').hidden = false;
         return;
       }
       window.location.assign(form.dataset.success || window.location.pathname);
     } catch {
-      status.textContent = 'View の操作に失敗しました';
+      status.textContent = form.dataset.actionFailed;
     } finally {
       if (button) button.disabled = false;
     }

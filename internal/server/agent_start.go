@@ -9,6 +9,7 @@ import (
 
 	"github.com/mash/kioku/internal/agentgen"
 	"github.com/mash/kioku/internal/auth"
+	"github.com/mash/kioku/internal/l10n"
 	"github.com/mash/kioku/internal/model"
 	"github.com/mash/kioku/internal/runner"
 	"github.com/mash/kioku/internal/store"
@@ -36,7 +37,7 @@ func (s *Server) startAgentJob(ctx context.Context, job store.JobRow, deferred .
 	var archive []byte
 	var spec agentgen.InputSpec
 	job, err = s.storage.prepareInput(ctx, job.ID, offline, func(ctx context.Context, in storageInput) ([]byte, error) {
-		spec = agentgen.InputSpec{JobID: in.Job.ID}
+		spec = agentgen.InputSpec{JobID: in.Job.ID, Language: in.Language}
 		if err := s.Store.Read(ctx, func(q *store.Queries) error {
 			org, err := q.Organization(in.Project.OrgID)
 			if err != nil {
@@ -124,15 +125,22 @@ func (s *Server) startAgentJob(ctx context.Context, job store.JobRow, deferred .
 		vars.InputURL, vars.OutputURL = files.FilePaths()
 		runSpec.InputArchive = archive
 		runSpec.FirstMessage = s.Config.Prompts.FileUser(vars)
+		runSpec.System = s.Config.Prompts.FileSystem()
 		runSpec.SaveRef = func(ref runner.RunRef) error {
 			return s.storage.saveRunRef(ctx, job.ID, ref)
 		}
 	} else {
 		runSpec.FirstMessage = s.Config.Prompts.User(vars)
+		runSpec.System = s.Config.Prompts.System()
 	}
 	if job.ParentID != nil {
-		runSpec.System = viewRunnerSystem
+		runSpec.System = viewRunnerSystem + "\n\nDefault output language: " + l10n.EnglishLanguageLabel(spec.Language) + ". Use the language in VIEW.md if it specifies one. Apply this to human-readable text in HTML, summary.md and data.json. Do not translate keys or IDs."
 		runSpec.FirstMessage = viewRunnerMessage(vars.InputURL, vars.OutputURL, offline)
+	} else {
+		runSpec.System += "\n\nWrite the Wiki in " + l10n.EnglishLanguageLabel(spec.Language) + ", even if WIKI.md requests another language."
+		if job.Data.Rewrite {
+			runSpec.System += "\n\nRewrite every non-source page. Apply inbox additions and removals as instructed and preserve source bodies verbatim. Keep paths, links, IDs, code and quotations. Prepend the new log entry to wiki/log.md. Do not translate existing log entries, and retain the newest 100 entries."
+		}
 	}
 	startCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	ref, err := r.Start(startCtx, runSpec)

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mash/kioku/internal/l10n"
 	"github.com/mash/kioku/internal/model"
 	"github.com/mash/kioku/internal/runner"
 	"github.com/mash/kioku/internal/store"
@@ -15,11 +16,12 @@ import (
 var errPreparationRecorded = errors.New("input preparation failure recorded")
 
 type storageInput struct {
-	Job     store.JobRow
-	Project store.ProjectRow
-	Inbox   []store.InboxRow
-	Wiki    []store.WikiFileRow
-	View    *store.ViewRow
+	Job      store.JobRow
+	Project  store.ProjectRow
+	Inbox    []store.InboxRow
+	Wiki     []store.WikiFileRow
+	View     *store.ViewRow
+	Language string
 }
 
 func (o *storageOperations) prepareInput(ctx context.Context, id string, file bool, build func(context.Context, storageInput) ([]byte, error), deferred ...string) (store.JobRow, error) {
@@ -54,13 +56,14 @@ func (o *storageOperations) prepareInput(ctx context.Context, id string, file bo
 		if err != nil {
 			return err
 		}
+		input.Language = j.Data.WikiLanguage
 		if j.ParentID != nil {
 			parent, err := q.Job(*j.ParentID)
 			if err != nil {
 				return err
 			}
 			if parent.Status != "running" || parent.ProjectID != j.ProjectID || j.Data.ViewTask == nil || parent.GenerationSnapshot == nil || !equalOptional(p.WikiRevision, parent.GenerationSnapshot) {
-				return fail(409, "Wiki または生成ジョブが変更されました")
+				return fail(409, l10n.GenerationChanged)
 			}
 			v, err := q.View(p.ID, j.Data.ViewTask.ViewID)
 			if errors.Is(err, sql.ErrNoRows) {
@@ -70,6 +73,7 @@ func (o *storageOperations) prepareInput(ctx context.Context, id string, file bo
 				return err
 			}
 			input.View = &v
+			input.Language = parent.Data.WikiLanguage
 		}
 		input.Job, input.Project = j, p
 		return nil
@@ -104,7 +108,7 @@ func (o *storageOperations) prepareInput(ctx context.Context, id string, file bo
 		}
 		return input.Job, err
 	}
-	if input.Job.ParentID == nil && len(input.Inbox) == 0 {
+	if input.Job.ParentID == nil && !input.Job.Data.Rewrite && len(input.Inbox) == 0 {
 		err = o.db.Write(ctx, func(q *store.Queries) error {
 			if err := check(q); err != nil {
 				return err
@@ -141,7 +145,7 @@ func (o *storageOperations) prepareInput(ctx context.Context, id string, file bo
 			return err
 		}
 		if !equalOptional(input.Project.WikiRevision, selected.Project.WikiRevision) {
-			return fail(409, "Wiki または生成ジョブが変更されました")
+			return fail(409, l10n.GenerationChanged)
 		}
 		j := input.Job
 		now := o.now()
@@ -225,7 +229,7 @@ func (o *storageOperations) saveOutput(ctx context.Context, id string, body []by
 		if err != nil {
 			return err
 		}
-		if current.Phase == nil || store.ValueString(current.Phase) == "finalizing" || current.GenerationSnapshot != nil {
+		if current.Phase == nil || store.ValueString(current.Phase) == "finalizing" || current.GenerationSnapshot != nil || o.now().UnixMilli() >= current.Data.Run.Deadline {
 			return fail(409, "job no longer accepts output")
 		}
 		j = current

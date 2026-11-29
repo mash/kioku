@@ -7,10 +7,10 @@ import (
 
 func TestHomeProjectOnboardingUsesCurrentCLI(t *testing.T) {
 	t.Parallel()
-	var page strings.Builder
-	if err := homeTemplate.ExecuteTemplate(&page, "body", map[string]any{"LoggedIn": true}); err != nil {
-		t.Fatal(err)
-	}
+	f := setupWithWorker(t, false)
+	session := f.login("empty@example.com")
+	fixtureSQL(t, f, "DELETE FROM project_members")
+	page := browserPage(t, f, "/", session).Body
 	if !strings.Contains(page.String(), "kioku project create &lt;name&gt;") {
 		t.Fatal("new users have no create instruction")
 	}

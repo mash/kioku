@@ -7,7 +7,7 @@ When the user asks you to post feedback, create an Issue in the public `mash/kio
 - Write the body to a temporary Markdown file, then replace the sample title and absolute path below with the actual values. Always use `--repo` to avoid posting to the active repository. Apply the existing `feedback` label.
 
 ```sh
-gh issue create --repo mash/kioku --label feedback --title '[Feedback] Wiki のリンクが付かなかった' --body-file /absolute/path/feedback.md
+gh issue create --repo mash/kioku --label feedback --title '[Feedback] Wiki link was missing' --body-file /absolute/path/feedback.md
 gh issue view <number> --repo mash/kioku --json url,title,body,labels
 ```
 

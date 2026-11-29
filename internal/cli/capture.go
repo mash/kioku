@@ -310,7 +310,7 @@ func (a *App) beginCapture(now time.Time) (*captureLock, []queueRow, error) {
 		if row.Attempts == maxCaptureAttempts {
 			row.State = queueFailed
 			if row.Reason == "" {
-				row.Reason = "capture が 2 回とも結果を返さなかった"
+				row.Reason = "capture returned no result in two attempts"
 			}
 			continue
 		}

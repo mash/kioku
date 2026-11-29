@@ -10,9 +10,13 @@ import (
 
 func (s *Server) jobsPage(w http.ResponseWriter, r *http.Request, uid string) error {
 	lang := requestLanguage(r)
+	type jobPageItem struct {
+		model.Job
+		RawError bool
+	}
 	data := struct {
 		Namespace string
-		Recent    []model.Job
+		Recent    []jobPageItem
 	}{}
 	if err := s.Store.Read(r.Context(), func(q *store.Queries) error {
 		project, err := namespaceProject(q, r.PathValue("org"), r.PathValue("slug"), uid)
@@ -25,9 +29,10 @@ func (s *Server) jobsPage(w http.ResponseWriter, r *http.Request, uid string) er
 			return err
 		}
 		for _, j := range jobProjections(rows) {
-			j.Error = webCatalog.Diagnostic(lang, strings.ReplaceAll(j.Error, project.ID, "[project]"))
+			text, localized := webCatalog.LocalizedDiagnostic(lang, strings.ReplaceAll(j.Error, project.ID, "[project]"))
+			j.Error = text
 			j.Status = webStatus(lang, "job.status.", j.Status)
-			data.Recent = append(data.Recent, j)
+			data.Recent = append(data.Recent, jobPageItem{Job: j, RawError: text != "" && !localized})
 		}
 		return nil
 	}); err != nil {

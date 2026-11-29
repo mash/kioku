@@ -153,11 +153,11 @@ func TestProjectSetDistinguishesChangedNoopAndFailureWithoutWritingConfig(t *tes
 		n := calls
 		mu.Unlock()
 		switch n {
-		case 1:
+		case 1, 2:
 			_, _ = fmt.Fprint(w, `{"namespace":"org/target","wiki_language":"en-GB"}`)
-		case 2:
+		case 3:
 			w.WriteHeader(http.StatusNoContent)
-		case 4:
+		case 5:
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = fmt.Fprint(w, `{"error":"invalid wiki_language: expected a BCP 47 language tag"}`)
 		default:
@@ -190,8 +190,10 @@ func TestProjectSetDistinguishesChangedNoopAndFailureWithoutWritingConfig(t *tes
 		lang     string
 		out, err string
 	}{
-		{"changed", []string{"--server", server.URL, "-C", runDir, "-n", "org/target", "project", "set", "--wiki-language", "EN-gb"},
-			"en", "Wiki language saved: en-GB\nRun kioku generate --rewrite to rewrite all non-source pages.", ""},
+		{"changed in English", []string{"--server", server.URL, "-C", runDir, "-n", "org/target", "project", "set", "--wiki-language", "EN-gb"},
+			"en", "Run kioku generate --rewrite to rewrite all non-source pages. Until then, only new and updated pages use the new language.\n", ""},
+		{"changed in Japanese", []string{"-C", targetDir, "project", "set", "--wiki-language", "EN-gb"},
+			"ja", "原資料以外の全ページを書き直すには kioku generate --rewrite を実行してください。それまでは、生成で追加・更新するページだけが新しい言語になります。\n", ""},
 		{"noop from a different binding", []string{"--server", server.URL, "-C", conflictDir, "-n", "org/target", "project", "set", "--wiki-language", "EN-gb"},
 			"en", "No changes.\n", ""},
 		{"forbidden from current binding", []string{"-C", targetDir, "project", "set", "--wiki-language", "EN-gb"},
@@ -206,7 +208,7 @@ func TestProjectSetDistinguishesChangedNoopAndFailureWithoutWritingConfig(t *tes
 		t.Run(test.name, func(t *testing.T) {
 			useTerminalLocale(t, "", "", test.lang)
 			out, stderr, err := runProjectCLI(test.args...)
-			if stderr != "" || !strings.HasPrefix(out, test.out) ||
+			if stderr != "" || out != test.out ||
 				(test.err == "" && err != nil) ||
 				(test.err != "" && (out != "" || err == nil || !strings.Contains(err.Error(), test.err))) {
 				t.Fatalf("stdout=%q stderr=%q err=%v", out, stderr, err)
@@ -231,7 +233,7 @@ func TestProjectSetDistinguishesChangedNoopAndFailureWithoutWritingConfig(t *tes
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if calls != 4 {
+	if calls != 5 {
 		t.Fatal("unexpected calls", calls)
 	}
 }

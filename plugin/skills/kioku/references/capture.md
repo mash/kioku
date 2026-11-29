@@ -14,7 +14,7 @@ Report exactly one result per row: `accepted` (HTTP 202 confirmed), `unsaved` (r
 
 ## Markdown without an original URL
 
-In local mode, use `kioku -n NAMESPACE put file:///絶対パス`, replacing the path placeholder with the file's absolute path. Frontmatter is optional. If present, use `kioku:local` for source_url. The CLI uses the file's mtime for the submitted updated_at without changing the original.
+In local mode, use `kioku -n NAMESPACE put file:///PATH`, replacing the path placeholder with the file's absolute path. Frontmatter is optional. If present, use `kioku:local` for source_url. The CLI uses the file's mtime for the submitted updated_at without changing the original.
 In remote mode, write `source_url: kioku:local` in the frontmatter. MCP uses the receive time as updated_at. See [remote.md](remote.md) for the procedure.
 Show the user the full local key returned. Submitting modified content produces a different key. Use the original key to delete the old material.
 

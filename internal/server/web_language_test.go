@@ -169,6 +169,18 @@ func TestWikiLanguageFormKeepsOwnerInputAndSeparateViewSettings(t *testing.T) {
 		w := localizedRequest(f, "GET", path, owner, "", "", lang)
 		assertLocalizedHTML(t, w, 200, lang)
 		body := w.Body.String()
+		formErrors := regexp.MustCompile(`data-errors="([^"]+)"`).FindAllStringSubmatch(body, -1)
+		if len(formErrors) != 2 {
+			t.Fatalf("%s: expected both Wiki and View form error dictionaries, got %d", lang, len(formErrors))
+		}
+		for _, match := range formErrors {
+			var messages map[string]string
+			fixtureCheck(t, json.Unmarshal([]byte(html.UnescapeString(match[1])), &messages))
+			want := map[string]string{"en": "project is being deleted", "ja": "プロジェクトは削除処理中です"}[lang]
+			if got := messages["project deletion is in progress"]; got != want {
+				t.Errorf("%s form displays the project deletion error as %q, want %q", lang, got, want)
+			}
+		}
 		for _, name := range []string{"view-settings.js", "wiki-language.js"} {
 			script, err := webFiles.ReadFile("scripts/" + name)
 			fixtureCheck(t, err)
@@ -325,18 +337,32 @@ func TestMachineErrorsStayEnglishAndHumanSurfacesPreserveRawDetails(t *testing.T
 
 	const original = "invalid output: provider error 7 (/raw/資料.md)"
 	const unknown = "保存済みの詳細 /original/名前.md"
+	const knownView = "known-diagnostic"
+	if status := f.request("POST", api+"/views", owner, map[string]string{"slug": knownView, "title": "Known diagnostic", "prompt": "Show work"}, nil); status != 201 {
+		t.Fatal(status)
+	}
 	fixtureCheck(t, f.stateStore.Write(t.Context(), func(q *store.Queries) error {
-		return q.PutJob(store.JobRow{ID: "l10n-test", ProjectID: p.ID, Kind: "generate", Status: "failed", Created: webFixtureTime.UnixMilli(), Data: store.JobData{
+		if err := q.PutJob(store.JobRow{ID: "l10n-test", ProjectID: p.ID, Kind: "generate", Status: "failed", Created: webFixtureTime.UnixMilli(), Data: store.JobData{
 			Error: store.NullableString(original), WikiStatus: store.NullableString("failed"), Views: []store.ViewResultData{{ViewID: v.ID, Slug: v.Slug, Status: "skipped", Error: store.NullableString(l10n.ViewPreviousFailed)}},
-		}})
-	}))
-	fixtureCheck(t, f.stateStore.Write(t.Context(), func(q *store.Queries) error {
-		row, err := q.ViewBySlug(p.ID, v.Slug)
-		if err != nil {
+		}}); err != nil {
 			return err
 		}
-		row.Data.Error = store.NullableString(unknown)
-		return q.PutView(row)
+		if err := q.PutJob(store.JobRow{ID: "l10n-raw", ProjectID: p.ID, Kind: "generate", Status: "failed", Created: webFixtureTime.UnixMilli(), Data: store.JobData{
+			Error: store.NullableString(unknown), WikiStatus: store.NullableString("failed"),
+		}}); err != nil {
+			return err
+		}
+		for slug, reason := range map[string]string{v.Slug: unknown, knownView: original} {
+			row, err := q.ViewBySlug(p.ID, slug)
+			if err != nil {
+				return err
+			}
+			row.Data.Error = store.NullableString(reason)
+			if err := q.PutView(row); err != nil {
+				return err
+			}
+		}
+		return nil
 	}))
 	var job model.Job
 	if status := f.request("GET", api+"/jobs/l10n-test", owner, nil, &job); status != 200 || job.Error != original ||
@@ -344,13 +370,19 @@ func TestMachineErrorsStayEnglishAndHumanSurfacesPreserveRawDetails(t *testing.T
 		t.Fatal(status, job)
 	}
 	for lang, reason := range map[string]string{"en": original, "ja": "無効な出力: provider error 7 (/raw/資料.md)"} {
-		page := localizedRequest(f, "GET", "/"+p.Namespace+"/jobs", owner, "", "", lang).Body.String()
-		if !strings.Contains(page, reason) {
-			t.Errorf("%s job error lost its frame or original detail", lang)
-		}
-		view := localizedRequest(f, "GET", "/"+p.Namespace+"/views/"+v.Slug, owner, "", "", lang).Body.String()
-		if !strings.Contains(view, unknown) {
-			t.Errorf("%s View error changed the stored unknown text", lang)
+		for path, want := range map[string][]string{
+			"":                    {"<span>" + reason + "</span>", `<span lang="">` + unknown + "</span>"},
+			"/jobs":               {"<td>" + reason + "</td>", `<td lang="">` + unknown + "</td>"},
+			"/views/" + knownView: {"<span>" + reason + "</span>"},
+			"/views/" + v.Slug:    {`<span lang="">` + unknown + "</span>"},
+		} {
+			w := localizedRequest(f, "GET", "/"+p.Namespace+path, owner, "", "", lang)
+			assertLocalizedHTML(t, w, 200, lang)
+			for _, fragment := range want {
+				if !strings.Contains(w.Body.String(), fragment) {
+					t.Errorf("%s %s error missing %q", lang, path, fragment)
+				}
+			}
 		}
 	}
 
@@ -432,6 +464,17 @@ func TestOAuthAndCLILoopbackPagesUseTheirOwnLanguageInputs(t *testing.T) {
 		checkPageText(t, denied.Body.String(), []string{map[string]string{"en": "Contact your administrator.", "ja": "管理者に問い合わせてください。"}[lang]}, []string{"/settings/language?"})
 
 		req, err := http.NewRequestWithContext(t.Context(), "GET", e.url+"/auth/google/start?device=missing", nil)
+		fixtureCheck(t, err)
+		req.Header.Set("Accept-Language", lang)
+		start := e.do(req)
+		if start.Code != 410 || start.Header().Get("Content-Type") != "application/json; charset=utf-8" ||
+			strings.TrimSpace(start.Body.String()) != `{"error":"login request expired"}` {
+			t.Errorf("%s: expired OAuth start = %d %s", lang, start.Code, start.Header().Get("Content-Type"))
+		}
+
+		device := e.startLoopback()
+		req = e.oauthCallbackRequest(device.startURL, "allowed", "")
+		_, err = e.signupSQL().ExecContext(t.Context(), "UPDATE sessions SET expires=0 WHERE id=?", auth.Hash(device.device))
 		fixtureCheck(t, err)
 		req.Header.Set("Accept-Language", lang)
 		expired := e.do(req)

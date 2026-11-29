@@ -64,8 +64,6 @@ class PackageTests(unittest.TestCase):
                     if item.isfile() and ('/skills/kioku/' in item.name or item.name.endswith('/prompts/session-start.txt')):
                         with tar.extractfile(item) as stream:
                             text = stream.read().decode('utf-8')
-                        for literal in ('file:///絶対パス', '--description "説明"', '[Feedback] Wiki のリンクが付かなかった'):
-                            text = text.replace(literal, '')
                         self.assertNotRegex(text, r'[\u3040-\u30ff\u3400-\u9fff]', item.name)
         manifest = json.loads((plugin / '.codex-plugin/plugin.json').read_text())
         self.assertEqual(manifest['version'], VERSION[1:])
@@ -91,7 +89,7 @@ class PackageTests(unittest.TestCase):
         self.assertIn('checksum', text)
         self.assertIn('local mode outside Claude Code', text)
         self.assertIn('Remote mode does not use the queue.', text)
-        self.assertIn('put file:///絶対パス', text)
+        self.assertIn('put file:///PATH', text)
         self.assertNotIn('queue add', text)
         self.assertNotIn('--plugin-root', text)
         self.assertNotIn('--date', text)
@@ -99,10 +97,14 @@ class PackageTests(unittest.TestCase):
         self.assertIn('[views.md](references/views.md)', text)
         selection = (plugin / 'skills/kioku/references/selection.md').read_text()
         self.assertIn('In Claude Code, pull all other projects first', selection)
+        self.assertIn('--description "Description"', selection)
         capture = (plugin / 'skills/kioku/references/capture.md').read_text()
         self.assertIn('In a Claude Code capture session', capture)
+        self.assertIn('put file:///PATH', capture)
         self.assertIn('The first stdout line is the actual path.', capture)
         self.assertIn('`title:` on one line', capture)
+        feedback = (plugin / 'skills/kioku/references/feedback.md').read_text()
+        self.assertIn("[Feedback] Wiki link was missing", feedback)
         remote = (plugin / 'skills/kioku/references/remote.md').read_text()
         self.assertNotIn('1000', remote)
         self.assertIn('source_url: kioku:local', remote)

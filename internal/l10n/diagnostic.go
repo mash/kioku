@@ -173,27 +173,33 @@ func DiagnosticKey(raw string) (string, map[string]any) {
 
 // Diagnostic renders a known diagnostic when the catalog supplies its translation.
 func (c *Catalog) Diagnostic(lang, raw string) string {
+	text, _ := c.LocalizedDiagnostic(lang, raw)
+	return text
+}
+
+// LocalizedDiagnostic reports whether the text was rendered by the catalog.
+func (c *Catalog) LocalizedDiagnostic(lang, raw string) (string, bool) {
 	key, args := DiagnosticKey(raw)
 	if key != "" {
 		if text, err := c.Render(lang, key, args); err == nil {
-			return text
+			return text, true
 		}
-		return raw
+		return raw, false
 	}
 
 	reason, detail, ok := strings.Cut(raw, " · "+InvalidOutput+": ")
 	if ok && detail != "" && (reason == ViewExecutionFailed || reason == ViewBudgetReached || reason == ViewTimedOut) {
 		args := map[string]any{"Reason": c.Diagnostic(lang, reason), "Detail": detail}
 		if text, err := c.Render(lang, "error.with_invalid_output", args); err == nil {
-			return text
+			return text, true
 		}
 	}
 
 	// Only a known View validation rule can be nested inside a file or style diagnostic.
 	if text, ok := c.renderViewRule(lang, raw); ok {
-		return text
+		return text, true
 	}
-	return raw
+	return raw, false
 }
 
 func (c *Catalog) renderViewRule(lang, raw string) (string, bool) {

@@ -16,10 +16,10 @@ Use the CLI in local mode and MCP (Model Context Protocol) in remote mode to sub
 ## Delegate source capture
 
 In Claude Code local mode, PostToolUse adds sources from eligible tools to the queue. Artifacts use the same path. The parent does not register URLs manually or launch a child. A queued item has not been accepted. If the user asks to send it now, explain that the hook will try to launch capture at the next Stop, SessionEnd, or SessionStart.
-The Claude Code parent submits only local Markdown that has no original URL. The user grants standing permission for this `kioku -n NAMESPACE put file:///絶対パス` operation. Submit only that material without reconfirming, and honor any request not to save. Show the full local key after acceptance.
+The Claude Code parent submits only local Markdown that has no original URL. The user grants standing permission for this `kioku -n NAMESPACE put file:///PATH` operation. Submit only that material without reconfirming, and honor any request not to save. Show the full local key after acceptance.
 If the user says not to save, pass the source from the `kioku status` queue to `kioku delete` before acceptance, or pass the `source_url` from `capture.log` or the capture result after acceptance.
 If launched as `kioku-capture`, do not repeat selection or pull. Use the temporary directory and procedures in the launch prompt.
-In local mode outside Claude Code, submit directly with `kioku -n NAMESPACE put PATH` for sources with an original HTTPS URL, or `kioku -n NAMESPACE put file:///絶対パス` for local Markdown without one. Remote mode does not use the queue. Follow [remote.md](references/remote.md).
+In local mode outside Claude Code, submit directly with `kioku -n NAMESPACE put PATH` for sources with an original HTTPS URL, or `kioku -n NAMESPACE put file:///PATH` for local Markdown without one. Remote mode does not use the queue. Follow [remote.md](references/remote.md).
 
 Before writing a prompt to configure or generate a View, read [views.md](references/views.md).
 

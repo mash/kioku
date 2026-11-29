@@ -229,7 +229,7 @@ func (o *storageOperations) saveOutput(ctx context.Context, id string, body []by
 		if err != nil {
 			return err
 		}
-		if current.Phase == nil || store.ValueString(current.Phase) == "finalizing" || current.GenerationSnapshot != nil || o.now().UnixMilli() >= current.Data.Run.Deadline {
+		if current.Phase == nil || store.ValueString(current.Phase) == "finalizing" || current.GenerationSnapshot != nil {
 			return fail(409, "job no longer accepts output")
 		}
 		j = current

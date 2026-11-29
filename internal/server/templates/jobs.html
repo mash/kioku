@@ -9,7 +9,7 @@
     <td><a href="/api/projects/{{$.Data.Namespace}}/jobs/{{.ID}}">{{.ID}}</a></td>
     <td>{{.Status}}</td>
     <td>{{.Created.Format "2006-01-02 15:04 UTC"}}</td>
-    <td{{if .Error}} lang=""{{end}}>{{if .Error}}{{.Error}}{{else}}—{{end}}</td>
+    <td{{if .RawError}} lang=""{{end}}>{{if .Error}}{{.Error}}{{else}}—{{end}}</td>
   </tr>{{end}}</tbody>
 </table></div>
 {{else}}<p>{{msg $lang "jobs.empty"}}</p>{{end}}

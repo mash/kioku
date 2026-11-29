@@ -63,15 +63,18 @@ func TestSessionSelect(t *testing.T) {
 	for _, tc := range []struct {
 		name                         string
 		failure, copy, broken, noSID bool
+		badSID                       bool
 	}{
 		{name: "E5_success"},
 		{name: "E6_failure_with_copy", failure: true, copy: true},
 		{name: "E7_failure_without_copy", failure: true},
 		{name: "E6_broken_credentials_with_copy", copy: true, broken: true},
 		{name: "E5_without_sid", noSID: true},
+		{name: "I25_state_warning", badSID: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home := sessionTestEnv(t)
+			useTerminalLocale(t, "", "", "ja")
 			a, files, _, status := syncFixture(t)
 			a.AuthDir = filepath.Join(home, ".config/kioku/auth")
 			if err := ensureDirectory(a.metadataDir()); err != nil {
@@ -106,6 +109,9 @@ func TestSessionSelect(t *testing.T) {
 			if tc.noSID {
 				t.Setenv("CLAUDE_CODE_SESSION_ID", "")
 			}
+			if tc.badSID {
+				t.Setenv("CLAUDE_CODE_SESSION_ID", "invalid/session")
+			}
 			out, stderr, err := runProjectCLI("-C", a.Dir, "session", "select")
 			statePath := mustSessionPath(t, "session-1")
 			if tc.failure && !tc.copy {
@@ -131,13 +137,17 @@ func TestSessionSelect(t *testing.T) {
 				if !strings.HasPrefix(stderr, "warning: pull failed: ") || !strings.HasSuffix(stderr, "; using the local copy\n") {
 					t.Fatal(stderr)
 				}
+			} else if tc.badSID {
+				if stderr != "warning: could not update session state: invalid session ID\n" {
+					t.Fatal(stderr)
+				}
 			} else if stderr != "" {
 				t.Fatal(stderr)
 			}
 			if out != want+"\n" {
 				t.Fatalf("got %q\nwant %q", out, want+"\n")
 			}
-			if tc.noSID {
+			if tc.noSID || tc.badSID {
 				if _, err := os.Stat(statePath); !os.IsNotExist(err) {
 					t.Fatal(err)
 				}
@@ -147,7 +157,7 @@ func TestSessionSelect(t *testing.T) {
 					t.Fatal(s)
 				}
 			}
-			if result == sessionPullSuccess {
+			if result == sessionPullSuccess && !tc.badSID {
 				again, stderr, err := runProjectCLI("-C", a.Dir, "session", "select")
 				if err != nil || stderr != "" || again != out || strings.Contains(again, "Up to date.") {
 					t.Fatal(again, stderr, err)

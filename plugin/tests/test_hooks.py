@@ -40,8 +40,6 @@ class ManifestTest(unittest.TestCase):
         for path in paths:
             with self.subTest(path=path.name):
                 text = path.read_text()
-                for literal in ('file:///絶対パス', '--description "説明"', '[Feedback] Wiki のリンクが付かなかった'):
-                    text = text.replace(literal, '')
                 self.assertNotRegex(text, r'[\u3040-\u30ff\u3400-\u9fff]')
         agent = (ROOT / 'agents/kioku-capture.md').read_text()
         for token in ('HTTP 202', 'accepted', 'unsaved', 'skipped', 'with a reason',
@@ -101,7 +99,7 @@ class ManifestTest(unittest.TestCase):
         skill = (ROOT / 'skills/kioku/SKILL.md').read_text()
         turn = (ROOT / 'prompts/hook-turn.txt').read_text()
         rules = (ROOT / 'rules/kioku.md').read_text()
-        self.assertIn('put file:///絶対パス', skill)
+        self.assertIn('put file:///PATH', skill)
         self.assertIn('grants standing permission', skill)
         self.assertIn('honor any request not to save', skill)
         self.assertIn('PostToolUse', turn)

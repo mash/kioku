@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -493,12 +494,16 @@ func TestGenerationRetriesOnlyEligibleWorkAndStopsAtDeadline(t *testing.T) {
 					return q.PutJob(row)
 				}))
 			}
+			run.status.State = runner.StateStopped
 			if scenario == "late" {
-				if code, raw := agentRequest(t, f, job, string(run.spec.Token), "PUT", "output", valid); code != 409 || strings.TrimSpace(string(raw)) != `{"error":"job no longer accepts output"}` {
-					t.Fatalf("late output: %d %s", code, raw)
+				if code, raw := agentRequest(t, f, job, string(run.spec.Token), "PUT", "output", valid); code != 200 {
+					t.Fatalf("output from a still-running job with a valid credential: %d %s", code, raw)
+				}
+				run.status.State = runner.StateRunning
+				if err := f.s.reconcileAgentJob(t.Context(), generationRow(t, f, j.ID)); !errors.Is(err, runner.ErrTemporary) {
+					t.Fatalf("waiting for timed-out runner to stop: %v", err)
 				}
 			}
-			run.status.State = runner.StateStopped
 			fixtureCheck(t, f.s.reconcileAgentJob(t.Context(), generationRow(t, f, j.ID)))
 			got := storedJob(t, f, j.ID)
 			if scenario == "corrected" {
@@ -507,6 +512,11 @@ func TestGenerationRetriesOnlyEligibleWorkAndStopsAtDeadline(t *testing.T) {
 				}
 			} else if got.Status != "failed" || got.Revision != "" {
 				t.Fatal(got)
+			}
+			if scenario == "late" {
+				if code, raw := agentRequest(t, f, job, string(run.spec.Token), "PUT", "output", valid); code != 403 || strings.TrimSpace(string(raw)) != `{"error":"invalid job credential"}` {
+					t.Fatalf("late output after timeout: %d %s", code, raw)
+				}
 			}
 			fixtureCheck(t, f.s.reconcileAgentJob(t.Context(), generationRow(t, f, j.ID)))
 			if after := storedJob(t, f, j.ID); after.Status != got.Status || after.Revision != got.Revision {

@@ -32,6 +32,7 @@ func scriptHash(name string) string {
 type viewPageItem struct {
 	Slug, Title, Status, Error string
 	GeneratedAt                *time.Time
+	RawError                   bool
 }
 
 func webStatus(lang, prefix, status string) string {
@@ -43,7 +44,11 @@ func webStatus(lang, prefix, status string) string {
 }
 
 func makeViewPageItem(lang string, v viewDefinition) viewPageItem {
-	return viewPageItem{v.Slug, v.Title, webStatus(lang, "view.status.", v.Status), webCatalog.Diagnostic(lang, v.Error), v.GeneratedAt}
+	text, localized := webCatalog.LocalizedDiagnostic(lang, v.Error)
+	return viewPageItem{
+		Slug: v.Slug, Title: v.Title, Status: webStatus(lang, "view.status.", v.Status),
+		Error: text, GeneratedAt: v.GeneratedAt, RawError: text != "" && !localized,
+	}
 }
 
 func (s *Server) viewPage(w http.ResponseWriter, r *http.Request, uid string) error {

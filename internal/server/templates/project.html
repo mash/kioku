@@ -27,7 +27,7 @@
   </section>
   <aside class="views-sidebar" aria-labelledby="views-title">
     <h2 id="views-title">{{msg $lang "view.list"}}</h2>
-    <ul>{{range .Views}}<li><a href="/{{$.Data.Project.Namespace}}/views/{{.Slug}}">{{.Title}}</a>{{if or .Status .Error .GeneratedAt}} · <small>{{.Status}}{{if .Error}}{{if .Status}} · {{end}}<span lang="">{{.Error}}</span>{{end}}{{if .GeneratedAt}}{{if or .Status .Error}} · {{end}}{{.GeneratedAt.Format "2006-01-02 15:04 UTC"}}{{end}}</small>{{end}}</li>{{else}}<li>{{msg $lang "view.empty"}}</li>{{end}}</ul>
+    <ul>{{range .Views}}<li><a href="/{{$.Data.Project.Namespace}}/views/{{.Slug}}">{{.Title}}</a>{{if or .Status .Error .GeneratedAt}} · <small>{{.Status}}{{if .Error}}{{if .Status}} · {{end}}<span{{if .RawError}} lang=""{{end}}>{{.Error}}</span>{{end}}{{if .GeneratedAt}}{{if or .Status .Error}} · {{end}}{{.GeneratedAt.Format "2006-01-02 15:04 UTC"}}{{end}}</small>{{end}}</li>{{else}}<li>{{msg $lang "view.empty"}}</li>{{end}}</ul>
     {{if .CanEdit}}
     <details class="view-settings">
       <summary aria-label="{{msg $lang "view.add"}}">＋</summary>

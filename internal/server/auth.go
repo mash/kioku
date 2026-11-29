@@ -158,13 +158,10 @@ func (s *Server) oauthStart(w http.ResponseWriter, r *http.Request, _ string) er
 				return e
 			}
 			if !ok {
-				return errLoopbackExpired
+				return fail(410, "login request expired")
 			}
 			return nil
 		}); err != nil {
-			if errors.Is(err, errLoopbackExpired) {
-				return loopbackExpired(w, r)
-			}
 			return err
 		}
 	}

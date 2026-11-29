@@ -22,7 +22,7 @@ var formErrorKeys = map[string]string{
 	"the wiki view cannot be deleted":    "error.wiki_view_delete",
 	"view not found":                     "error.view_not_found",
 	"project not found":                  "error.project_not_found",
-	"project is being deleted":           "error.project_deleting",
+	"project deletion is in progress":    "error.project_deleting",
 	"login required":                     "error.login_required",
 }
 

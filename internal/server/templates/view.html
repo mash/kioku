@@ -2,7 +2,7 @@
 <style>{{template "view.css"}}</style>
 <p><a href="/{{.Namespace}}">{{msg $lang "wiki.name"}}</a></p>
 <h1>{{.View.Title}}</h1>
-<p>{{.View.Status}}{{if .View.Error}} · <span lang="">{{.View.Error}}</span>{{end}}</p>
+<p>{{.View.Status}}{{if .View.Error}} · <span{{if .View.RawError}} lang=""{{end}}>{{.View.Error}}</span>{{end}}</p>
 {{if .IsWiki}}
   {{if .View.GeneratedAt}}<p><small>{{msg $lang "view.last_updated" (arg "Time" (.View.GeneratedAt.Format "2006-01-02 15:04 UTC"))}}</small></p>{{end}}
 {{else if .Document}}

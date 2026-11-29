@@ -63,6 +63,9 @@ func TestStartupBackfillsProjectsAndFencesOnlyLegacyUnfinishedGenerations_LateOu
 			}
 			restart()
 			languageRequest(f, "PUT", "/api/projects/"+p.Namespace+"/jobs/legacy/agent/output", credential, "", "", "late output", 403, "invalid job credential")
+			if _, err := f.s.storage.saveOutput(ctx, job.ID, []byte("late file output"), nil); err != fail(409, "generation job was canceled") {
+				t.Fatalf("terminal job storage accepted late output or returned the wrong error: %v", err)
+			}
 			status := runner.Status{State: runner.StateStopped, Run: sqlAttempt(job).Run, Usage: model.UsageMeasurements{CostCents: new(int64(51))}}
 			r := &testRunner{
 				inspect: func(context.Context, runner.Attempt) (runner.Status, error) { return status, nil },

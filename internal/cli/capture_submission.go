@@ -42,7 +42,7 @@ func (a *App) capturePut(args []string) error {
 	}
 	i := snapshotRow(snapshot, *src)
 	if i < 0 {
-		return messageError("capture.put_not_in_snapshot", nil)
+		return errors.New("put: source is not in the capture snapshot")
 	}
 	attempt := snapshot[i]
 	sourceID := attempt.Source
@@ -52,21 +52,21 @@ func (a *App) capturePut(args []string) error {
 	}
 	j := snapshotRow(queue, sourceID)
 	if j < 0 {
-		return messageError("capture.put_deleted", nil)
+		return errors.New("put: the queue entry was deleted")
 	}
 	if queue[j].State != queueQueued || !sameQueueAttempt(queue[j], attempt) {
-		return messageError("capture.put_reregistered", nil)
+		return errors.New("put: the queue entry was re-registered after this capture began")
 	}
 	results, err := readCaptureResults(dir)
 	if err != nil {
 		return err
 	}
 	if results[sourceID].Outcome != "" {
-		return messageError("capture.result_already_recorded", nil)
+		return errors.New("put: this capture has already recorded the source result")
 	}
 	path := f.Arg(0)
 	if !strings.EqualFold(filepath.Ext(path), ".md") {
-		return messageError("capture.markdown_required", nil)
+		return errors.New("put: capture sources must be Markdown (.md)")
 	}
 	b, err := readCaptureSource(dir, path)
 	if err != nil {
@@ -79,7 +79,7 @@ func (a *App) capturePut(args []string) error {
 		return fmt.Errorf("%s: %w", path, err)
 	}
 	if !strings.HasPrefix(sourceID, toolSourcePrefix) && doc.URL != sourceID {
-		return messageError("capture.put_source_mismatch", nil)
+		return errors.New("put: source_url does not match the HTTPS source in the capture snapshot")
 	}
 	if ack := results[sourceID].PutURL; ack != "" {
 		_, err := fmt.Fprintf(a.Out, "accepted %s\n", ack)
@@ -96,7 +96,7 @@ func (a *App) capturePut(args []string) error {
 	results[sourceID] = captureProgress{PutURL: doc.URL}
 	receiptErr := writeCaptureResults(dir, results)
 	if logErr := a.captureNote("accepted " + doc.URL); logErr != nil {
-		_, _ = fmt.Fprintln(a.Err, a.text("capture.accept_log_warning", messageArgs{"Detail": a.errorText(logErr)}))
+		_, _ = fmt.Fprintf(a.Err, "warning: could not record acceptance in capture.log: %v\n", logErr)
 	}
 	_, err = fmt.Fprintf(a.Out, "accepted %s\n", doc.URL)
 	return errors.Join(receiptErr, err)
@@ -136,7 +136,7 @@ func (a *App) captureResult(args []string) error {
 	}
 	index := snapshotRow(snapshot, f.Arg(0))
 	if index < 0 {
-		return messageError("capture.result_not_in_snapshot", nil)
+		return errors.New("capture result: source is not in the capture snapshot")
 	}
 	src := snapshot[index].Source
 	results, err := readCaptureResults(dir)

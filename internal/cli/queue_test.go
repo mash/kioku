@@ -329,7 +329,7 @@ func TestCaptureNoResultExhaustionRetainsLastReason(t *testing.T) {
 			}
 			want := firstReason
 			if want == "" {
-				want = "capture が 2 回とも結果を返さなかった"
+				want = "capture returned no result in two attempts"
 			}
 			rows, err := readQueue(a.queuePath(), true)
 			if err != nil || len(rows) != 1 || rows[0].Attempts != 2 || rows[0].State != queueFailed || rows[0].Reason != want {

@@ -74,6 +74,33 @@ func (h fetchTestTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 func TestCaptureKeepsResultTokensAndPackagingRequiresUniqueMarkers(t *testing.T) {
+	t.Run("English command errors", func(t *testing.T) {
+		projectRunHome(t)
+		useTerminalLocale(t, "", "", "ja")
+		a := projectEntryApp(t)
+		if err := ensureDirectory(a.metadataDir()); err != nil {
+			t.Fatal(err)
+		}
+		if err := a.saveProjectConfig(); err != nil {
+			t.Fatal(err)
+		}
+		lock := startTestCapture(t, a, time.Now(), "https://example.com/source")
+		const missing = "https://example.com/missing"
+		for _, tc := range []struct {
+			args []string
+			want string
+		}{
+			{[]string{"put", "--capture-token", lock.Token, "--source", missing, "source.md"}, "put: source is not in the capture snapshot"},
+			{[]string{"result", "--capture-token", lock.Token, "--result", "skipped", "--reason", "not a document", missing}, "capture result: source is not in the capture snapshot"},
+			{[]string{"put"}, "usage: kioku capture put --capture-token TOKEN --source SOURCE FILE"},
+			{[]string{"result"}, "usage: kioku capture result --capture-token TOKEN --result accepted|unsaved|skipped [--reason TEXT] SOURCE"},
+		} {
+			out, stderr, err := runProjectCLI(append([]string{"-C", a.Dir, "capture"}, tc.args...)...)
+			if out != "" || stderr != "" || err == nil || err.Error() != tc.want {
+				t.Errorf("capture %s: stdout=%q stderr=%q err=%v, want %q", tc.args[0], out, stderr, err, tc.want)
+			}
+		}
+	})
 	for _, tc := range []struct {
 		name, offset, outcome string
 		size, status          int

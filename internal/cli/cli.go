@@ -98,6 +98,9 @@ func Run(ctx context.Context, args []string, out, errOut io.Writer) (result erro
 	if commands[0] == "session" && (len(commands) < 2 || commands[1] != "select") {
 		return locale.runSession(commands[1:], out, errOut)
 	}
+	if commands[0] == "session" || (len(commands) >= 2 && commands[0] == "capture" && (commands[1] == "put" || commands[1] == "result")) {
+		locale = cliLocale{}
+	}
 	if os.Getenv("KIOKU_AGENT_TOKEN") != "" {
 		return messageError("cli.agent_token", nil)
 	}

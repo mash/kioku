@@ -101,19 +101,19 @@ func (a *App) sessionSelect(args []string, now time.Time) error {
 		return pullErr
 	}
 	if !validNamespace(ns) {
-		return messageError("session.invalid_namespace", nil)
+		return errors.New("session select requires a valid project namespace")
 	}
 	result := sessionPullSuccess
 	if pullErr != nil {
 		result = sessionPullFailure
-		_, _ = fmt.Fprintln(a.Err, a.text("session.pull_warning", messageArgs{"Detail": a.errorText(pullErr)}))
+		_, _ = fmt.Fprintf(a.Err, "warning: pull failed: %v; using the local copy\n", pullErr)
 	}
 	if sid := os.Getenv("CLAUDE_CODE_SESSION_ID"); sid != "" {
 		err := updateSession(sid, now, func(*sessionState) (*sessionState, bool) {
 			return &sessionState{Server: a.Config.Server, Namespace: ns, Mode: "local", Path: a.Dir, LastPullAt: now, LastPullResult: result}, true
 		})
 		if err != nil {
-			_, _ = fmt.Fprintln(a.Err, a.text("session.state_warning", messageArgs{"Detail": a.errorText(err)}))
+			_, _ = fmt.Fprintf(a.Err, "warning: could not update session state: %v\n", err)
 		}
 	}
 	files, err := readEntryFiles(a.Dir)

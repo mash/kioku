@@ -37,6 +37,6 @@ func (a *App) setProjectLanguage(args []string) error {
 		_, err := fmt.Fprintln(a.Out, a.text("project.no_changes", nil))
 		return err
 	}
-	_, err = fmt.Fprintln(a.Out, a.text("project.language_saved", messageArgs{"Tag": result.WikiLanguage}))
+	_, err = fmt.Fprintln(a.Out, a.text("project.language_saved", nil))
 	return err
 }

@@ -499,7 +499,7 @@ func TestCLIFullWorkflow(t *testing.T) {
 		}
 		must("capture", "run")
 		st = readStatus()
-		if st.Capture != nil || len(st.Queue) != 1 || st.Queue[0].State != "failed" || st.Queue[0].Reason != "capture が 2 回とも結果を返さなかった" {
+		if st.Capture != nil || len(st.Queue) != 1 || st.Queue[0].State != "failed" || st.Queue[0].Reason != "capture returned no result in two attempts" {
 			t.Fatalf("%+v", st)
 		}
 

@@ -9,8 +9,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"unicode/utf8"
 
+	"github.com/mash/kioku/internal/runner"
 	"github.com/mash/kioku/internal/runner/claudemanaged"
 	execrunner "github.com/mash/kioku/internal/runner/exec"
 	"github.com/mash/kioku/prompts"
@@ -56,7 +58,11 @@ func Load(c Config, onExit func(string)) (*Set, error) {
 		if c.ManagedAgents == nil {
 			return nil, errors.New("KIOKU_RUNNER=claudemanaged requires Managed Agents configuration")
 		}
-		if utf8.RuneCountInString(c.Prompts.FileSystem()) > 100000 {
+		// Reserve for a 255-character tag, a 256-character English name and " (…)".
+		// Longer labels can be stored, so the final prompt is also checked per job.
+		const languageLabelBudget = 255 + 256 + 3
+		reserve := utf8.RuneCountInString(prompts.WikiJobSuffix(strings.Repeat("x", languageLabelBudget), true))
+		if utf8.RuneCountInString(c.Prompts.FileSystem()) > runner.ManagedSystemPromptMaxRunes-reserve {
 			return nil, fmt.Errorf("prompts: %s: too long (line 1)", prompts.SystemFile)
 		}
 		return &Set{Runner: claudemanaged.New(c.ManagedAgents, c.MAAgentID, c.MAAgentVersion, c.MAEnvironmentID, c.Prompts.FileSystem(), c.Prompts.Model())}, nil

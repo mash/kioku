@@ -484,6 +484,16 @@ class SessionHooksTest(unittest.TestCase):
         self.assertEqual(obj['hookSpecificOutput']['hookEventName'], event)
         return obj['hookSpecificOutput']['additionalContext']
 
+    def test_copied_view_presets_do_not_affect_hook_output(self):
+        for name, expected in {
+            'project-map.md': 'Using the Wiki, show project status, schedule, next milestone, recent decisions and evidence.\n',
+            'kanban.md': 'List the Wiki’s work items by status, with owners and evidence.\n',
+        }.items():
+            with self.subTest(name=name):
+                self.assertEqual((self.root / 'prompts' / name).read_text(encoding='utf-8'), expected)
+        self.assertEqual(self.hook('SessionStart', source='startup'),
+                         (self.root / 'prompts/hook-start.txt').read_text())
+
     def test_plugin_separates_english_model_context_from_localized_notices(self):
         for locale in ('en_US.UTF-8', 'ja_JP.UTF-8'):
             with self.subTest(locale=locale):

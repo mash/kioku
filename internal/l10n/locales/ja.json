@@ -3,6 +3,7 @@
   "error.agent_timed_out": "エージェントのジョブがタイムアウトしました",
   "error.generation_changed": "Wiki または生成ジョブが変更されました",
   "error.generation_locale_missing": "生成言語が記録されていないため、生成を停止しました",
+  "error.system_prompt_too_long": "システムプロンプトが文字数の上限を超えています",
   "error.generation_queue_full": "プロジェクトの生成キューに空きがありません",
   "error.generation_revoked": "生成の認可が取り消されました",
   "error.internal_server": "サーバー内部エラー",

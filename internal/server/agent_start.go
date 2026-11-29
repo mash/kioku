@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"time"
+	"unicode/utf8"
 
 	"github.com/mash/kioku/internal/agentgen"
 	"github.com/mash/kioku/internal/auth"
@@ -138,10 +139,10 @@ func (s *Server) startAgentJob(ctx context.Context, job store.JobRow, deferred .
 		runSpec.System = viewRunnerSystem + "\n\n" + prompts.ViewLanguage(language)
 		runSpec.FirstMessage = viewRunnerMessage(vars.InputURL, vars.OutputURL, offline)
 	} else {
-		runSpec.System += "\n\n" + prompts.WikiLanguage(language)
-		if job.Data.Rewrite {
-			runSpec.System += "\n\n" + prompts.WikiRewrite
-		}
+		runSpec.System += prompts.WikiJobSuffix(language, job.Data.Rewrite)
+	}
+	if offline && utf8.RuneCountInString(runSpec.System) > runner.ManagedSystemPromptMaxRunes {
+		return s.failAgentJobLocked(ctx, job, l10n.SystemPromptTooLong, &runner.Status{State: runner.StateStopped})
 	}
 	startCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	ref, err := r.Start(startCtx, runSpec)

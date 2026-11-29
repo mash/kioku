@@ -1,8 +1,8 @@
-package l10n
+package server
 
 import "testing"
 
-func TestLanguageSwitchKeepsOnlyAllowedLocalReturnAndCookieEffects(t *testing.T) {
+func TestReturnPathChecksLocalPathAndClassifiesDecodedPath(t *testing.T) {
 	for _, tc := range []struct{ input, want, classified string }{
 		{"/", "/", "/"}, {"/acme/docs", "/acme/docs", "/acme/docs"},
 		{"/acme/docs/jobs?cursor=A%2Bb&x=%25&&x=2", "/acme/docs/jobs?cursor=A%2Bb&x=%25&&x=2", "/acme/docs/jobs"},
@@ -21,7 +21,7 @@ func TestLanguageSwitchKeepsOnlyAllowedLocalReturnAndCookieEffects(t *testing.T)
 	} {
 		t.Run(tc.input, func(t *testing.T) {
 			var classified string
-			got := ReturnPath(tc.input, func(path string) bool {
+			got := returnPath(tc.input, func(path string) bool {
 				classified = path
 				switch path {
 				case "/", "/acme/docs", "/acme/docs/jobs", "/acme/docs/views/map", "/unknown/日":
@@ -31,11 +31,11 @@ func TestLanguageSwitchKeepsOnlyAllowedLocalReturnAndCookieEffects(t *testing.T)
 				}
 			})
 			if got != tc.want || classified != tc.classified {
-				t.Fatalf("ReturnPath = %q, classified %q; want %q, %q", got, classified, tc.want, tc.classified)
+				t.Fatalf("returnPath = %q, classified %q; want %q, %q", got, classified, tc.want, tc.classified)
 			}
 		})
 	}
-	if got := ReturnPath("/acme/docs", nil); got != "/" {
-		t.Fatalf("ReturnPath without classifier = %q; want /", got)
+	if got := returnPath("/acme/docs", nil); got != "/" {
+		t.Fatalf("returnPath without classifier = %q; want /", got)
 	}
 }

@@ -48,6 +48,8 @@ type FileRunner interface {
 	CollectOutput(context.Context, Attempt, Status, int64) ([]byte, error)
 }
 
+const ManagedSystemPromptMaxRunes = 100_000
+
 var ErrOutputPending = errors.New("agent output is not available yet")
 
 type RunSpec struct {

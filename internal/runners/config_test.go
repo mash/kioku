@@ -31,7 +31,10 @@ func TestManagedConfigRequiresCompleteSettings(t *testing.T) {
 func TestPromptValidationForSelectedRunner(t *testing.T) {
 	sample := loadPrompts(t, map[string]string{prompts.SystemFile: "a"})
 	overhead := utf8.RuneCountInString(sample.FileSystem()) - 1
-	for _, count := range []int{100000, 100001} {
+	longestLabel := strings.Repeat("x", 255) + " (" + strings.Repeat("é", 256) + ")"
+	jobOverhead := utf8.RuneCountInString("\n\n" + prompts.WikiLanguage(longestLabel) + "\n\n" + prompts.WikiRewrite)
+	limit := 100_000 - jobOverhead
+	for _, count := range []int{limit, limit + 1, 99_990} {
 		rendered := loadPrompts(t, map[string]string{prompts.SystemFile: strings.Repeat("あ", count-overhead)})
 		for _, kind := range []string{"", "claudemanaged", "exec"} {
 			c := execConfig(t)
@@ -43,7 +46,7 @@ func TestPromptValidationForSelectedRunner(t *testing.T) {
 			if kind == "exec" {
 				want = "prompts: wiki-agent.system.md: missing model (line 1)"
 			}
-			if (kind == "" || kind == "claudemanaged") && count > 100000 {
+			if (kind == "" || kind == "claudemanaged") && count > limit {
 				want = "prompts: wiki-agent.system.md: too long (line 1)"
 			}
 			if want != "" {

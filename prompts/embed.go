@@ -9,6 +9,7 @@ import (
 
 //go:embed wiki-agent.system.md wiki-agent.user.md wiki-agent.default-prompt.md mcp-server.yaml view-agent.system.md
 //go:embed view-agent.language.md wiki-agent.language.md wiki-agent.rewrite.md hook-*.txt
+//go:embed project-map.md kanban.md
 var defaults embed.FS
 
 // OutputRules is checked against the default system prompt.
@@ -30,17 +31,27 @@ func WikiLanguage(language string) string {
 	return renderLanguage(wikiLanguage, language)
 }
 
+func WikiJobSuffix(language string, rewrite bool) string {
+	suffix := "\n\n" + WikiLanguage(language)
+	if rewrite {
+		suffix += "\n\n" + WikiRewrite
+	}
+	return suffix
+}
+
 func renderLanguage(prompt, language string) string {
 	return strings.ReplaceAll(prompt, "{{language}}", language)
 }
 
 var (
-	ViewSystem      = embeddedPrompt("view-agent.system.md")
-	viewLanguage    = embeddedPrompt("view-agent.language.md")
-	wikiLanguage    = embeddedPrompt("wiki-agent.language.md")
-	WikiRewrite     = embeddedPrompt("wiki-agent.rewrite.md")
-	HookPullPending = embeddedPrompt("hook-pull-pending.txt")
-	HookPullResume  = embeddedPrompt("hook-pull-resume.txt")
+	ViewSystem        = embeddedPrompt("view-agent.system.md")
+	viewLanguage      = embeddedPrompt("view-agent.language.md")
+	wikiLanguage      = embeddedPrompt("wiki-agent.language.md")
+	WikiRewrite       = embeddedPrompt("wiki-agent.rewrite.md")
+	ProjectMapRequest = embeddedPrompt("project-map.md")
+	KanbanRequest     = embeddedPrompt("kanban.md")
+	HookPullPending   = embeddedPrompt("hook-pull-pending.txt")
+	HookPullResume    = embeddedPrompt("hook-pull-resume.txt")
 
 	HookSelect              = embeddedPrompt("hook-select.txt")
 	HookEntryTruncated      = "\n" + embeddedPrompt("hook-entry-truncated.txt")

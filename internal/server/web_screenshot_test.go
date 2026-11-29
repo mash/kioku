@@ -31,6 +31,7 @@ import (
 	"github.com/mash/kioku/internal/auth"
 	"github.com/mash/kioku/internal/model"
 	"github.com/mash/kioku/internal/store"
+	"github.com/mash/kioku/prompts"
 )
 
 const (
@@ -639,7 +640,7 @@ func inspectScreenProjectSettings(t *testing.T, ctx context.Context, tc webScree
 		got.ViewLabel != screenText(lang, "View を追加", "Add View") || !slices.Equal(got.Options, []string{"en", "ja", "en-GB"}) ||
 		!slices.Equal(got.Presets, []string{screenText(lang, "自由入力", "Custom"), screenText(lang, "プロジェクトのステータス", "Project status"), wantKanban}) ||
 		!slices.Equal(got.Titles, []string{"", screenViewTitle, wantKanban}) ||
-		!slices.Equal(got.Prompts, []string{"", projectMapRequest, kanbanRequest}) {
+		!slices.Equal(got.Prompts, []string{"", prompts.ProjectMapRequest, prompts.KanbanRequest}) {
 		t.Fatalf("unexpected project settings text or preset defaults: %+v", got)
 	}
 }
@@ -830,8 +831,8 @@ func TestWebViewCreationBrowser(t *testing.T) {
 				button        int
 				title, prompt string
 			}{
-				{2, screenViewTitle, projectMapRequest},
-				{3, screenText(lang, "カンバン", "Kanban"), kanbanRequest},
+				{2, screenViewTitle, prompts.ProjectMapRequest},
+				{3, screenText(lang, "カンバン", "Kanban"), prompts.KanbanRequest},
 				{1, "", ""},
 			} {
 				selector := fmt.Sprintf("%s button[data-preset-title]:nth-of-type(%d)", viewForm, preset.button)

@@ -55,14 +55,14 @@ func LoadCatalog(files fs.FS, dir string) (*Catalog, error) {
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
 	}
-	if err := c.Validate(); err != nil {
+	if err := c.validate(); err != nil {
 		return nil, err
 	}
 	return c, nil
 }
 
-// Validate checks that both dictionaries contain the same keys and named arguments.
-func (c *Catalog) Validate() error {
+// validate checks that both dictionaries contain the same keys and named arguments.
+func (c *Catalog) validate() error {
 	en, ja := c.messages[English], c.messages[Japanese]
 	for _, key := range slices.Sorted(maps.Keys(en)) {
 		other, ok := ja[key]

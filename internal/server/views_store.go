@@ -3,12 +3,10 @@ package server
 import (
 	"context"
 	"database/sql"
-	"embed"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
-	"strings"
 	"time"
 
 	"github.com/mash/kioku/internal/auth"
@@ -17,22 +15,6 @@ import (
 	"github.com/mash/kioku/internal/store"
 	"github.com/mash/kioku/prompts"
 )
-
-//go:embed presets/*.md
-var viewPresetFiles embed.FS
-
-var (
-	projectMapRequest = readViewPreset("project-map.md")
-	kanbanRequest     = readViewPreset("kanban.md")
-)
-
-func readViewPreset(name string) string {
-	body, err := viewPresetFiles.ReadFile("presets/" + name)
-	if err != nil {
-		panic(err)
-	}
-	return strings.TrimSpace(string(body))
-}
 
 const wikiViewSlug = "wiki"
 const projectMapTitle = "Project map"

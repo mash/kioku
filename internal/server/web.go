@@ -15,6 +15,7 @@ import (
 	"github.com/mash/kioku/internal/model"
 	"github.com/mash/kioku/internal/store"
 	"github.com/mash/kioku/internal/wiki"
+	"github.com/mash/kioku/prompts"
 )
 
 type pageHeader struct {
@@ -26,18 +27,18 @@ type pageHeader struct {
 }
 
 func headerFor(r *http.Request, uid string) pageHeader {
-	returnPath := r.URL.RequestURI()
+	requestedReturn := r.URL.RequestURI()
 	if r.URL.Path == "/" {
-		returnPath = r.URL.Query().Get("return")
+		requestedReturn = r.URL.Query().Get("return")
 	}
-	target, err := authorizeReturn(returnPath)
+	target, err := authorizeReturn(requestedReturn)
 	if err != nil {
 		target = "/"
 	}
 	header := pageHeader{LoggedIn: uid != "", LoginURL: "/?return=" + url.QueryEscape(target)}
 	if (r.Method == http.MethodGet || r.Method == http.MethodHead) && languagePagePattern(r.Pattern) {
 		uri := r.URL.RequestURI()
-		if l10n.ReturnPath(uri, languagePagePath) == uri {
+		if returnPath(uri, languagePagePath) == uri {
 			header.OtherLanguage = l10n.Japanese
 			if requestLanguage(r) == l10n.Japanese {
 				header.OtherLanguage = l10n.English
@@ -175,8 +176,8 @@ func (s *Server) projectPage(w http.ResponseWriter, r *http.Request, uid string)
 		data.Project = p
 		data.CanEdit = p.Members[uid] == "owner"
 		if data.CanEdit {
-			data.ProjectMapRequest = projectMapRequest
-			data.KanbanRequest = kanbanRequest
+			data.ProjectMapRequest = prompts.ProjectMapRequest
+			data.KanbanRequest = prompts.KanbanRequest
 		}
 		project, err := q.Project(p.ID)
 		if err != nil {

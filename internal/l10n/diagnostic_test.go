@@ -63,8 +63,8 @@ func TestMachineErrorsStayEnglishAndHumanSurfacesPreserveRawDetails(t *testing.T
 			t.Errorf("Diagnostic(en, %q) = %q; want original", tc.raw, got)
 		}
 	}
-	key, args := DiagnosticKey("invalid output: provider error 7")
+	key, args := diagnosticKey("invalid output: provider error 7")
 	if key != "error.invalid_output_detail" || args["Detail"] != "provider error 7" {
-		t.Errorf("DiagnosticKey = %q, %v", key, args)
+		t.Errorf("diagnosticKey = %q, %v", key, args)
 	}
 }

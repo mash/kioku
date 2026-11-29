@@ -25,6 +25,7 @@ const (
 	GenerationRevoked       = "generation authorization was revoked"
 	GenerationChanged       = "Wiki or generation job changed"
 	GenerationLocaleMissing = "generation stopped because its language was not recorded"
+	SystemPromptTooLong     = "system prompt exceeds the character limit"
 
 	InvalidOutput          = "invalid output"
 	ViewArchiveInvalid     = "invalid View archive"
@@ -84,6 +85,7 @@ var exactDiagnostics = map[string]string{
 	GenerationRevoked:       "error.generation_revoked",
 	GenerationChanged:       "error.generation_changed",
 	GenerationLocaleMissing: "error.generation_locale_missing",
+	SystemPromptTooLong:     "error.system_prompt_too_long",
 	InvalidOutput:           "error.invalid_output",
 	ViewDeleted:             "error.view_deleted",
 	ViewPreviousFailed:      "error.view_previous_failed",
@@ -173,9 +175,9 @@ func matchDiagnosticFrames(frames []diagnosticFrame, raw string) (string, map[st
 	return "", nil
 }
 
-// DiagnosticKey identifies known machine diagnostics without changing captured details.
+// diagnosticKey identifies known machine diagnostics without changing captured details.
 // A blank key means the caller must display the original message.
-func DiagnosticKey(raw string) (string, map[string]any) {
+func diagnosticKey(raw string) (string, map[string]any) {
 	if key := exactDiagnostics[raw]; key != "" {
 		return key, nil
 	}
@@ -206,7 +208,7 @@ func (c *Catalog) LocalizedDiagnostic(lang, raw string) (string, bool) {
 		return c.MustRender(lang, "error.with_invalid_output", args), true
 	}
 
-	key, args := DiagnosticKey(raw)
+	key, args := diagnosticKey(raw)
 	if key != "" {
 		if key == "error.invalid_output_detail" {
 			args["Detail"] = c.viewDiagnosticDetail(lang, args["Detail"].(string))

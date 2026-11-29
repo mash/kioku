@@ -59,7 +59,7 @@ func (s *Server) switchLanguage(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	target := l10n.ReturnPath(r.URL.Query().Get("return"), s.languageSwitchTarget)
+	target := returnPath(r.URL.Query().Get("return"), s.languageSwitchTarget)
 	if r.Method == http.MethodGet {
 		age := 365 * 24 * 60 * 60
 		if choice == "auto" {

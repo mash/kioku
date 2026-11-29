@@ -3,6 +3,7 @@
   "error.agent_timed_out": "agent job timed out",
   "error.generation_changed": "Wiki or generation job changed",
   "error.generation_locale_missing": "generation stopped because its language was not recorded",
+  "error.system_prompt_too_long": "system prompt exceeds the character limit",
   "error.generation_queue_full": "project generation queue is full",
   "error.generation_revoked": "generation authorization was revoked",
   "error.internal_server": "internal server error",

@@ -14,9 +14,6 @@ func TestCatalogLoadsBothLanguagesAndChecksTranslationArguments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := catalog.Validate(); err != nil {
-		t.Fatal(err)
-	}
 	for _, tc := range []struct {
 		lang, key string
 		args      map[string]any

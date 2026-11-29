@@ -7,6 +7,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/mash/kioku/internal/blob"
 	"github.com/mash/kioku/internal/runner/claudemanaged/fake"
@@ -21,6 +22,48 @@ func wikiInputArchive(t *testing.T, f *fixture, ma *fake.Server, job fixtureJob)
 		t.Fatal("missing uploaded input")
 	}
 	return data
+}
+
+func TestRewriteChecksFinalSystemPromptLengthBeforeStartingRunner(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name     string
+		overflow int
+	}{
+		{"at limit", 0},
+		{"over limit", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, token, p := orgProject(t)
+			tag := "x" + strings.Repeat("-abcdefgh", 90)
+			setGenerationLanguage(t, f, token, p, tag)
+			item := putFile(t, f, token, p.ID, "source.md", "Evidence")
+			sample, err := loadPrompts(t, prompts.Variables{}, map[string]string{prompts.SystemFile: "a"})
+			fixtureCheck(t, err)
+			overhead := utf8.RuneCountInString(sample.FileSystem()+"\n\n"+prompts.WikiLanguage(tag)+"\n\n"+prompts.WikiRewrite) - 1
+			rendered, err := loadPrompts(t, prompts.Variables{}, map[string]string{
+				prompts.SystemFile: strings.Repeat("あ", 100_000+tc.overflow-overhead),
+			})
+			fixtureCheck(t, err)
+			f.s.Config.Prompts = rendered
+			runs := useLanguageTestRunner(f, true)
+			j := postLocalizedGeneration(t, f, token, p, map[string]bool{"rewrite": true})
+			startLocalizedGeneration(t, f, j.ID)
+			got := storedJob(t, f, j.ID)
+			if tc.overflow == 0 {
+				if len(runs) != 1 || got.Status != "running" {
+					t.Fatalf("at limit: status=%s, starts=%d", got.Status, len(runs))
+				}
+				return
+			}
+			if len(runs) != 0 || got.Status != "failed" || got.WikiStatus != "failed" || got.Error != "system prompt exceeds the character limit" || len(got.Views) != 0 {
+				t.Fatalf("over limit: status=%s, Wiki status=%s, starts=%d, reason=%q, views=%v", got.Status, got.WikiStatus, len(runs), got.Error, got.Views)
+			}
+			if got := fixtureInboxGet(t, f, item.ID); got.ID != item.ID || got.RunID != "" {
+				t.Fatalf("failed job did not release the inbox item: %+v", got)
+			}
+		})
+	}
 }
 
 func TestWikiPromptGeneration(t *testing.T) {

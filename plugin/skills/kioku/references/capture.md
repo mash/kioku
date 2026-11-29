@@ -8,6 +8,8 @@ Stop と SessionEnd は選択先を、SessionStart は登録済みの全 project
 
 capture は起動時の手順に従い、一時ディレクトリ内だけで読む・書く。公開 HTTPS の `capture fetch` は同一ホストへの HTTPS 転送9回まで、20 MiB、30秒に限る。GitHub の blob から raw への取得は例外で、原本 URL は blob のままとする。認証付き資料は snapshot の範囲で許可されたコネクターから原本を読む。許可が無ければ未保存とし、許可を広げない。
 
+標準出力の1行目は実際の保存先。HTML は本文を Markdown に変換して `.md` に保存し、その他の形式はバイト列を変更しない。`fetched_at:` と、有効な場合の `last_modified:` に続き、HTML では空でなく300文字以内の候補があれば `title:` を1行で出す。`<title>` を優先し、条件を満たさなければ本文の最初の `<h1>` を使う。ファイルを最後まで読み、これらのメタデータを送信用 frontmatter に使う。
+
 各行で `accepted`（HTTP 202 確認）、`unsaved`（取得または受付の失敗）、`skipped`（資料でないか原本 HTTPS URL を特定できない）の結果を一度返す。unsaved と skipped には理由を書く。unsaved と結果なしは合計2回まで試行する。受付は `capture.log` や `claude logs <id>` の source_url で確かめる。登録・起動は受付や Wiki 生成ではない。保存禁止の扱いは [SKILL.md](../SKILL.md) に従う。
 
 ## 原本 URL の無い Markdown
@@ -134,7 +136,7 @@ updated_at: "2026-11-07T18:00:00+09:00"
   値・数式のどちらを採用したか明記し、両方が必要なら両方を含める。
   シート名・行列の見出しを保ち、除外シートと理由を本文冒頭に列挙する。
 - **公開 Web**: ページ本文を読み、ナビゲーションと広告を除く。
-  capture セッションでは 文の行ごとに記載された `capture fetch` コマンドで、文の一時ディレクトリ内の新しいファイルへ原文を取得する。
+  Claude Code の capture セッションでは、行ごとに記載された `capture fetch` コマンドを使い、標準出力の1行目が示すファイルを一時ディレクトリ内で読む。
   その他の環境でシェルを使える場合は `curl -fsSL -- 'https://example.com/page'` などで原文を取得する。
   WebFetch はモデルの要約を返すため使わない。他の取得ツールも全文か確認する。
   読み込み待ちや要約・抜粋だけなら、共通規則に従って別の方法を試す。

@@ -68,7 +68,9 @@ func TestCaptureLaunchErrorAcknowledgesOnlyMatchingChild(t *testing.T) {
 func (h fetchTestTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	w := httptest.NewRecorder()
 	h(w, r)
-	return w.Result(), nil
+	response := w.Result()
+	response.Request = r
+	return response, nil
 }
 
 func BenchmarkBeginCapture(b *testing.B) {
@@ -544,7 +546,7 @@ func TestCaptureRun(t *testing.T) {
 			{"/download", "image/jpeg", ".jpg"}, {"/download", "image/gif", ".gif"},
 			{"/download", "image/webp", ".webp"}, {"/download", "text/markdown", ".md"},
 			{"/download", "text/plain; charset=utf-8", ".txt"},
-			{"/download", "text/html", ".html"}, {"/download", "application/octet-stream", ".raw"},
+			{"/download", "application/octet-stream", ".raw"},
 		} {
 			t.Run(tc.path+tc.mime, func(t *testing.T) {
 				if got := captureFetchExtension("https://example.com"+tc.path, tc.mime); got != tc.ext {
@@ -573,7 +575,8 @@ func TestCaptureRun(t *testing.T) {
 			t.Fatal(err)
 		}
 		commands := captureCommands("'/bin/kioku'", "'/bin/kioku' -C '/p' -n org/a", tmp, lock.Token, []queueRow{{"2026-11-18", original, 0, queueQueued, ""}})
-		if !strings.Contains(commands, "source-001.input.md") || !strings.Contains(commands, "source-001.md") {
+		if !strings.Contains(commands, "source-001.input.md") || !strings.Contains(commands, "source-001.md") ||
+			!strings.Contains(commands, "標準出力の1行目に表示されたファイルを Read で読む") {
 			t.Fatal(commands)
 		}
 	})

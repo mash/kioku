@@ -5,7 +5,7 @@ Bash 呼び出し1回につき、記載どおりの1コマンドだけを実行�
 送信用 Markdown は UTF-8、1 MiB 以下。先頭の YAML frontmatter に source_url、title、fetched_at、updated_at を書く。updated_at と fetched_at はオフセット付きの RFC 3339。原本の更新時刻がなければ取得時刻を使い、本文冒頭に明記する。
 取得元の種類に従う。
 - Artifact の HTTPS URL は Artifact に action: read と取得元の url を渡して最新の本文を読む。特定の公開ファイルを読むときは path に index.html などの Artifact 内のパスを指定する。out_dir は渡さない。version id の先頭の Unix 秒を RFC 3339 に変換し updated_at に使う。list や publish は使わない。時刻形式が分からなければ理由を付けて unsaved とする。
-- その他の HTTPS は公開資料なら capture fetch で全文を読み、fetched_at と、あれば last_modified を使う。要サインインの原本は許可されたコネクターで読み、使えるものがなければ unsaved。source_url は取得元の URL を保持し、GitHub raw に変えない。
+- その他の HTTPS は公開資料なら capture fetch を使う。標準出力の1行目が実際の保存先で、HTML の場合は本文を変換した .md になる。そのファイルを最後まで読む。fetched_at を取得時刻に、last_modified があれば updated_at に、title があれば frontmatter の title に使う。title がなければ本文から付ける。要サインインの原本は許可されたコネクターで読み、使えるものがなければ unsaved。source_url は取得元の URL を保持し、GitHub raw に変えない。
 - tool: は記録した MCP ツールを同じ入力で呼び直す。必要なら同じサーバーの許可された読み取りで本文やメタデータを取り、応答の原本 HTTPS URL と更新時刻を使う。Notion や Linear は応答の url を使う。
 - Google Drive の read_file_content と download_file_content はどちらも入力の fileId を渡して read_file_content で読み、get_file_metadata の viewUrl からクエリを外した値と modifiedTime を使う。download_file_content を呼び直さない。
 - Slack の slack_read_thread は同じ入力で読む。URL がなければ https://slack.com/archives/<channel_id>/p<親メッセージの ts から点を除いた値> を使い、最後の返信の時刻を updated_at にする。URL から再読する場合は channel_id と ts を復元して同じツールで読む。

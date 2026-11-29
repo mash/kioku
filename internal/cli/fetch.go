@@ -123,8 +123,16 @@ func fetchURL(ctx context.Context, transport http.RoundTripper, rawURL, dir, out
 		return errors.New("20 MiB の上限を超えた")
 	}
 	name := parts[len(parts)-1]
-	if filepath.Ext(name) == ".raw" {
-		name = strings.TrimSuffix(name, ".raw") + captureFetchExtension(rawURL, response.Header.Get("Content-Type"))
+	contentType := response.Header.Get("Content-Type")
+	var title string
+	if isCaptureHTML(data, contentType) {
+		data, title, err = captureHTMLToMarkdown(data, contentType, response.Request.URL)
+		if err != nil {
+			return fmt.Errorf("HTML を Markdown に変換: %w", err)
+		}
+		name = strings.TrimSuffix(name, filepath.Ext(name)) + ".md"
+	} else if filepath.Ext(name) == ".raw" {
+		name = strings.TrimSuffix(name, ".raw") + captureFetchExtension(rawURL, contentType)
 	}
 	fd, err := unix.Openat(int(parent.Fd()), name, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
 	if err != nil {
@@ -141,8 +149,19 @@ func fetchURL(ctx context.Context, transport http.RoundTripper, rawURL, dir, out
 		if modified, parseErr := http.ParseTime(response.Header.Get("Last-Modified")); err == nil && parseErr == nil {
 			_, err = fmt.Fprintf(outputs[0], "last_modified: %s\n", modified.UTC().Format(time.RFC3339))
 		}
+		if err == nil && title != "" {
+			_, err = fmt.Fprintf(outputs[0], "title: %s\n", title)
+		}
 	}
 	return err
+}
+
+func isCaptureHTML(data []byte, contentType string) bool {
+	if contentType == "" {
+		contentType = http.DetectContentType(data)
+	}
+	mediaType, _, _ := mime.ParseMediaType(contentType)
+	return mediaType == "text/html" || mediaType == "application/xhtml+xml"
 }
 
 func captureFetchURL(original *url.URL) *url.URL {
@@ -159,7 +178,7 @@ func captureFetchURL(original *url.URL) *url.URL {
 	return u
 }
 
-// captureFetchExtension prefers the source URL over response metadata.
+// captureFetchExtension prefers the source URL over response metadata for non-HTML.
 func captureFetchExtension(rawURL, contentType string) string {
 	u, _ := url.Parse(rawURL)
 	if u != nil {
@@ -185,8 +204,6 @@ func captureFetchExtension(rawURL, contentType string) string {
 		return ".md"
 	case "text/plain":
 		return ".txt"
-	case "text/html":
-		return ".html"
 	}
 	return ".raw"
 }

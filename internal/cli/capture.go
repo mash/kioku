@@ -600,7 +600,7 @@ func captureCommands(command, project, tmp, token string, rows []queueRow) strin
 		fmt.Fprintf(&b, "行 %d: %s\n", i+1, row.Source)
 		if captureNeedsFetch(row.Source) {
 			raw := filepath.Join(tmp, fmt.Sprintf("source-%03d.input%s", i+1, captureFetchExtension(row.Source, "")))
-			fmt.Fprintf(&b, "公開 HTTPS の fetch（出力先は Read で読む）:\n```sh\n%s capture fetch %s --capture-token %s --dir %s --out %s\n```\n", command, src, token, shellQuote(tmp), shellQuote(raw))
+			fmt.Fprintf(&b, "公開 HTTPS の fetch（標準出力の1行目に表示されたファイルを Read で読む）:\n```sh\n%s capture fetch %s --capture-token %s --dir %s --out %s\n```\n", command, src, token, shellQuote(tmp), shellQuote(raw))
 		}
 		path := filepath.Join(tmp, fmt.Sprintf("source-%03d.md", i+1))
 		fmt.Fprintf(&b, "Markdown を %s に Write する。\nput:\n```sh\n%s capture put --capture-token %s --source %s %s\n```\n", path, project, token, src, shellQuote(path))

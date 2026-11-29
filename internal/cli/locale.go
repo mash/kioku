@@ -103,21 +103,6 @@ func (l cliLocale) errorText(err error) string {
 				return prefix + ": " + l.errorText(cause)
 			}
 		}
-		switch raw {
-		case "authentication directory must be a real directory":
-			return l.text("error.auth_dir_type", nil)
-		case "credential origin mismatch":
-			return l.text("error.credential_origin", nil)
-		case "project access lost":
-			return l.text("error.project_access_lost", nil)
-		case "invalid namespace":
-			return l.text("error.invalid_namespace", nil)
-		case "invalid server origin":
-			return l.text("error.invalid_server_origin", nil)
-		}
-		if path, ok := strings.CutPrefix(raw, "expected a regular file: "); ok {
-			return l.text("error.regular_file_expected", messageArgs{"Path": path})
-		}
 		return raw
 	}
 }

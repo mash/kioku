@@ -38,8 +38,9 @@ for (const form of document.querySelectorAll('form[data-view-action]')) {
       if (!response.ok) {
         const error = await response.json();
         const detail = error.error;
-        if (detail && !Object.hasOwn(errors, detail)) status.lang = '';
-        status.textContent = detail ? (Object.hasOwn(errors, detail) ? errors[detail] : detail) : form.dataset.saveFailed;
+        const knownError = detail && Object.hasOwn(errors, detail);
+        if (detail && !knownError) status.lang = '';
+        status.textContent = detail ? (knownError ? errors[detail] : detail) : form.dataset.saveFailed;
         if (version && response.status === 409) form.querySelector('[data-view-conflict]').hidden = false;
         return;
       }

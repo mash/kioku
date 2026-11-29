@@ -23,8 +23,9 @@ for (const form of document.querySelectorAll('form[data-wiki-language]')) {
       }
       if (!response.ok) {
         const {error} = await response.json();
-        if (error && !Object.hasOwn(errors, error)) problem.lang = '';
-        problem.textContent = error ? (Object.hasOwn(errors, error) ? errors[error] : error) : form.dataset.saveFailed;
+        const knownError = error && Object.hasOwn(errors, error);
+        if (error && !knownError) problem.lang = '';
+        problem.textContent = error ? (knownError ? errors[error] : error) : form.dataset.saveFailed;
         return;
       }
       const {wiki_language: tag} = await response.json();

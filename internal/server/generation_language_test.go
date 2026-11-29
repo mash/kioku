@@ -338,7 +338,7 @@ func TestRewriteRunsOnEmptyInboxAndPublishesBeforeViewsForBothRunners(t *testing
 	}
 }
 
-func TestViewUsesRequestLanguageOverrideForBothRunners(t *testing.T) {
+func TestViewPassesLanguageOverrideInstructionsAndPublishesForBothRunners(t *testing.T) {
 	t.Parallel()
 	for _, files := range []bool{false, true} {
 		t.Run(fmt.Sprintf("files=%t", files), func(t *testing.T) {

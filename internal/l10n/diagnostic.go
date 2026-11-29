@@ -214,7 +214,7 @@ func (c *Catalog) LocalizedDiagnostic(lang, raw string) (string, bool) {
 			detail, _ := args["Detail"].(string)
 			args["Detail"] = c.viewDiagnosticDetail(lang, detail)
 		}
-		if text, err := c.Render(lang, key, args); err == nil {
+		if text, err := c.renderDiagnostic(lang, key, args); err == nil {
 			return text, true
 		}
 		return raw, false
@@ -229,7 +229,7 @@ func (c *Catalog) LocalizedDiagnostic(lang, raw string) (string, bool) {
 
 func (c *Catalog) viewDiagnosticDetail(lang, raw string) string {
 	if key, args := viewDiagnosticKey(raw); key != "" {
-		if text, err := c.Render(lang, key, args); err == nil {
+		if text, err := c.renderDiagnostic(lang, key, args); err == nil {
 			return text
 		}
 	}
@@ -260,7 +260,7 @@ func (c *Catalog) renderViewRule(lang, raw string) (string, bool) {
 	if text, ok := c.renderViewContext(lang, path, key, args); ok {
 		return text, true
 	}
-	if text, err := c.Render(lang, key, args); err == nil {
+	if text, err := c.renderDiagnostic(lang, key, args); err == nil {
 		return c.renderViewFileDetail(lang, path, text)
 	}
 	return "", false
@@ -271,13 +271,20 @@ func (c *Catalog) renderViewContext(lang, context, key string, args map[string]a
 	if contextKey == "" {
 		return "", false
 	}
-	text, err := c.Render(lang, key, args)
+	text, err := c.renderDiagnostic(lang, key, args)
 	if err != nil {
 		return "", false
 	}
 	contextArgs["Detail"] = text
 	text, err = c.Render(lang, contextKey, contextArgs)
 	return text, err == nil
+}
+
+func (c *Catalog) renderDiagnostic(lang, key string, args map[string]any) (string, error) {
+	if args["Element"] == ViewNameTooLong {
+		args["Element"] = c.TextOr(lang, "error.view_name_too_long", ViewNameTooLong)
+	}
+	return c.Render(lang, key, args)
 }
 
 func (c *Catalog) renderViewFileDetail(lang, path, detail string) (string, bool) {

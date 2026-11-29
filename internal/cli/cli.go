@@ -288,7 +288,7 @@ func (a *App) dispatch(args []string) error {
 	}
 }
 
-// Creation establishes a project. Settings updates with -n do not bind a directory.
+// Creation establishes a new project; other project operations require pull.
 func allowsUnboundProject(commands []string) bool {
 	switch commands[0] {
 	case "session":
@@ -298,7 +298,7 @@ func allowsUnboundProject(commands []string) bool {
 	case "agent":
 		return len(commands) >= 2 && commands[1] == "login"
 	case "project":
-		return len(commands) >= 2 && (commands[1] == "create" || commands[1] == "join" || commands[1] == "set")
+		return len(commands) >= 2 && (commands[1] == "create" || commands[1] == "join")
 	}
 	return false
 }

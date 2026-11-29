@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -51,7 +50,7 @@ func (a *App) projectLock(name string) (func(), error) {
 
 func lockRegularFile(path string, flags int) (*os.File, error) {
 	if info, err := os.Lstat(path); err == nil && !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("expected a regular file: %s", path)
+		return nil, messageError("error.regular_file_expected", messageArgs{"Path": path})
 	} else if err != nil && (!os.IsNotExist(err) || flags&os.O_CREATE == 0) {
 		return nil, err
 	}

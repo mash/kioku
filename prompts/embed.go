@@ -22,10 +22,6 @@ func DefaultWikiPrompt() string {
 	return string(body)
 }
 
-func ViewSystem() string {
-	return viewSystem
-}
-
 func ViewLanguage(language string) string {
 	return strings.ReplaceAll(viewLanguage, "{{language}}", language)
 }
@@ -34,15 +30,11 @@ func WikiLanguage(language string) string {
 	return strings.ReplaceAll(wikiLanguage, "{{language}}", language)
 }
 
-func WikiRewrite() string {
-	return wikiRewrite
-}
-
 var (
-	viewSystem      = embeddedPrompt("view-agent.system.md")
+	ViewSystem      = embeddedPrompt("view-agent.system.md")
 	viewLanguage    = embeddedPrompt("view-agent.language.md")
 	wikiLanguage    = embeddedPrompt("wiki-agent.language.md")
-	wikiRewrite     = embeddedPrompt("wiki-agent.rewrite.md")
+	WikiRewrite     = embeddedPrompt("wiki-agent.rewrite.md")
 	HookPullPending = embeddedPrompt("hook-pull-pending.txt")
 	HookPullResume  = embeddedPrompt("hook-pull-resume.txt")
 )

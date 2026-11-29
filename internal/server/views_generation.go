@@ -11,7 +11,7 @@ import (
 	"github.com/mash/kioku/prompts"
 )
 
-var viewRunnerSystem = prompts.ViewSystem() + "\n\n" + viewoutput.Rules()
+var viewRunnerSystem = prompts.ViewSystem + "\n\n" + viewoutput.Rules()
 
 func viewRunnerMessage(input, output string, offline bool) string {
 	if offline {

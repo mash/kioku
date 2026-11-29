@@ -140,7 +140,7 @@ func (s *Server) startAgentJob(ctx context.Context, job store.JobRow, deferred .
 	} else {
 		runSpec.System += "\n\n" + prompts.WikiLanguage(language)
 		if job.Data.Rewrite {
-			runSpec.System += "\n\n" + prompts.WikiRewrite()
+			runSpec.System += "\n\n" + prompts.WikiRewrite
 		}
 	}
 	startCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)

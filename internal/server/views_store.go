@@ -35,6 +35,7 @@ func readViewPreset(name string) string {
 }
 
 const wikiViewSlug = "wiki"
+const projectMapTitle = "Project map"
 
 type viewDefinition struct {
 	ID             string     `json:"view_id"`
@@ -113,7 +114,7 @@ func (s *Server) listViewsLocked(ctx context.Context, pid string) ([]viewDefinit
 			return err
 		}
 		if row.Deleting {
-			return fail(404, "project not found")
+			return fail(404, l10n.ProjectNotFound)
 		}
 		p, err := projectProjection(q, row)
 		if err != nil {
@@ -146,7 +147,7 @@ func (s *Server) viewBySlugLocked(ctx context.Context, pid, slug string) (viewDe
 			return err
 		}
 		if p.Deleting {
-			return fail(404, "project not found")
+			return fail(404, l10n.ProjectNotFound)
 		}
 		row, err := q.ViewBySlug(pid, slug)
 		if errors.Is(err, sql.ErrNoRows) && slug == wikiViewSlug {

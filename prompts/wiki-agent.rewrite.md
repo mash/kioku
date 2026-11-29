@@ -1,0 +1,1 @@
+Rewrite every non-source page. Apply inbox additions and removals as instructed and preserve source bodies verbatim. Keep paths, links, IDs, code and quotations. Prepend the new log entry to wiki/log.md. Do not translate existing log entries, and retain the newest 100 entries.

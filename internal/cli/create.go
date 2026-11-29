@@ -9,7 +9,7 @@ import (
 
 func (a *App) createProject(args []string) error {
 	f := a.flags("project create", a.Err)
-	a.localizedDescriptionFlag(f)
+	a.descriptionFlag(f)
 	if err := parseFlags(f, args); err != nil {
 		return err
 	}

@@ -6,15 +6,9 @@ import (
 	"fmt"
 
 	"github.com/mash/kioku/internal/buildinfo"
-	"github.com/mash/kioku/internal/l10n"
 	"github.com/mash/kioku/internal/store"
 	"github.com/mash/kioku/internal/viewoutput"
 	"github.com/mash/kioku/prompts"
-)
-
-const (
-	viewPreviousFailed = l10n.ViewPreviousFailed
-	viewDeleted        = l10n.ViewDeleted
 )
 
 var viewRunnerSystem = prompts.ViewSystem() + "\n\n" + viewoutput.Rules()

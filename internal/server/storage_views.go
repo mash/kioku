@@ -114,7 +114,7 @@ func (o *storageOperations) advanceViews(ctx context.Context, id string) error {
 			v, e := q.View(p.ProjectID, result.ViewID)
 			if errors.Is(e, sql.ErrNoRows) {
 				result.Status = "skipped"
-				result.Error = store.NullableString(viewDeleted)
+				result.Error = store.NullableString(l10n.ViewDeleted)
 				return nil
 			}
 			if e != nil {
@@ -166,7 +166,7 @@ func (o *storageOperations) advanceViews(ctx context.Context, id string) error {
 			}
 			if result.Status == "failed" {
 				for i := g.Next; i < len(p.Data.Views); i++ {
-					if e = setStatus(&p.Data.Views[i], "skipped", viewPreviousFailed); e != nil {
+					if e = setStatus(&p.Data.Views[i], "skipped", l10n.ViewPreviousFailed); e != nil {
 						return e
 					}
 				}

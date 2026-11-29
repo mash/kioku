@@ -564,9 +564,19 @@ func inspectScreenLanguage(t *testing.T, ctx context.Context, tc webScreenCase, 
 	switch tc.name {
 	case "jobs-history":
 		checkScreenText(t, ctx, `document.querySelector('.table-scroll table')?.getAttribute('aria-label')`, screenText(lang, "ジョブ履歴", "Job history"))
-		reasons := screenEval[[]string](t, ctx, `Array.from(document.querySelectorAll('tbody td[lang=""]'), el => el.textContent.trim())`)
-		if want := []string{screenText(lang, "無効な出力: provider error 7", "invalid output: provider error 7"), screenJobReason}; !slices.Equal(reasons, want) {
-			t.Fatalf("unexpected job reasons (including lang): %q, want %q", reasons, want)
+		type jobReason struct {
+			Text string
+			Raw  bool
+		}
+		reasons := screenEval[[]jobReason](t, ctx, `Array.from(document.querySelectorAll('tbody td:last-child'), el => ({
+		  Text: el.textContent.trim(), Raw: el.getAttribute('lang') === ''
+		})).filter(reason => reason.Text !== '—')`)
+		want := []jobReason{
+			{Text: screenText(lang, "無効な出力: provider error 7", "invalid output: provider error 7")},
+			{Text: screenJobReason, Raw: true},
+		}
+		if !slices.Equal(reasons, want) {
+			t.Fatalf("unexpected job reasons (including lang): %+v, want %+v", reasons, want)
 		}
 	case "jobs-empty":
 		checkScreenText(t, ctx, `document.querySelector('main h1 + p')?.textContent.trim()`, screenText(lang, "生成ジョブはまだありません", "No generation jobs yet"))

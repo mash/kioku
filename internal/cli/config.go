@@ -123,7 +123,7 @@ func (a *App) readProjectConfig() (Config, error) {
 
 func (a *App) descriptionFlag(f *flag.FlagSet) {
 	a.description = nil
-	f.Func("description", "project description in projects.json", func(value string) error {
+	f.Func("description", a.text("flag.description", nil), func(value string) error {
 		a.description = &value
 		return nil
 	})

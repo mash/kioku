@@ -14,10 +14,11 @@ import (
 	"syscall"
 	"time"
 	"unicode/utf8"
+
+	"github.com/mash/kioku/prompts"
 )
 
 type sessionHookInput struct {
-	locale    cliLocale
 	SessionID string          `json:"session_id"`
 	Event     string          `json:"hook_event_name"`
 	Source    string          `json:"source"`
@@ -62,7 +63,6 @@ func (a *App) sessionHook(args []string, input io.Reader) error {
 	if !allowedHookEvent(in.Event) {
 		return nil
 	}
-	in.locale = a.cliLocale
 	path, err := sessionPath(in.SessionID)
 	now := time.Now().UTC()
 
@@ -74,12 +74,12 @@ func (a *App) sessionHook(args []string, input io.Reader) error {
 	}
 	s, _ := readSession(path, now)
 	if in.Event == "Stop" || in.Event == "SessionEnd" {
-		return writeHookOutput(a.Out, in.Event, "", stopHook(in, s, now))
+		return writeHookOutput(a.Out, in.Event, "", stopHook(in, s, now, a.cliLocale))
 	}
 	return writeHookOutput(a.Out, in.Event, promptHook(in, s, *prompts, now), "")
 }
 
-func (a *App) sessionStartHook(in sessionHookInput, path, prompts string, now time.Time) error {
+func (a *App) sessionStartHook(in sessionHookInput, path, promptDir string, now time.Time) error {
 	var additionalContext, message string
 	contextPrompt := "hook-start.txt"
 	if in.Source == "compact" || in.Source == "resume" {
@@ -88,15 +88,15 @@ func (a *App) sessionStartHook(in sessionHookInput, path, prompts string, now ti
 			s, _ := readSession(path, now)
 			additionalContext = sessionContext(s)
 			if s != nil && s.LastPullResult == sessionPullNone {
-				additionalContext += " If a background pull is already running, let it finish instead of starting another."
+				additionalContext += " " + prompts.HookPullResume
 			}
 		}
 	}
 	if path != "" {
-		message = sessionStartCapture(in, now)
+		message = sessionStartCapture(in, now, a.cliLocale)
 	}
 	if additionalContext == "" {
-		data, err := os.ReadFile(filepath.Join(prompts, contextPrompt))
+		data, err := os.ReadFile(filepath.Join(promptDir, contextPrompt))
 		if message == "" {
 			if err != nil {
 				return err
@@ -131,8 +131,6 @@ func writeHookOutput(out io.Writer, event, additionalContext, message string) er
 	return json.NewEncoder(out).Encode(result)
 }
 
-const sessionPullPendingContext = "The background pull is still running. wiki/ may be from the previous pull or may not exist yet."
-
 func renderTemplate(text string, vars map[string]string) string {
 	pairs := make([]string, 0, len(vars)*2)
 	for _, key := range sortedKeys(vars) {
@@ -141,14 +139,14 @@ func renderTemplate(text string, vars map[string]string) string {
 	return strings.NewReplacer(pairs...).Replace(text)
 }
 
-func promptTurnContext(prompts string, s *sessionState) string {
-	prompt, _ := readHookPrompt(prompts, "hook-turn.txt")
+func promptTurnContext(promptDir string, s *sessionState) string {
+	prompt, _ := readHookPrompt(promptDir, "hook-turn.txt")
 	exe, _ := os.Executable()
 	line := renderTemplate(prompt, templateVars(exe, s.Server, s.Namespace, s.Path))
 	var suffix string
 	switch s.LastPullResult {
 	case sessionPullNone:
-		suffix = sessionPullPendingContext
+		suffix = prompts.HookPullPending
 	case sessionPullFailure:
 		suffix = sessionPullFailedContext
 	}
@@ -228,7 +226,7 @@ func promptHook(in sessionHookInput, s *sessionState, prompts string, now time.T
 	return header + "\n" + list
 }
 
-func autoSelect(in sessionHookInput, p projectEntry, words []string, prompts string, now time.Time) string {
+func autoSelect(in sessionHookInput, p projectEntry, words []string, promptDir string, now time.Time) string {
 	files, err := readEntryFiles(p.Path)
 	if err != nil {
 		return ""
@@ -237,7 +235,7 @@ func autoSelect(in sessionHookInput, p projectEntry, words []string, prompts str
 	if err != nil {
 		return ""
 	}
-	prompt, err := readHookPrompt(prompts, "hook-trigger.txt")
+	prompt, err := readHookPrompt(promptDir, "hook-trigger.txt")
 	if err != nil || prompt == "" {
 		return ""
 	}
@@ -262,7 +260,7 @@ func autoSelect(in sessionHookInput, p projectEntry, words []string, prompts str
 	}
 	vars := templateVars(exe, p.Server, p.Namespace, p.Path)
 	vars["words"] = strings.Join(words, ", ")
-	turn, _ := readHookPrompt(prompts, "hook-turn.txt")
+	turn, _ := readHookPrompt(promptDir, "hook-turn.txt")
 	tail := renderTemplate(prompt, vars) + "\n" + renderTemplate(turn, vars)
 	if s.LastPullResult == sessionPullFailure {
 		tail += "\n" + sessionPullFailedContext
@@ -271,7 +269,7 @@ func autoSelect(in sessionHookInput, p projectEntry, words []string, prompts str
 		tail = "The background pull is still running. Read " + filepath.Join(p.Path, "wiki/index.md") + " when it appears.\n" + tail
 	} else {
 		if s.LastPullResult == sessionPullNone {
-			tail += "\n" + sessionPullPendingContext
+			tail += "\n" + prompts.HookPullPending
 		}
 		if len(files) == 0 {
 			tail = missingEntryContext(vars["wiki"]) + "\n" + tail
@@ -342,15 +340,15 @@ func startBackgroundPull(in sessionHookInput, p projectEntry, exe string) error 
 	return startProcess(c, 0)
 }
 
-func stopHook(in sessionHookInput, s *sessionState, now time.Time) string {
+func stopHook(in sessionHookInput, s *sessionState, now time.Time, locale cliLocale) string {
 	if s == nil || s.Mode != "local" || !filepath.IsAbs(in.Cwd) {
 		return ""
 	}
 	p := projectEntry{Server: s.Server, Namespace: s.Namespace, Path: s.Path}
-	return projectCaptureNotice(in, p, now)
+	return projectCaptureNotice(in, p, now, locale)
 }
 
-func sessionStartCapture(in sessionHookInput, now time.Time) string {
+func sessionStartCapture(in sessionHookInput, now time.Time, locale cliLocale) string {
 	authDir, err := defaultAuthDir()
 	if err != nil {
 		return ""
@@ -362,13 +360,13 @@ func sessionStartCapture(in sessionHookInput, now time.Time) string {
 	messages := make([]string, len(catalog.Projects))
 	var launches sync.WaitGroup
 	for i, p := range catalog.Projects {
-		launches.Go(func() { messages[i] = projectCaptureNotice(in, p, now) })
+		launches.Go(func() { messages[i] = projectCaptureNotice(in, p, now, locale) })
 	}
 	launches.Wait()
 	return strings.Join(slices.DeleteFunc(messages, func(s string) bool { return s == "" }), "\n")
 }
 
-func projectCaptureNotice(in sessionHookInput, p projectEntry, now time.Time) string {
+func projectCaptureNotice(in sessionHookInput, p projectEntry, now time.Time, locale cliLocale) string {
 	a := &App{Dir: p.Path}
 	queued, failed, err := readHookQueueCounts(a.queuePath())
 	if err != nil {
@@ -410,10 +408,10 @@ func projectCaptureNotice(in sessionHookInput, p projectEntry, now time.Time) st
 		}
 	}
 	if launchFailed {
-		messages = append(messages, in.locale.text("hook.capture_launch_failed", messageArgs{"Namespace": p.Namespace, "Path": shellQuote(p.Path)}))
+		messages = append(messages, locale.text("hook.capture_launch_failed", messageArgs{"Namespace": p.Namespace, "Path": shellQuote(p.Path)}))
 	}
 	if failed != 0 {
-		messages = append(messages, in.locale.text("hook.capture_unsaved", messageArgs{"Namespace": p.Namespace, "Count": failed, "Path": shellQuote(p.Path)}))
+		messages = append(messages, locale.text("hook.capture_unsaved", messageArgs{"Namespace": p.Namespace, "Count": failed, "Path": shellQuote(p.Path)}))
 	}
 	return strings.Join(messages, "\n")
 }

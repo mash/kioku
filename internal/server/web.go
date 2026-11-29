@@ -35,7 +35,7 @@ func headerFor(r *http.Request, uid string) pageHeader {
 		target = "/"
 	}
 	header := pageHeader{LoggedIn: uid != "", LoginURL: "/?return=" + url.QueryEscape(target)}
-	if (r.Method == http.MethodGet || r.Method == http.MethodHead) && languagePagePattern(r.Pattern) && languagePagePath(r.URL.Path) {
+	if (r.Method == http.MethodGet || r.Method == http.MethodHead) && languagePagePattern(r.Pattern) {
 		uri := r.URL.RequestURI()
 		if l10n.ReturnPath(uri, languagePagePath) == uri {
 			header.OtherLanguage = l10n.Japanese

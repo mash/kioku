@@ -1,6 +1,7 @@
 package l10n
 
 import (
+	"fmt"
 	"testing"
 )
 
@@ -8,7 +9,7 @@ func TestMachineErrorsStayEnglishAndHumanSurfacesPreserveRawDetails(t *testing.T
 	if got := ViewSettingsChanged; got != "View settings changed while you were editing" {
 		t.Errorf("A7 conflict = %q", got)
 	}
-	if got := ViewRequiredFile("index.html"); got != "index.html: required file is empty or missing" {
+	if got := fmt.Sprintf(ViewRequiredFileFormat, "index.html"); got != "index.html: required file is empty or missing" {
 		t.Errorf("A7 required file = %q", got)
 	}
 	if InvalidJSON != "invalid JSON or request exceeds 16 MiB" ||
@@ -22,19 +23,30 @@ func TestMachineErrorsStayEnglishAndHumanSurfacesPreserveRawDetails(t *testing.T
 	for _, tc := range []struct{ raw, want string }{
 		{"invalid output", "無効な出力"},
 		{"invalid output: provider error 7", "無効な出力: provider error 7"},
+		{"invalid output: index.html: required file is empty or missing", "無効な出力: index.html: 必須ファイルが空か、存在しません"},
+		{"invalid output: assets/資料.txt: UTF-8 is required", "無効な出力: assets/資料.txt: UTF-8 が必要です"},
+		{"invalid output: internal server error", "無効な出力: internal server error"},
+		{`invalid output: index.html: style attribute on img: disallowed CSS (function "url")`, `無効な出力: index.html: img の style 属性: 許可されていない CSS です（関数 "url"）`},
 		{"invalid output: <path>: provider error\n2", "無効な出力: <path>: provider error\n2"},
 		{"invalid output: ", "invalid output: "},
 		{"invalid outputted: provider error 7", "invalid outputted: provider error 7"},
 		{"invalid output:provider error 7", "invalid output:provider error 7"},
 		{"以前に保存したエラー", "以前に保存したエラー"},
 		{"external: invalid output", "external: invalid output"},
-		{"index.html: required file is empty or missing", "index.html: 必須のファイルが空か存在しません"},
-		{"dir/a: b.html: required file is empty or missing", "dir/a: b.html: 必須のファイルが空か存在しません"},
+		{"index.html: required file is empty or missing", "index.html: 必須ファイルが空か、存在しません"},
+		{"dir/a: b.html: required file is empty or missing", "dir/a: b.html: 必須ファイルが空か、存在しません"},
 		{"index.html: required file is empty or missing elsewhere", "index.html: required file is empty or missing elsewhere"},
-		{ViewSettingsChanged, ViewSettingsChanged},
-		{`assets/ui.css: disallowed CSS (rule "@import")`, `assets/ui.css: 許可されていない CSS（規則 "@import"）`},
-		{`index.html: style attribute on img: disallowed CSS (function "url")`, `index.html: img の style 属性: 許可されていない CSS（関数 "url"）`},
-		{ViewTimedOut + " · invalid output: 外部の詳細", "View の生成が時間切れになりました · 無効な出力: 外部の詳細"},
+		{ViewSettingsChanged, "編集中に View の設定が更新されました"},
+		{LoginRequired, "ログインが必要です"},
+		{ProjectNotFound, "プロジェクトが見つかりません"},
+		{ProjectDeleting, "プロジェクトを削除中です"},
+		{AgentDenied, "agent の認証情報ではこの操作は許可されていません"},
+		{OrganizationNotFound, "組織が見つからないか、組織のオーナー権限がありません"},
+		{ProjectNameConflict, "同じ名前のプロジェクトがすでにあります"},
+		{`assets/ui.css: disallowed CSS (rule "@import")`, `assets/ui.css: 許可されていない CSS です（規則 "@import"）`},
+		{`index.html: style attribute on img: disallowed CSS (function "url")`, `index.html: img の style 属性: 許可されていない CSS です（関数 "url"）`},
+		{ViewTimedOut + " · invalid output: 外部の詳細", "View の生成がタイムアウトしました · 無効な出力: 外部の詳細"},
+		{ViewTimedOut + " · invalid output: index.html: required file is empty or missing", "View の生成がタイムアウトしました · 無効な出力: index.html: 必須ファイルが空か、存在しません"},
 	} {
 		if got := catalog.Diagnostic("ja", tc.raw); got != tc.want {
 			t.Errorf("Diagnostic(ja, %q) = %q; want %q", tc.raw, got, tc.want)

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -177,7 +178,7 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request, uid strin
 		if req.Organization == "" {
 			org, e = personalOrg(q, uid)
 			if e == nil && !org.Owners[uid] {
-				return fail(404, "organization not found or owner permission required")
+				return fail(404, l10n.OrganizationNotFound)
 			}
 
 		} else {
@@ -197,7 +198,7 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request, uid strin
 		}
 		row.OrgID = org.ID
 		if _, e = q.ProjectBySlug(org.ID, row.Slug); e == nil {
-			return fail(409, "project name is already in use in this organization")
+			return fail(409, l10n.ProjectNameConflict)
 		} else if !errors.Is(e, sql.ErrNoRows) {
 			return e
 		}
@@ -217,6 +218,30 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request, uid strin
 	}
 	jsonOut(w, 201, result)
 	return nil
+}
+
+func (s *Server) wrapProjectLanguage() http.HandlerFunc {
+	handle := s.wrap(s.updateProjectLanguage, true)
+	return func(w http.ResponseWriter, r *http.Request) {
+		if header := r.Header.Get("Authorization"); header != "" {
+			token, ok := strings.CutPrefix(header, "Bearer ")
+			if !ok || strings.TrimSpace(token) == "" {
+				writeError(w, fail(401, l10n.LoginRequired))
+				return
+			}
+		}
+		key, principal, err := s.session(r)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		// Reject agent and job credentials before wrap resolves the namespace.
+		if err := s.authorizeAgent(r, principal); err != nil {
+			writeError(w, err)
+			return
+		}
+		handle(w, r.WithContext(context.WithValue(r.Context(), authContextKey{}, requestIdentity{key: key, principal: principal})))
+	}
 }
 
 func (s *Server) updateProjectLanguage(w http.ResponseWriter, r *http.Request, uid string) error {
@@ -275,7 +300,7 @@ func (s *Server) updateProjectLanguage(w http.ResponseWriter, r *http.Request, u
 }
 
 func seedSQLViews(q *store.Queries, p store.ProjectRow) error {
-	title, prompt, status := webText(l10n.English, "view.project_map"), projectMapRequest, "pending"
+	title, prompt, status := projectMapTitle, projectMapRequest, "pending"
 	return q.PutView(store.ViewRow{ProjectID: p.ID, ID: "vw_" + auth.Hash(p.ID + "/project-map")[:20], Slug: "project-map", CreatedAt: &p.Created, Data: store.ViewData{Title: &title, Prompt: &prompt, Status: &status}})
 }
 func (s *Server) members(w http.ResponseWriter, r *http.Request, uid string) error {
@@ -392,13 +417,13 @@ func (s *Server) join(w http.ResponseWriter, r *http.Request, uid string) error 
 		}
 		p, e := q.Project(inv.ProjectID)
 		if errors.Is(e, sql.ErrNoRows) {
-			return fail(404, "project not found")
+			return fail(404, l10n.ProjectNotFound)
 		}
 		if e != nil {
 			return e
 		}
 		if p.Deleting {
-			return fail(409, "project deletion is in progress")
+			return fail(409, l10n.ProjectDeleting)
 		}
 		if _, e = q.ProjectRole(p.ID, uid); errors.Is(e, sql.ErrNoRows) {
 			if e = q.PutProjectMember(p.ID, uid, "member"); e != nil {

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mash/kioku/internal/l10n"
 	"github.com/mash/kioku/internal/model"
 	"github.com/mash/kioku/internal/runner/claudemanaged/fake"
 	"github.com/mash/kioku/internal/store"
@@ -358,7 +359,7 @@ func TestViewRegenerationKeepsThePreviousResultUntilSourceRemoval(t *testing.T) 
 	completeTestViewTask(t, f, ma, child, "<h1>Deleted View</h1>", 50)
 	advance(parent)
 	deleted := storedJob(t, f, parent.ID)
-	if len(deleted.Views) != 1 || deleted.Views[0].ViewID != initial.ID || deleted.Views[0].Status != "skipped" || deleted.Views[0].Error != viewDeleted {
+	if len(deleted.Views) != 1 || deleted.Views[0].ViewID != initial.ID || deleted.Views[0].Status != "skipped" || deleted.Views[0].Error != l10n.ViewDeleted {
 		t.Fatalf("late result for deleted View: %+v", deleted.Views)
 	}
 	if v := detail(); v.Status != "pending" || v.ID == initial.ID || v.JobID != "" {
@@ -485,7 +486,7 @@ func TestViewGenerationStopsAfterFailure(t *testing.T) {
 			if err := f.stateStore.Write(context.Background(), func(st *store.Queries) error {
 				child.Status, child.Error = "failed", "test failure"
 				if scenario == "skipped-deleted" {
-					child.Status, child.Error = "skipped", viewDeleted
+					child.Status, child.Error = "skipped", l10n.ViewDeleted
 				}
 				child.Run.CleanupComplete = true
 				fixtureJobsPut(t, st, child.ID, child)
@@ -519,7 +520,7 @@ func TestViewGenerationStopsAfterFailure(t *testing.T) {
 			}
 			parent = storedJob(t, f, parent.ID)
 			if scenario == "skipped-deleted" || scenario == "failed-deleted" {
-				if parent.Views[0].Status != "skipped" || parent.Views[0].Error != viewDeleted || parent.Views[1].Status != "running" || parent.ViewGeneration == nil {
+				if parent.Views[0].Status != "skipped" || parent.Views[0].Error != l10n.ViewDeleted || parent.Views[1].Status != "running" || parent.ViewGeneration == nil {
 					t.Fatal(parent)
 				}
 				next := startTestGeneration(t, f, parent.ViewGeneration.ChildID)
@@ -534,16 +535,16 @@ func TestViewGenerationStopsAfterFailure(t *testing.T) {
 			}
 			for _, result := range parent.Views[1:] {
 				if scenario == "remaining-deleted" && result.Slug == "b-map" {
-					if result.Status != "skipped" || result.Error != viewDeleted {
+					if result.Status != "skipped" || result.Error != l10n.ViewDeleted {
 						t.Fatal(result)
 					}
 					continue
 				}
-				if result.Status != "skipped" || result.Error != viewPreviousFailed {
+				if result.Status != "skipped" || result.Error != l10n.ViewPreviousFailed {
 					t.Fatal(result)
 				}
 				var view viewDefinition
-				if code := f.request("GET", api+result.Slug, token, nil, &view); code != 200 || view.Status != "skipped" || view.Error != viewPreviousFailed {
+				if code := f.request("GET", api+result.Slug, token, nil, &view); code != 200 || view.Status != "skipped" || view.Error != l10n.ViewPreviousFailed {
 					t.Fatalf("view: %d %+v", code, view)
 				}
 			}

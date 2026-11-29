@@ -253,7 +253,7 @@ func (s *Server) finalizeAgentJobLocked(ctx context.Context, job store.JobRow, s
 		}
 		err = s.storage.publishView(ctx, job.ID, bundle)
 		if errors.Is(err, sql.ErrNoRows) {
-			if err = s.storage.finishView(ctx, job.ID, "skipped", viewDeleted); err != nil {
+			if err = s.storage.finishView(ctx, job.ID, "skipped", l10n.ViewDeleted); err != nil {
 				return err
 			}
 		} else if err != nil {

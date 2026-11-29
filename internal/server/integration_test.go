@@ -16,6 +16,7 @@ import (
 
 	"github.com/mash/kioku/internal/auth"
 	"github.com/mash/kioku/internal/blob/local"
+	"github.com/mash/kioku/internal/l10n"
 	"github.com/mash/kioku/internal/model"
 	"github.com/mash/kioku/internal/runner/claudemanaged"
 	"github.com/mash/kioku/internal/runner/claudemanaged/fake"
@@ -153,7 +154,7 @@ func (f *fixture) login(email string) string {
 			if taken {
 				slug = "user-" + auth.Hash(email)[:12]
 			}
-			if err := createAccount(st, uid, slug, email, strings.Split(email, "@")[0], now); err != nil {
+			if err := createAccount(st, uid, slug, email, strings.Split(email, "@")[0], now, l10n.English); err != nil {
 				return err
 			}
 			if err := st.PutIdentity(uid, "google", uid); err != nil {

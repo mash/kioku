@@ -283,6 +283,15 @@ func TestMachineErrorsStayEnglishAndHumanSurfacesPreserveRawDetails(t *testing.T
 			_, _ = fmt.Fprint(w, `{"error":"View settings changed while you were editing"}`)
 			return
 		}
+		if strings.HasSuffix(r.URL.Path, "/generate") {
+			w.WriteHeader(http.StatusAccepted)
+			_, _ = fmt.Fprint(w, `{"id":"job","status":"completed","wiki_status":"completed","views":[{"slug":"map","status":"failed","error":"invalid output: index.html: required file is empty or missing"}]}`)
+			return
+		}
+		if strings.HasSuffix(r.URL.Path, "/snapshot") {
+			_, _ = fmt.Fprint(w, `{"revision":"published","files":{}}`)
+			return
+		}
 		_, _ = fmt.Fprintf(w, `{"id":"job","status":"failed","wiki_status":"failed","error":%q}`, raw)
 	}))
 	defer server.Close()
@@ -307,8 +316,12 @@ func TestMachineErrorsStayEnglishAndHumanSurfacesPreserveRawDetails(t *testing.T
 		t.Fatalf("wait stdout=%q stderr=%q err=%v", out, stderr, err)
 	}
 	out, stderr, err = runProjectCLI("-C", dir, "view", "list")
-	if err == nil || out != "" || stderr != "" || !strings.Contains(err.Error(), "View 設定") {
-		t.Fatalf("view stdout=%q stderr=%q err=%v", out, stderr, err)
+	if err == nil || out != "" || stderr != "" || !strings.Contains(err.Error(), "編集中に View の設定が更新されました") {
+		t.Errorf("view stdout=%q stderr=%q err=%v", out, stderr, err)
+	}
+	out, stderr, err = runProjectCLI("-C", dir, "generate", "--wait")
+	if err != nil || stderr != "" || !strings.Contains(out, "無効な出力: index.html: 必須ファイルが空か、存在しません") {
+		t.Errorf("generate stdout=%q stderr=%q err=%v", out, stderr, err)
 	}
 }
 

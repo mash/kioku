@@ -133,13 +133,14 @@ func (s *Server) startAgentJob(ctx context.Context, job store.JobRow, deferred .
 		runSpec.FirstMessage = s.Config.Prompts.User(vars)
 		runSpec.System = s.Config.Prompts.System()
 	}
+	language := l10n.EnglishLanguageLabel(spec.Language)
 	if job.ParentID != nil {
-		runSpec.System = viewRunnerSystem + "\n\nDefault output language: " + l10n.EnglishLanguageLabel(spec.Language) + ". Use the language in VIEW.md if it specifies one. Apply this to human-readable text in HTML, summary.md and data.json. Do not translate keys or IDs."
+		runSpec.System = viewRunnerSystem + "\n\n" + prompts.ViewLanguage(language)
 		runSpec.FirstMessage = viewRunnerMessage(vars.InputURL, vars.OutputURL, offline)
 	} else {
-		runSpec.System += "\n\nWrite the Wiki in " + l10n.EnglishLanguageLabel(spec.Language) + ", even if WIKI.md requests another language."
+		runSpec.System += "\n\n" + prompts.WikiLanguage(language)
 		if job.Data.Rewrite {
-			runSpec.System += "\n\nRewrite every non-source page. Apply inbox additions and removals as instructed and preserve source bodies verbatim. Keep paths, links, IDs, code and quotations. Prepend the new log entry to wiki/log.md. Do not translate existing log entries, and retain the newest 100 entries."
+			runSpec.System += "\n\n" + prompts.WikiRewrite()
 		}
 	}
 	startCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)

@@ -9,7 +9,7 @@ func (a *App) join(args []string) error {
 		return messageError("project.join_with_namespace", nil)
 	}
 	f := a.flags("project join", a.Err)
-	a.localizedDescriptionFlag(f)
+	a.descriptionFlag(f)
 	if err := parseFlags(f, args); err != nil {
 		return err
 	}

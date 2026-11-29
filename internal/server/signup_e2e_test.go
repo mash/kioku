@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/mash/kioku/internal/auth"
+	"github.com/mash/kioku/internal/l10n"
 	"github.com/mash/kioku/internal/store"
 )
 
@@ -161,7 +162,7 @@ func TestE2ESignupGitHub(t *testing.T) {
 				e.expect(e.submitSignup(e.signupCallback("google", "alice"), ""), 303, nil)
 			case "github-only":
 				if err := e.db.Write(t.Context(), func(q *store.Queries) error {
-					if err := createAccount(q, "registered", "alice", email, "Alice", 1); err != nil {
+					if err := createAccount(q, "registered", "alice", email, "Alice", 1, l10n.English); err != nil {
 						return err
 					}
 					return q.PutIdentity("registered", "github", "123")

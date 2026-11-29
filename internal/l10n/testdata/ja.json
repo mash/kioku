@@ -1,13 +1,4 @@
 {
   "hello": "こんにちは",
-  "reordered": "{{.Reason}}（{{.Path}}）",
-  "error.invalid_output": "無効な出力",
-  "error.invalid_output_detail": "無効な出力: {{.Detail}}",
-  "error.view_required_file": "{{.Path}}: 必須のファイルが空か存在しません",
-  "error.view_css_rule": "許可されていない CSS（規則 {{.Rule}}）",
-  "error.view_css_function": "許可されていない CSS（関数 {{.Function}}）",
-  "error.view_file_detail": "{{.Path}}: {{.Detail}}",
-  "error.view_style_attribute": "{{.Element}} の style 属性: {{.Detail}}",
-  "error.with_invalid_output": "{{.Reason}} · 無効な出力: {{.Detail}}",
-  "error.view_timed_out": "View の生成が時間切れになりました"
+  "reordered": "{{.Reason}}（{{.Path}}）"
 }

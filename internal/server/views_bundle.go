@@ -278,7 +278,7 @@ func (e viewProblem) Unwrap() error { return e.cause }
 func validateViewEntries(files map[string][]byte) (*viewBundle, error) {
 	entry, ok := files["index.html"]
 	if !ok || len(bytes.TrimSpace(entry)) == 0 {
-		return nil, viewProblem{errViewEntry, l10n.ViewRequiredFile("index.html")}
+		return nil, viewProblem{errViewEntry, fmt.Sprintf(l10n.ViewRequiredFileFormat, "index.html")}
 	}
 	for _, name := range viewTextPaths {
 		body, exists := files[name]

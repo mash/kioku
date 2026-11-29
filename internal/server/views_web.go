@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/mash/kioku/internal/l10n"
 	"github.com/mash/kioku/internal/model"
 	"github.com/mash/kioku/internal/store"
 )
@@ -44,10 +45,10 @@ func webStatus(lang, prefix, status string) string {
 }
 
 func makeViewPageItem(lang string, v viewDefinition) viewPageItem {
-	text, localized := webCatalog.LocalizedDiagnostic(lang, v.Error)
+	text, raw := webDiagnostic(lang, v.Error)
 	return viewPageItem{
 		Slug: v.Slug, Title: v.Title, Status: webStatus(lang, "view.status.", v.Status),
-		Error: text, GeneratedAt: v.GeneratedAt, RawError: text != "" && !localized,
+		Error: text, GeneratedAt: v.GeneratedAt, RawError: raw,
 	}
 }
 
@@ -84,7 +85,7 @@ func (s *Server) viewPage(w http.ResponseWriter, r *http.Request, uid string) er
 		return err
 	}
 	if current.ID != p.ID {
-		return fail(404, "project not found")
+		return fail(404, l10n.ProjectNotFound)
 	}
 	v, err := s.viewBySlugLocked(ctx, current.ID, r.PathValue("view"))
 	if err != nil {

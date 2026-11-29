@@ -75,7 +75,7 @@ func (s *Server) queueGeneration(q *store.Queries, p store.ProjectRow, uid, agen
 	if budget == 0 {
 		budget = s.Config.AgentMaxSessionCents
 	}
-	job := store.JobRow{ID: auth.Token()[:20], Kind: "generate", ProjectID: p.ID, Status: "queued", Created: now.UnixMilli(), Data: store.JobData{UserID: uid, AgentID: store.NullableString(agentID), AgentBudgetCents: budget, Automatic: automatic, WikiLanguage: p.Data.WikiLanguage, Rewrite: rewrite && !automatic, WikiStatus: store.NullableString("pending"), Views: []store.ViewResultData{}}}
+	job := store.JobRow{ID: auth.Token()[:20], Kind: "generate", ProjectID: p.ID, Status: "queued", Created: now.UnixMilli(), Data: store.JobData{UserID: uid, AgentID: store.NullableString(agentID), AgentBudgetCents: budget, Automatic: automatic, WikiLanguage: p.Data.WikiLanguage, Rewrite: rewrite, WikiStatus: store.NullableString("pending"), Views: []store.ViewResultData{}}}
 	_, pending, err := q.ProjectCounts(p.ID)
 	if err != nil {
 		return job, err

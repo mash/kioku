@@ -2,6 +2,7 @@ package l10n
 
 import (
 	"bytes"
+	"embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -23,6 +24,17 @@ type catalogEntry struct {
 type Catalog struct {
 	messages map[string]map[string]catalogEntry
 }
+
+//go:embed locales/*.json
+var diagnosticFiles embed.FS
+
+var diagnosticCatalog = func() *Catalog {
+	c, err := LoadCatalog(diagnosticFiles, "locales")
+	if err != nil {
+		panic(err)
+	}
+	return c
+}()
 
 // LoadCatalog reads en.json and ja.json from dir in files, including an embed.FS.
 // Each JSON object maps keys to plain text with optional named {{.Argument}} placeholders.
@@ -86,9 +98,12 @@ func sameArguments(a, b map[string]bool) bool {
 	return true
 }
 
-// Render substitutes named arguments and returns plain text for the caller to display.
+// Render substitutes named arguments in an application message or a shared diagnostic.
 func (c *Catalog) Render(lang, key string, args map[string]any) (string, error) {
 	entry, ok := c.messages[lang][key]
+	if !ok {
+		entry, ok = diagnosticCatalog.messages[lang][key]
+	}
 	if !ok {
 		return "", fmt.Errorf("missing dictionary entry %s/%s", lang, key)
 	}

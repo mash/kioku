@@ -12,7 +12,7 @@ func (a *App) pull() error { return a.pullCommand(nil) }
 
 func (a *App) pullCommand(args []string) (resultErr error) {
 	f := a.flags("pull", a.Err)
-	a.localizedDescriptionFlag(f)
+	a.descriptionFlag(f)
 	if err := parseFlags(f, args); err != nil {
 		return err
 	}

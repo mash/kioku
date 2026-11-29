@@ -1,5 +1,5 @@
 // Package prompts loads and validates server prompt templates.
-// Hook files are not embedded; only capture-run.txt is embedded for CLI capture sessions.
+// The CLI embeds the hook fragments it appends to the plugin's own prompts.
 package prompts
 
 import (
@@ -8,6 +8,7 @@ import (
 )
 
 //go:embed wiki-agent.system.md wiki-agent.user.md wiki-agent.default-prompt.md mcp-server.yaml view-agent.system.md
+//go:embed view-agent.language.md wiki-agent.language.md wiki-agent.rewrite.md hook-pull-pending.txt hook-pull-resume.txt
 var defaults embed.FS
 
 // OutputRules is checked against the default system prompt.
@@ -22,7 +23,28 @@ func DefaultWikiPrompt() string {
 }
 
 func ViewSystem() string {
-	body, _ := defaults.ReadFile("view-agent.system.md")
+	return embeddedPrompt("view-agent.system.md")
+}
+
+func ViewLanguage(language string) string {
+	return strings.ReplaceAll(embeddedPrompt("view-agent.language.md"), "{{language}}", language)
+}
+
+func WikiLanguage(language string) string {
+	return strings.ReplaceAll(embeddedPrompt("wiki-agent.language.md"), "{{language}}", language)
+}
+
+func WikiRewrite() string {
+	return embeddedPrompt("wiki-agent.rewrite.md")
+}
+
+var (
+	HookPullPending = embeddedPrompt("hook-pull-pending.txt")
+	HookPullResume  = embeddedPrompt("hook-pull-resume.txt")
+)
+
+func embeddedPrompt(name string) string {
+	body, _ := defaults.ReadFile(name)
 	return strings.TrimSpace(string(body))
 }
 

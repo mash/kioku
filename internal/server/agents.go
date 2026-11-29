@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"sort"
 
+	"github.com/mash/kioku/internal/l10n"
 	"github.com/mash/kioku/internal/store"
 )
 
@@ -26,7 +27,7 @@ func (s *Server) authorizeAgent(r *http.Request, principal authenticatedSession)
 		return nil
 	}
 	if pid := r.PathValue("project"); pid != "" && pid != principal.ProjectID {
-		return fail(404, "project not found")
+		return fail(404, l10n.ProjectNotFound)
 	}
 	switch r.Pattern {
 	case "GET /api/me", "GET /api/projects", "POST /api/logout", "GET /api/projects/{org}/{slug}/snapshot", "GET /api/projects/{org}/{slug}/views", "GET /api/projects/{org}/{slug}/views/{view}", "GET /api/projects/{org}/{slug}/jobs/{job}", "GET /api/projects/{org}/{slug}/usage":
@@ -36,7 +37,7 @@ func (s *Server) authorizeAgent(r *http.Request, principal authenticatedSession)
 			return nil
 		}
 	}
-	return fail(403, "agent credential does not permit this operation")
+	return fail(403, l10n.AgentDenied)
 }
 func publicAgent(row store.SessionRow, data store.AgentSessionData) map[string]any {
 	return map[string]any{"id": store.ValueString(data.AgentID), "issuer_id": row.UserID, "name": data.Name, "role": store.ValueString(data.Role), "created": creationDate(row.Created), "expires": storageDate(row.Expires)}

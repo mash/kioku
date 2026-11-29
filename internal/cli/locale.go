@@ -60,20 +60,6 @@ func (l cliLocale) diagnostic(raw string) string {
 	if l.uiLanguage() == l10n.English {
 		return raw
 	}
-	switch raw {
-	case "login required":
-		return l.text("api.login_required", nil)
-	case "project not found":
-		return l.text("api.project_not_found", nil)
-	case "project deletion is in progress":
-		return l.text("api.project_deleting", nil)
-	case "agent credential does not permit this operation":
-		return l.text("api.agent_denied", nil)
-	case "organization not found or owner permission required":
-		return l.text("api.organization_not_found", nil)
-	case "project name is already in use in this organization":
-		return l.text("api.project_name_conflict", nil)
-	}
 	return cliCatalog.Diagnostic(l.uiLanguage(), raw)
 }
 

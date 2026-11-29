@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 
+	"github.com/mash/kioku/internal/l10n"
 	"github.com/mash/kioku/internal/store"
 )
 
@@ -14,7 +15,7 @@ func (s *Server) checkDeleteOwner(pid, uid string) error {
 func deleteOwner(q *store.Queries, pid, uid string) error {
 	role, err := q.ProjectRole(pid, uid)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && role != "owner" {
-		return fail(404, "project not found")
+		return fail(404, l10n.ProjectNotFound)
 	}
 	if err != nil {
 		return err

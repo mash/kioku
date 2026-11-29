@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mash/kioku/internal/auth"
+	"github.com/mash/kioku/internal/l10n"
 	"github.com/mash/kioku/internal/model"
 	"github.com/mash/kioku/internal/store"
 )
@@ -50,14 +51,14 @@ func projectSlug(name string) string {
 func orgOwner(q *store.Queries, slug, uid string) (model.Organization, error) {
 	row, err := q.OrganizationBySlug(slug)
 	if errors.Is(err, sql.ErrNoRows) {
-		return model.Organization{}, fail(404, "organization not found or owner permission required")
+		return model.Organization{}, fail(404, l10n.OrganizationNotFound)
 	}
 	if err != nil {
 		return model.Organization{}, err
 	}
 	org, err := organizationProjection(q, row)
 	if err == nil && !org.Owners[uid] {
-		return model.Organization{}, fail(404, "organization not found or owner permission required")
+		return model.Organization{}, fail(404, l10n.OrganizationNotFound)
 	}
 	return org, err
 }
@@ -146,14 +147,14 @@ func (s *Server) organizations(w http.ResponseWriter, r *http.Request, uid strin
 func namespaceProject(q *store.Queries, orgSlug, slug, uid string, allowDeleting ...bool) (model.Project, error) {
 	org, err := q.OrganizationBySlug(orgSlug)
 	if errors.Is(err, sql.ErrNoRows) {
-		return model.Project{}, fail(404, "project not found")
+		return model.Project{}, fail(404, l10n.ProjectNotFound)
 	}
 	if err != nil {
 		return model.Project{}, err
 	}
 	p, err := q.ProjectBySlug(org.ID, slug)
 	if errors.Is(err, sql.ErrNoRows) {
-		return model.Project{}, fail(404, "project not found")
+		return model.Project{}, fail(404, l10n.ProjectNotFound)
 	}
 	if err != nil {
 		return model.Project{}, err

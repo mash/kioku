@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/mash/kioku/internal/l10n"
 	"github.com/mash/kioku/internal/model"
 	"github.com/mash/kioku/internal/store"
 	"github.com/mash/kioku/internal/wiki"
@@ -273,7 +274,7 @@ func (s *Server) lockConnectorProject(ctx context.Context, key, namespace string
 	}
 	current, err := resolve()
 	if err == nil && current.ID != p.ID {
-		err = fail(404, "project not found")
+		err = fail(404, l10n.ProjectNotFound)
 	}
 	if err != nil {
 		unlock()
@@ -406,7 +407,7 @@ func (s *Server) mcpSourcePut(ctx context.Context, key, namespace string, req mo
 			return err
 		}
 		if p.ID != project.ID || user != uid {
-			return fail(404, "project not found")
+			return fail(404, l10n.ProjectNotFound)
 		}
 		return nil
 	}, audit: func(q *store.Queries) error {

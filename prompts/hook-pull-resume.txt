@@ -1,0 +1,1 @@
+If a background pull is already running, let it finish instead of starting another.

@@ -57,13 +57,7 @@ func signupPage(w http.ResponseWriter, r *http.Request, status int, csrf, slug, 
 		w.Header().Set("Content-Security-Policy", pageCSP+" "+loopbackOrigin)
 	}
 	lang := requestLanguage(r)
-	var problem string
-	if problemKey != "" {
-		problem = problemKey
-		if text, err := webCatalog.Render(lang, problemKey, nil); err == nil {
-			problem = text
-		}
-	}
+	problem := webStatus(lang, "", problemKey)
 	return renderStatus(w, r, status, webText(lang, "signup.title"), struct{ CSRF, Slug, Error string }{csrf, slug, problem}, signupTemplate)
 }
 
@@ -153,13 +147,9 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request, _ string) error 
 	return s.finishOAuth(w, r, completed, data.ReturnPath)
 }
 
-func createAccount(q *store.Queries, uid, slug, email, name string, created int64, language ...string) error {
-	tag := l10n.English
-	if len(language) > 0 {
-		tag = language[0]
-	}
+func createAccount(q *store.Queries, uid, slug, email, name string, created int64, language string) error {
 	org := store.OrganizationRow{ID: auth.Token()[:20], Slug: slug, Data: store.OrganizationData{Name: "Personal projects", Created: created}}
-	general := store.ProjectRow{ID: auth.Token()[:20], OrgID: org.ID, Slug: store.GeneralProjectSlug, Created: created, Data: store.ProjectData{Name: "General", WikiLanguage: tag}}
+	general := store.ProjectRow{ID: auth.Token()[:20], OrgID: org.ID, Slug: store.GeneralProjectSlug, Created: created, Data: store.ProjectData{Name: "General", WikiLanguage: language}}
 	if err := q.PutOrganization(org); err != nil {
 		return err
 	}

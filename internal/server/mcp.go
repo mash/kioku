@@ -12,6 +12,7 @@ import (
 
 	"github.com/mash/kioku/internal/auth"
 	"github.com/mash/kioku/internal/buildinfo"
+	"github.com/mash/kioku/internal/l10n"
 	"github.com/mash/kioku/internal/model"
 	"github.com/mash/kioku/internal/store"
 	"github.com/mash/kioku/prompts"
@@ -54,7 +55,7 @@ func connectorProject(q *store.Queries, key, namespace string) (model.Project, s
 	}
 	parts := strings.Split(namespace, "/")
 	if len(parts) != 2 {
-		return model.Project{}, "", fail(404, "project not found")
+		return model.Project{}, "", fail(404, l10n.ProjectNotFound)
 	}
 	project, err := namespaceProject(q, parts[0], parts[1], grant.UserID)
 	var problem apiError
@@ -62,7 +63,7 @@ func connectorProject(q *store.Queries, key, namespace string) (model.Project, s
 		return model.Project{}, "", err
 	}
 	if !slices.Contains(grant.ProjectIDs, project.ID) {
-		return model.Project{}, "", fail(404, "project not found")
+		return model.Project{}, "", fail(404, l10n.ProjectNotFound)
 	}
 	return project, grant.UserID, err
 }

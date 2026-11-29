@@ -92,7 +92,7 @@ func TestSessionStartIgnoresBlockedCaptureLog(t *testing.T) {
 	done := make(chan string, 1)
 	go func() {
 		// An absent cwd prevents a late launcher after unblocking the old code.
-		done <- sessionStartCapture(sessionHookInput{Cwd: filepath.Join(a.Dir, "absent")}, now)
+		done <- sessionStartCapture(sessionHookInput{Cwd: filepath.Join(a.Dir, "absent")}, now, cliLocale{})
 	}()
 	select {
 	case message := <-done:
@@ -129,7 +129,7 @@ func TestStopHookIsSilentWhileCaptureRuns(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := &sessionState{Server: defaultServer, Namespace: a.Config.Namespace, Mode: "local", Path: a.Dir}
-	if message := stopHook(sessionHookInput{Event: "Stop", Cwd: a.Dir}, s, now); message != "" {
+	if message := stopHook(sessionHookInput{Event: "Stop", Cwd: a.Dir}, s, now, cliLocale{}); message != "" {
 		t.Fatal(message)
 	}
 }
@@ -318,7 +318,7 @@ func TestStopAndSessionEndHook(t *testing.T) {
 	})
 
 	a := projectEntryApp(t)
-	if msg := stopHook(sessionHookInput{Event: "Stop", Cwd: a.Dir}, nil, time.Now()); msg != "" {
+	if msg := stopHook(sessionHookInput{Event: "Stop", Cwd: a.Dir}, nil, time.Now(), cliLocale{}); msg != "" {
 		t.Fatal(msg)
 	}
 }

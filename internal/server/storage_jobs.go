@@ -67,7 +67,7 @@ func (o *storageOperations) prepareInput(ctx context.Context, id string, file bo
 			}
 			v, err := q.View(p.ID, j.Data.ViewTask.ViewID)
 			if errors.Is(err, sql.ErrNoRows) {
-				return fail(404, viewDeleted)
+				return fail(404, l10n.ViewDeleted)
 			}
 			if err != nil {
 				return err
@@ -100,8 +100,8 @@ func (o *storageOperations) prepareInput(ctx context.Context, id string, file bo
 		return nil
 	}); err != nil {
 		var api apiError
-		if errors.As(err, &api) && api.status == 404 && api.message == viewDeleted {
-			return input.Job, o.finishView(ctx, id, "skipped", viewDeleted)
+		if errors.As(err, &api) && api.status == 404 && api.message == l10n.ViewDeleted {
+			return input.Job, o.finishView(ctx, id, "skipped", l10n.ViewDeleted)
 		}
 		if errors.As(err, &api) {
 			return input.Job, o.failPreparation(ctx, id, err)

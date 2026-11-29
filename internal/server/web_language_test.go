@@ -336,6 +336,7 @@ func TestMachineErrorsStayEnglishAndHumanSurfacesPreserveRawDetails(t *testing.T
 	}
 
 	const original = "invalid output: provider error 7 (/raw/資料.md)"
+	const required = "invalid output: index.html: required file is empty or missing"
 	const unknown = "保存済みの詳細 /original/名前.md"
 	const knownView = "known-diagnostic"
 	if status := f.request("POST", api+"/views", owner, map[string]string{"slug": knownView, "title": "Known diagnostic", "prompt": "Show work"}, nil); status != 201 {
@@ -352,7 +353,7 @@ func TestMachineErrorsStayEnglishAndHumanSurfacesPreserveRawDetails(t *testing.T
 		}}); err != nil {
 			return err
 		}
-		for slug, reason := range map[string]string{v.Slug: unknown, knownView: original} {
+		for slug, reason := range map[string]string{v.Slug: unknown, knownView: required} {
 			row, err := q.ViewBySlug(p.ID, slug)
 			if err != nil {
 				return err
@@ -370,10 +371,14 @@ func TestMachineErrorsStayEnglishAndHumanSurfacesPreserveRawDetails(t *testing.T
 		t.Fatal(status, job)
 	}
 	for lang, reason := range map[string]string{"en": original, "ja": "無効な出力: provider error 7 (/raw/資料.md)"} {
+		viewReason := required
+		if lang == "ja" {
+			viewReason = "無効な出力: index.html: 必須ファイルが空か、存在しません"
+		}
 		for path, want := range map[string][]string{
-			"":                    {"<span>" + reason + "</span>", `<span lang="">` + unknown + "</span>"},
+			"":                    {"<span>" + viewReason + "</span>", `<span lang="">` + unknown + "</span>"},
 			"/jobs":               {"<td>" + reason + "</td>", `<td lang="">` + unknown + "</td>"},
-			"/views/" + knownView: {"<span>" + reason + "</span>"},
+			"/views/" + knownView: {"<span>" + viewReason + "</span>"},
 			"/views/" + v.Slug:    {`<span lang="">` + unknown + "</span>"},
 		} {
 			w := localizedRequest(f, "GET", "/"+p.Namespace+path, owner, "", "", lang)

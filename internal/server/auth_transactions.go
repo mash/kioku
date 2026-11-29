@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/mash/kioku/internal/auth"
+	"github.com/mash/kioku/internal/l10n"
 	"github.com/mash/kioku/internal/store"
 )
 
@@ -64,11 +65,11 @@ func exchangeAgentLogin(q *store.Queries, code, name, namespace, agentID, secret
 		return store.SessionRow{}, "", err
 	}
 	if v.ProjectID == nil {
-		return store.SessionRow{}, "", fail(404, "project not found")
+		return store.SessionRow{}, "", fail(404, l10n.ProjectNotFound)
 	}
 	grant, err := q.Session(data.GrantKey)
 	if errors.Is(err, sql.ErrNoRows) {
-		return store.SessionRow{}, "", fail(404, "project not found")
+		return store.SessionRow{}, "", fail(404, l10n.ProjectNotFound)
 	}
 	if err != nil {
 		return store.SessionRow{}, "", err
@@ -78,7 +79,7 @@ func exchangeAgentLogin(q *store.Queries, code, name, namespace, agentID, secret
 		return store.SessionRow{}, "", err
 	}
 	if grant.Kind != "mcp" || grant.UserID != v.UserID || !grant.Active(now.UnixMilli()) || access.TokenKind != "access" || !slices.Contains(access.ProjectIDs, *v.ProjectID) {
-		return store.SessionRow{}, "", fail(404, "project not found")
+		return store.SessionRow{}, "", fail(404, l10n.ProjectNotFound)
 	}
 	p, err := sqlMember(q, *v.ProjectID, v.UserID)
 	if err != nil {
@@ -139,7 +140,7 @@ func exchangeAgentLogin(q *store.Queries, code, name, namespace, agentID, secret
 func sqlMember(q *store.Queries, pid, uid string) (store.ProjectRow, error) {
 	p, err := q.Project(pid)
 	if errors.Is(err, sql.ErrNoRows) {
-		return p, fail(404, "project not found")
+		return p, fail(404, l10n.ProjectNotFound)
 	}
 	if err != nil {
 		return p, err
@@ -150,18 +151,18 @@ func sqlProjectMember(q *store.Queries, p store.ProjectRow, uid string) (store.P
 	var err error
 	if _, err = q.User(uid); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return p, fail(404, "project not found")
+			return p, fail(404, l10n.ProjectNotFound)
 		}
 		return p, err
 	}
 	if _, err = q.ProjectRole(p.ID, uid); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return p, fail(404, "project not found")
+			return p, fail(404, l10n.ProjectNotFound)
 		}
 		return p, err
 	}
 	if p.Deleting {
-		return p, fail(409, "project deletion is in progress")
+		return p, fail(409, l10n.ProjectDeleting)
 	}
 	return p, nil
 }

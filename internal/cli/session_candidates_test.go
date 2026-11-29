@@ -345,7 +345,7 @@ func TestPromptHookSelectionTransitions(t *testing.T) {
 			want := testTurnRule("org/a", root, defaultServer)
 			switch scenario {
 			case "E25_pending":
-				want += "\n" + sessionPullPendingContext
+				want += "\nThe background pull is still running. wiki/ may be from the previous pull or may not exist yet."
 			case "E25_failure", "I12_start_failure":
 				want += "\n" + failedPullText
 			}

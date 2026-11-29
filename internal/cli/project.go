@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -134,9 +133,4 @@ func (a *App) checkUnboundMirror() error {
 		}
 	}
 	return nil
-}
-
-func (a *App) localizedDescriptionFlag(f *flag.FlagSet) {
-	a.descriptionFlag(f)
-	f.Lookup("description").Usage = a.text("flag.description", nil)
 }

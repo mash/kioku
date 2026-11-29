@@ -12,13 +12,12 @@ var webFiles embed.FS
 
 var (
 	webCatalog = loadWebCatalog()
+	webAssets  = loadWebLocaleAssets()
 	pageShell  = template.Must(template.New("shell.html").Funcs(template.FuncMap{
-		"msg": webText,
-		"arg": webArg,
-		"countPattern": func(lang string) string {
-			return webText(lang, "consent.selected_count", map[string]any{"Selected": "{selected}", "Total": "{total}"})
-		},
-		"formErrors": webFormErrors,
+		"msg":          webText,
+		"arg":          webArg,
+		"countPattern": func(lang string) string { return webAssets[lang].countPattern },
+		"formErrors":   func(lang string) string { return webAssets[lang].formErrors },
 	}).ParseFS(webFiles, "templates/shell.html", "styles/*.css", "scripts/*.js"))
 
 	homeTemplate             = parseWebPage("home")
@@ -31,6 +30,21 @@ var (
 	connectorConsentTemplate = parseWebPage("connector-consent")
 	messageTemplate          = parseWebPage("message")
 )
+
+type webLocaleAssets struct {
+	countPattern, formErrors string
+}
+
+func loadWebLocaleAssets() map[string]webLocaleAssets {
+	assets := make(map[string]webLocaleAssets, 2)
+	for _, lang := range []string{l10n.English, l10n.Japanese} {
+		assets[lang] = webLocaleAssets{
+			countPattern: webText(lang, "consent.selected_count", map[string]any{"Selected": "{selected}", "Total": "{total}"}),
+			formErrors:   buildWebFormErrors(lang),
+		}
+	}
+	return assets
+}
 
 func parseWebPage(name string) *template.Template {
 	page := template.Must(pageShell.Clone())

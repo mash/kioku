@@ -4,7 +4,6 @@ package prompts
 
 import (
 	"embed"
-	"slices"
 	"strings"
 )
 
@@ -47,14 +46,9 @@ func renderLanguage(prompt, language string) string {
 
 // Render replaces named placeholders in text without expanding the values.
 func Render(text string, vars map[string]string) string {
-	keys := make([]string, 0, len(vars))
-	for key := range vars {
-		keys = append(keys, key)
-	}
-	slices.Sort(keys)
 	pairs := make([]string, 0, len(vars)*2)
-	for _, key := range keys {
-		pairs = append(pairs, "{{"+key+"}}", vars[key])
+	for key, value := range vars {
+		pairs = append(pairs, "{{"+key+"}}", value)
 	}
 	return strings.NewReplacer(pairs...).Replace(text)
 }

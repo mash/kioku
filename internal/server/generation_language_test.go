@@ -846,6 +846,7 @@ func TestViewsHonorRemainingBudgetDeletionAndRevokedAuthorization(t *testing.T) 
 
 func TestMachineErrorsStayEnglishAndHumanSurfacesPreserveRawDetails_Generation(t *testing.T) {
 	t.Parallel()
+	const detail = "assets/old-style.css: 外部の理由"
 	f, token, p := orgProject(t)
 	createTestView(t, f, token, p, "second", "Second")
 	runs := useLanguageTestRunner(f, false)
@@ -858,7 +859,7 @@ func TestMachineErrorsStayEnglishAndHumanSurfacesPreserveRawDetails_Generation(t
 		if err != nil {
 			return err
 		}
-		row.Data.Run.OutputRejection = store.NullableString("assets/old-style.css: 外部の理由")
+		row.Data.Run.OutputRejection = store.NullableString(detail)
 		return q.PutJob(row)
 	}))
 	runs[child].status.State, runs[child].status.Failed = runner.StateStopped, true
@@ -866,7 +867,13 @@ func TestMachineErrorsStayEnglishAndHumanSurfacesPreserveRawDetails_Generation(t
 	fixtureCheck(t, f.s.storage.advanceViews(t.Context(), j.ID))
 	var got model.Job
 	if code := f.request("GET", "/api/projects/"+p.Namespace+"/jobs/"+j.ID, token, nil, &got); code != 200 || len(got.Views) != 2 || got.Error != "" ||
-		got.Views[0].Error != "generation stopped after a View execution error · invalid output: assets/old-style.css: 外部の理由" || got.Views[1].Error != "a previous View failed" {
+		got.Views[0].Error != "generation stopped after a View execution error · invalid output: "+detail || got.Views[1].Error != "a previous View failed" {
 		t.Fatalf("wrong stored diagnostics: %d %+v", code, got)
+	}
+	w := localizedRequest(f, "GET", "/"+p.Namespace+"/views/"+got.Views[0].Slug, token, "", "", "ja")
+	assertLocalizedHTML(t, w, http.StatusOK, "ja")
+	want := "<span>View の実行エラーにより生成を停止しました · 無効な出力: " + detail + "</span>"
+	if !strings.Contains(w.Body.String(), want) {
+		t.Errorf("Japanese View page missing %q", want)
 	}
 }

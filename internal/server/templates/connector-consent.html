@@ -8,7 +8,7 @@ Only allow this destination if you trust it to read and search the wikis, add so
 <fieldset class="project-picker" data-project-picker><legend>Select at least one project</legend>
 <div class="picker-tools" data-picker-tools hidden>
 <input type="search" aria-label="Search projects" placeholder="Search projects" autocomplete="off" spellcheck="false">
-<div class="picker-all"><label><input type="checkbox" data-select-all> Select all</label> <small data-selected-count aria-live="polite"></small></div>
+<div class="picker-all"><label><input type="checkbox" data-select-all> <span data-select-all-text>Select all</span></label> <small data-selected-count aria-live="polite"></small></div>
 </div>
 {{range .Projects}}<div data-project="{{.Namespace}}"><label><input type="checkbox" name="namespace" value="{{.Namespace}}"> {{.Namespace}}</label></div>{{end}}
 <p class="muted" data-no-match hidden>No projects match.</p>

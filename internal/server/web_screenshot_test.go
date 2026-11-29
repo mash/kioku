@@ -224,7 +224,10 @@ func seedScreenProject(t *testing.T, e *e2e, s *Server, tc webScreenCase) {
 			"wiki/index.md": "# " + screenWikiHeading + "\n\n" +
 				"プロジェクトの決定事項と根拠を集めた Wiki です。関連資料は [実装メモ](overview.md) を参照してください。This workspace keeps the implementation notes close to their sources.\n\n" +
 				"## 開発と検証\n\n- Web 画面と CLI の契約を検証する\n- ライト・ダーク両方の表示を確認する\n\n" +
-				"  ```sh\n  kioku -n mash/kioku pull --description \"Implementation decisions, verification steps, release notes, and the source of each change.\"\n  ```\n",
+				"  ```sh\n  kioku -n mash/kioku pull --description \"Implementation decisions, verification steps, release notes, and the source of each change.\"\n  ```\n\n" +
+				"| コンポーネント | 実行環境 | 確認項目 | ビューポート | 書体 | 検証結果 | 撮影枚数 |\n" +
+				"| --- | --- | --- | --- | --- | --- | ---: |\n" +
+				"| Wiki ビューアー | Chromium | Markdown テーブル | モバイルとデスクトップ | Geist Sans | 確認済み | 8 |\n",
 			"wiki/overview.md":      "# 実装メモ\n",
 			"wiki/source-screen.md": "# 入力資料\n",
 		})
@@ -337,7 +340,7 @@ type screenDOM struct {
 	Background, Foreground, Muted, Link, Line, ControlLine, Font, Mono    string
 	Columns, PageHeight                                                   int
 	Paragraph, ParagraphMax, Paragraph40IC, Code, FileList                float64
-	ScrollCode, ScrollTable                                               bool
+	ScrollCode, ScrollTable, ScrollWikiTable                              bool
 }
 
 func inspectScreen(t *testing.T, ctx context.Context, tc webScreenCase, width int, scheme string) {
@@ -351,6 +354,14 @@ func inspectScreen(t *testing.T, ctx context.Context, tc webScreenCase, width in
 	  const measure = s => q(s)?.getBoundingClientRect().width || 0;
 	  const overflow = s => !!q(s) && q(s).scrollWidth > q(s).clientWidth;
 	  const grid = q('.project-columns'), p = q('.wiki-body p');
+	  const wikiTable = q('.wiki-body .table-scroll > table');
+	  const wikiScroll = wikiTable?.parentElement;
+	  let scrollWikiTable = false;
+	  if (wikiScroll) {
+	    wikiScroll.scrollLeft = 1;
+	    scrollWikiTable = wikiScroll.scrollLeft > 0;
+	    wikiScroll.scrollLeft = 0;
+	  }
 	  let paragraph40ic = 0;
 	  if (p) {
 	    const probe = document.createElement('span');
@@ -384,6 +395,7 @@ func inspectScreen(t *testing.T, ctx context.Context, tc webScreenCase, width in
 	    FileList: measure('.wiki-files'),
 	    ScrollCode: overflow('.wiki-body li > pre'),
 	    ScrollTable: overflow('.table-scroll'),
+	    ScrollWikiTable: scrollWikiTable,
 	  };
 	})()`)
 	if got.Heading != tc.heading || got.HasRemovedText || got.Namespace != (tc.project || strings.HasPrefix(tc.name, "jobs-")) ||
@@ -418,8 +430,10 @@ func inspectScreen(t *testing.T, ctx context.Context, tc webScreenCase, width in
 				t.Fatalf("Wiki measure also constrains code/files, or not prose: %+v", got)
 			}
 		}
-		if width == 375 && tc.name != "project-unpublished" && !got.ScrollCode {
-			t.Fatalf("long Wiki code does not scroll")
+		if width == 375 && tc.name != "project-unpublished" {
+			if !got.ScrollCode || !got.ScrollWikiTable {
+				t.Fatalf("long Wiki code or table does not scroll inside its frame: %+v", got)
+			}
 		}
 	}
 	if width == 375 && tc.name == "jobs-history" && !got.ScrollTable {

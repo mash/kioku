@@ -9,6 +9,7 @@
 .wiki-body :is(h1,h2){border-bottom:1px solid var(--line);padding-bottom:.3em}
 .wiki-body > :first-child{margin-top:0}
 .wiki-body img{max-width:100%;height:auto}
+.wiki-body table{overflow-wrap:normal}
 .wiki-source{white-space:pre-wrap;overflow-wrap:anywhere}
 .project-columns section > details{border-top:1px solid var(--line);margin-top:2rem;padding-top:.85rem}
 .view-settings label{display:block;margin:.6rem 0}

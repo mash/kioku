@@ -123,6 +123,14 @@ func TestRenderedMarkdownIsSafe(t *testing.T) {
 	}
 }
 
+func TestRenderedMarkdownTables(t *testing.T) {
+	t.Parallel()
+	body := string(markdownView("| 項目 | 件数 |\n| --- | ---: |\n| Wiki | 12 |\n", "wiki/index.md", nil))
+	checkPageText(t, body, []string{`<div class="table-scroll" tabindex="0" role="region" aria-label="Wiki の表">`,
+		"<table>", "<th>項目</th>", `<th style="text-align: right">件数</th>`, "<td>Wiki</td>",
+		`<td style="text-align: right">12</td>`, "</table></div>"}, nil)
+}
+
 func TestRenderedMarkdownHidesFrontmatter(t *testing.T) {
 	t.Parallel()
 	body := string(markdownView("---\ntitle: \"Index\"\nkind: index\n---\n# Index\n", "wiki/index.md", nil))

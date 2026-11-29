@@ -5,20 +5,37 @@ import (
 	"html/template"
 	"net/url"
 	"path"
+	"regexp"
 	"strings"
 
 	"github.com/mash/kioku/internal/source"
 	"github.com/microcosm-cc/bluemonday"
 	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/extension"
 	"golang.org/x/net/html"
+	"golang.org/x/net/html/atom"
 )
+
+// Enable only tables: GFM task lists replace the Markdown marker with an
+// input element, which the sanitizer removes along with its checked state.
+var wikiMarkdown = goldmark.New(goldmark.WithExtensions(extension.Table))
+
+var wikiHTMLPolicy = func() *bluemonday.Policy {
+	p := bluemonday.UGCPolicy()
+	p.AllowStyles("text-align").MatchingEnum("left", "center", "right").OnElements("th", "td")
+	p.AllowAttrs("class").Matching(regexp.MustCompile(`^table-scroll$`)).OnElements("div")
+	p.AllowAttrs("tabindex").Matching(regexp.MustCompile(`^0$`)).OnElements("div")
+	p.AllowAttrs("role").Matching(regexp.MustCompile(`^region$`)).OnElements("div")
+	p.AllowAttrs("aria-label").Matching(regexp.MustCompile(`^Wiki の表$`)).OnElements("div")
+	return p
+}()
 
 func markdownView(body, file string, files []string) template.HTML {
 	var b bytes.Buffer
-	if err := goldmark.Convert([]byte(source.StripFrontmatter(body)), &b); err != nil {
+	if err := wikiMarkdown.Convert([]byte(source.StripFrontmatter(body)), &b); err != nil {
 		return ""
 	}
-	safe := bluemonday.UGCPolicy().SanitizeBytes(b.Bytes())
+	safe := wikiHTMLPolicy.SanitizeBytes(b.Bytes())
 	root, err := html.Parse(bytes.NewReader(safe))
 	if err != nil {
 		return ""
@@ -49,13 +66,26 @@ func markdownView(body, file string, files []string) template.HTML {
 			}
 			n.Attr = append(n.Attr, html.Attribute{Key: "rel", Val: "noopener noreferrer"})
 		}
-		for c := n.FirstChild; c != nil; c = c.NextSibling {
+		for c := n.FirstChild; c != nil; {
+			next := c.NextSibling
 			walk(c)
+			if c.Type == html.ElementNode && c.DataAtom == atom.Table {
+				scroll := &html.Node{Type: html.ElementNode, DataAtom: atom.Div, Data: "div", Attr: []html.Attribute{
+					{Key: "class", Val: "table-scroll"},
+					{Key: "tabindex", Val: "0"},
+					{Key: "role", Val: "region"},
+					{Key: "aria-label", Val: "Wiki の表"},
+				}}
+				n.InsertBefore(scroll, c)
+				n.RemoveChild(c)
+				scroll.AppendChild(c)
+			}
+			c = next
 		}
 	}
 	walk(root)
 	b.Reset()
 	_ = html.Render(&b, root)
 	// Only allow sanitized HTML.
-	return template.HTML(bluemonday.UGCPolicy().Sanitize(b.String()))
+	return template.HTML(wikiHTMLPolicy.Sanitize(b.String()))
 }

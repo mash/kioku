@@ -125,23 +125,20 @@ func (s *Server) startAgentJob(ctx context.Context, job store.JobRow, deferred .
 	if offline {
 		vars.InputURL, vars.OutputURL = files.FilePaths()
 		runSpec.InputArchive = archive
+		runSpec.System = s.Config.Prompts.FileSystem()
 		runSpec.FirstMessage = s.Config.Prompts.FileUser(vars)
 		runSpec.SaveRef = func(ref runner.RunRef) error {
 			return s.storage.saveRunRef(ctx, job.ID, ref)
 		}
 	} else {
+		runSpec.System = s.Config.Prompts.System()
 		runSpec.FirstMessage = s.Config.Prompts.User(vars)
 	}
 	language := l10n.EnglishLanguageLabel(spec.Language)
 	if job.ParentID != nil {
-		runSpec.System = viewRunnerSystem + "\n\n" + prompts.ViewLanguage(language)
+		runSpec.System = viewRunnerSystem + prompts.ViewLanguage(language)
 		runSpec.FirstMessage = viewRunnerMessage(vars.InputURL, vars.OutputURL, offline)
 	} else {
-		if offline {
-			runSpec.System = s.Config.Prompts.FileSystem()
-		} else {
-			runSpec.System = s.Config.Prompts.System()
-		}
 		runSpec.System += prompts.WikiJobSuffix(language, job.Data.Rewrite)
 	}
 	if offline && utf8.RuneCountInString(runSpec.System) > runner.ManagedSystemPromptMaxRunes {

@@ -41,6 +41,10 @@ func (l cliLocale) text(key string, args messageArgs) string {
 	return cliCatalog.MustRender(l.uiLanguage(), key, args)
 }
 
+func (l cliLocale) jobStatusLabel(status string) string {
+	return cliCatalog.TextOr(l.uiLanguage(), "job.status."+status, status)
+}
+
 func (l cliLocale) diagnostic(raw string) string {
 	if l.uiLanguage() == l10n.English {
 		return raw

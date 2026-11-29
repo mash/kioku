@@ -51,8 +51,10 @@ const (
 	ViewCSSURLInvalid            = ViewReferenceInvalid + " (CSS url())"
 	ViewCSSRuleFormat            = ViewCSSInvalid + " (rule %s)"
 	ViewCSSFunctionFormat        = ViewCSSInvalid + " (function %s)"
-	ViewStyleElementFormat       = "style element: %s"
-	ViewStyleAttributeFormat     = "style attribute on %s: %s"
+	ViewStyleElementPrefix       = "style element"
+	ViewStyleAttributePrefix     = "style attribute on %s"
+	ViewStyleElementFormat       = ViewStyleElementPrefix + ": %s"
+	ViewStyleAttributeFormat     = ViewStyleAttributePrefix + ": %s"
 
 	ViewDeleted            = "View was deleted"
 	ViewPreviousFailed     = "a previous View failed"
@@ -178,8 +180,8 @@ var viewDiagnostics = append([]diagnosticFrame{
 }, viewRules...)
 
 var viewStyleContexts = []diagnosticFrame{
-	newDiagnosticFrame("error.view_style_element", strings.TrimSuffix(ViewStyleElementFormat, ": %s")),
-	newDiagnosticFrame("error.view_style_attribute", strings.TrimSuffix(ViewStyleAttributeFormat, ": %s"), "Element"),
+	newDiagnosticFrame("error.view_style_element", ViewStyleElementPrefix),
+	newDiagnosticFrame("error.view_style_attribute", ViewStyleAttributePrefix, "Element"),
 }
 
 func matchDiagnosticFrames(frames []diagnosticFrame, raw string) (string, map[string]any) {

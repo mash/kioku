@@ -227,13 +227,16 @@ func renderSessionContext(s *sessionState, action sessionAction) string {
 		pull = prompts.HookPullPendingStatus
 		tail = prompts.HookPullResume
 	case sessionHandlePullFailure:
-		pull = fmt.Sprintf(prompts.HookPullFailedStatus, s.LastPullAt.Format(time.RFC3339))
+		pull = prompts.Render(prompts.HookPullFailedStatus, map[string]string{"timestamp": s.LastPullAt.Format(time.RFC3339)})
 		tail = prompts.HookPullFailed
 	case sessionContinue:
-		pull = fmt.Sprintf(prompts.HookPullSucceededStatus, s.LastPullAt.Format(time.RFC3339))
+		pull = prompts.Render(prompts.HookPullSucceededStatus, map[string]string{"timestamp": s.LastPullAt.Format(time.RFC3339)})
 		tail = prompts.HookKeepSelection
 	}
-	return fmt.Sprintf(prompts.HookSessionContext, s.Namespace, s.Mode, s.Server, s.Path, pull, tail)
+	return prompts.Render(prompts.HookSessionContext, map[string]string{
+		"namespace": s.Namespace, "mode": s.Mode, "server": s.Server,
+		"path": strconv.Quote(s.Path), "pull": pull, "tail": tail,
+	})
 }
 
 func sessionContext(s *sessionState) string {

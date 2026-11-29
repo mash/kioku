@@ -4,6 +4,7 @@ package prompts
 
 import (
 	"embed"
+	"slices"
 	"strings"
 )
 
@@ -29,7 +30,7 @@ func DefaultWikiPrompt() string {
 }
 
 func ViewLanguage(language string) string {
-	return renderLanguage(viewLanguage, language)
+	return "\n\n" + renderLanguage(viewLanguage, language)
 }
 
 func WikiJobSuffix(language string, rewrite bool) string {
@@ -41,7 +42,21 @@ func WikiJobSuffix(language string, rewrite bool) string {
 }
 
 func renderLanguage(prompt, language string) string {
-	return strings.ReplaceAll(prompt, "{{language}}", language)
+	return Render(prompt, map[string]string{"language": language})
+}
+
+// Render replaces named placeholders in text without expanding the values.
+func Render(text string, vars map[string]string) string {
+	keys := make([]string, 0, len(vars))
+	for key := range vars {
+		keys = append(keys, key)
+	}
+	slices.Sort(keys)
+	pairs := make([]string, 0, len(vars)*2)
+	for _, key := range keys {
+		pairs = append(pairs, "{{"+key+"}}", vars[key])
+	}
+	return strings.NewReplacer(pairs...).Replace(text)
 }
 
 var (

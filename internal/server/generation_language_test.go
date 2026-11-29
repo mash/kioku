@@ -364,13 +364,9 @@ func TestViewPassesLanguageOverrideInstructionsAndPublishesForBothRunners(t *tes
 				if input["WIKI.md"] != "" || (childSpec.request != "" && input["VIEW.md"] != childSpec.request) {
 					t.Fatalf("unexpected View instructions: %q", input["VIEW.md"])
 				}
-				if !strings.HasPrefix(run.spec.System, viewRunnerSystem+"\n\n") || strings.Contains(run.spec.System, "Rewrite every non-source page") {
-					t.Fatal("View lost its rules or inherited rewrite")
-				}
-				for _, want := range []string{"Default output language: en-GB (British English)", "Use the language in VIEW.md", "human-readable text in HTML, summary.md and data.json", "Do not translate keys or IDs"} {
-					if !strings.Contains(run.spec.System, want) {
-						t.Errorf("View system missing %q", want)
-					}
+				const suffix = "\n\nDefault output language: en-GB (British English). Use the language in VIEW.md if it specifies one. Apply this to human-readable text in HTML, summary.md and data.json. Do not translate keys or IDs."
+				if want := viewRunnerSystem + suffix; run.spec.System != want {
+					t.Fatalf("View system = %q, want %q", run.spec.System, want)
 				}
 				in, out := run.spec.InputURL, run.spec.OutputURL
 				if files {

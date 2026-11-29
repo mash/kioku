@@ -128,18 +128,10 @@ func writeHookOutput(out io.Writer, event, additionalContext, message string) er
 	return json.NewEncoder(out).Encode(result)
 }
 
-func renderTemplate(text string, vars map[string]string) string {
-	pairs := make([]string, 0, len(vars)*2)
-	for _, key := range sortedKeys(vars) {
-		pairs = append(pairs, "{{"+key+"}}", vars[key])
-	}
-	return strings.NewReplacer(pairs...).Replace(text)
-}
-
 func promptTurnContext(promptDir string, s *sessionState) string {
 	prompt, _ := readHookPrompt(promptDir, "hook-turn.txt")
 	exe, _ := os.Executable()
-	line := renderTemplate(prompt, templateVars(exe, s.Server, s.Namespace, s.Path))
+	line := prompts.Render(prompt, templateVars(exe, s.Server, s.Namespace, s.Path))
 	var suffix string
 	switch s.LastPullResult {
 	case sessionPullNone:
@@ -217,7 +209,7 @@ func promptHook(in sessionHookInput, s *sessionState, promptDir string, now time
 	if header == "" {
 		return ""
 	}
-	header = renderTemplate(header, vars)
+	header = prompts.Render(header, vars)
 	list := renderProjectList(vars["kioku"], ps, hints, contextLimit-utf8.RuneCountInString(header)-1)
 	if list == "" {
 		return header
@@ -262,18 +254,18 @@ func autoSelect(in sessionHookInput, p projectEntry, words []string, promptDir s
 	vars := templateVars(exe, p.Server, p.Namespace, p.Path)
 	vars["words"] = strings.Join(words, ", ")
 	turn, _ := readHookPrompt(promptDir, "hook-turn.txt")
-	tail := renderTemplate(prompt, vars) + "\n" + renderTemplate(turn, vars)
+	tail := prompts.Render(prompt, vars) + "\n" + prompts.Render(turn, vars)
 	if s.LastPullResult == sessionPullFailure {
 		tail += "\n" + prompts.HookPullFailed
 	}
 	if !localCopy && s.LastPullResult == sessionPullPending {
-		tail = renderTemplate(prompts.HookPullRunningEntry, vars) + "\n" + tail
+		tail = prompts.Render(prompts.HookPullRunningEntry, vars) + "\n" + tail
 	} else {
 		if s.LastPullResult == sessionPullPending {
 			tail += "\n" + prompts.HookPullPending
 		}
 		if len(files) == 0 {
-			tail = renderTemplate(prompts.HookMissingEntry, vars) + "\n" + tail
+			tail = prompts.Render(prompts.HookMissingEntry, vars) + "\n" + tail
 		}
 	}
 	return fitEntry(files, tail, contextLimit)

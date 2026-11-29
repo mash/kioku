@@ -29,7 +29,7 @@ func (a *App) waitGeneration(j model.Job, retryCommand string) error {
 				return a.print(j)
 			}
 			for _, view := range j.Views {
-				status := cliCatalog.TextOr(a.uiLanguage(), "job.status."+view.Status, view.Status)
+				status := a.jobStatusLabel(view.Status)
 				line := a.text("job.view", messageArgs{"Slug": view.Slug, "Status": status})
 				if view.Error != "" {
 					line += " (" + a.diagnostic(view.Error) + ")"

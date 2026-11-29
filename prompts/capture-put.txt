@@ -1,5 +1,5 @@
-Use Write to save the Markdown at %s.
+Use Write to save the Markdown at {{path}}.
 put:
 ```sh
-%s capture put --capture-token %s --source %s %s
+{{project}} capture put --capture-token {{token}} --source {{source_arg}} {{path_arg}}
 ```

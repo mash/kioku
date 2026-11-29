@@ -1,5 +1,5 @@
 capture result after confirmed acceptance:
 ```sh
-%s capture result --capture-token %s --result accepted %s
+{{project}} capture result --capture-token {{token}} --result accepted {{source_arg}}
 ```
 For unsaved or skipped, replace accepted with the result and insert --reason '<reason>' immediately after it.

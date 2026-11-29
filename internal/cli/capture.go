@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -434,7 +435,7 @@ func (a *App) captureRun(cwd string, now time.Time) (err error) {
 	args := []string{"--bg", "--permission-mode", "dontAsk", "--plugin-dir", root, "--settings", string(settings), "--tools", "Artifact,Bash,Read,Write"}
 	args = append(args, "--allowedTools")
 	args = append(args, captureAllowedTools(vars["kioku"], projectCommand, tmp, rows)...)
-	prompt := renderTemplate(prompts.CaptureRun, vars)
+	prompt := prompts.Render(prompts.CaptureRun, vars)
 	args = append(args, "--agent", "kioku:kioku-capture", "--", prompt)
 	ctx := a.ctx
 	if ctx == nil {
@@ -597,14 +598,22 @@ func captureCommands(command, project, tmp, token string, rows []queueRow) strin
 	var b strings.Builder
 	for i, row := range rows {
 		src := shellQuote(row.Source)
-		fmt.Fprintf(&b, prompts.CaptureRow+"\n", i+1, row.Source)
+		b.WriteString(prompts.Render(prompts.CaptureRow, map[string]string{
+			"number": strconv.Itoa(i + 1), "source": row.Source,
+		}) + "\n")
 		if captureNeedsFetch(row.Source) {
 			raw := filepath.Join(tmp, fmt.Sprintf("source-%03d.input%s", i+1, captureFetchExtension(row.Source, "")))
-			fmt.Fprintf(&b, prompts.CaptureFetch+"\n", command, src, token, shellQuote(tmp), shellQuote(raw))
+			b.WriteString(prompts.Render(prompts.CaptureFetch, map[string]string{
+				"command": command, "source_arg": src, "token": token, "dir_arg": shellQuote(tmp), "out_arg": shellQuote(raw),
+			}) + "\n")
 		}
 		path := filepath.Join(tmp, fmt.Sprintf("source-%03d.md", i+1))
-		fmt.Fprintf(&b, prompts.CapturePut+"\n", path, project, token, src, shellQuote(path))
-		fmt.Fprintf(&b, prompts.CaptureResult+"\n", project, token, src)
+		b.WriteString(prompts.Render(prompts.CapturePut, map[string]string{
+			"path": path, "project": project, "token": token, "source_arg": src, "path_arg": shellQuote(path),
+		}) + "\n")
+		b.WriteString(prompts.Render(prompts.CaptureResult, map[string]string{
+			"project": project, "token": token, "source_arg": src,
+		}) + "\n")
 	}
 	return strings.TrimSpace(b.String())
 }

@@ -92,10 +92,38 @@ func TestHookModelContextPreservesExactOutput(t *testing.T) {
 			t.Errorf("renderProjectList = %q, want %q", got, tc.want)
 		}
 	}
-	s := &sessionState{Namespace: project.Namespace, Mode: "local", Server: defaultServer, Path: "/path to/project"}
-	const want = "Kioku: org/project (local, server=https://kioku.magicians.ee, P=\"/path to/project\", pull not yet run). Keep the selection. Run the first pull and read the Wiki."
-	if got := sessionContext(s); got != want {
-		t.Errorf("sessionContext = %q, want %q", got, want)
+	s := &sessionState{
+		Namespace: project.Namespace, Mode: "local", Server: defaultServer, Path: "/path \"to\"/資料\n{{pull}}",
+		LastPullAt: time.Date(2026, 11, 29, 12, 34, 56, 0, time.UTC),
+	}
+	const prefix = `Kioku: org/project (local, server=https://kioku.magicians.ee, P="/path \"to\"/資料\n{{pull}}", `
+	for _, tc := range []struct {
+		result sessionPullResult
+		suffix string
+	}{
+		{sessionPullNone, "pull not yet run). Keep the selection. Run the first pull and read the Wiki."},
+		{sessionPullPending, "background pull in progress). Let the background pull finish instead of starting another. Report the Wiki as loaded only after reading the relevant current pages."},
+		{sessionPullFailure, "pull 2026-11-29T12:34:56Z failed). The last pull failed. Treat the local copy as outdated and follow the recovery steps in the kioku skill."},
+		{sessionPullSuccess, "pull 2026-11-29T12:34:56Z succeeded). Keep the selection. No need to pull again."},
+	} {
+		s.LastPullResult = tc.result
+		if got, want := sessionContext(s), prefix+tc.suffix; got != want {
+			t.Errorf("sessionContext(%q) = %q, want %q", tc.result, got, want)
+		}
+	}
+	const path = "/path to/資料.md"
+	const header = "# " + path + "\n"
+	const tail = "\n… (Truncated at the 10,000-character limit. Read " + path + " for the rest.)\nNext"
+	page := entryFile{Path: path, Body: "概要"}
+	want := header + "概要" + tail
+	page.Truncated = true
+	if got := fitEntry([]entryFile{page}, "Next", contextLimit); got != want {
+		t.Errorf("fitEntry with a pre-truncated file = %q, want %q", got, want)
+	}
+	page.Truncated = false
+	page.Body += strings.Repeat("長", contextLimit)
+	if got := fitEntry([]entryFile{page}, "Next", len([]rune(want))); got != want {
+		t.Errorf("fitEntry with a size limit = %q, want %q", got, want)
 	}
 }
 

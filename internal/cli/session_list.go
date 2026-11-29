@@ -1,8 +1,8 @@
 package cli
 
 import (
-	"fmt"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -61,10 +61,10 @@ func renderProjectList(kioku string, ps []projectEntry, hints map[string][]proje
 			}
 			line += ": " + description
 			for _, hint := range hs {
-				line += " " + fmt.Sprintf(prompts.HookProjectHint, hint.text)
+				line += " " + prompts.Render(prompts.HookProjectHint, map[string]string{"hint": hint.text})
 			}
 			if hints == nil && len(p.Triggers) > 0 {
-				line += " " + fmt.Sprintf(prompts.HookProjectTriggerWords, strings.Join(p.Triggers, ", "))
+				line += " " + prompts.Render(prompts.HookProjectTriggerWords, map[string]string{"words": strings.Join(p.Triggers, ", ")})
 			}
 			lines = append(lines, line)
 		}
@@ -74,7 +74,7 @@ func renderProjectList(kioku string, ps []projectEntry, hints map[string][]proje
 		return result
 	}
 	for n := len(lines) - 1; n >= 0; n-- {
-		tail := fmt.Sprintf(prompts.HookProjectListTruncated, len(lines)-n, kioku)
+		tail := prompts.Render(prompts.HookProjectListTruncated, map[string]string{"count": strconv.Itoa(len(lines) - n), "kioku": kioku})
 		result = strings.Join(append(append([]string{}, lines[:n]...), tail), "\n")
 		if utf8.RuneCountInString(result) <= limit {
 			return result

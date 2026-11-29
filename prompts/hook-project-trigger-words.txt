@@ -1,1 +1,1 @@
-[trigger words: %s]
+[trigger words: {{words}}]

@@ -53,6 +53,10 @@ func parseWebPage(name string) *template.Template {
 
 func webArg(key, value string) map[string]any { return map[string]any{key: value} }
 
+func webStatus(lang, prefix, status string) string {
+	return webCatalog.TextOr(lang, prefix+".status."+status, status)
+}
+
 func webText(lang, key string, args ...map[string]any) string {
 	var values map[string]any
 	if len(args) > 0 {

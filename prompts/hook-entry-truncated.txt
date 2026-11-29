@@ -1,1 +1,1 @@
-… (Truncated at the 10,000-character limit. Read %s for the rest.)
+… (Truncated at the 10,000-character limit. Read {{path}} for the rest.)

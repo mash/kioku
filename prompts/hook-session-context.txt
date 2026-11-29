@@ -1,1 +1,1 @@
-Kioku: %s (%s, server=%s, P=%q, %s). %s
+Kioku: {{namespace}} ({{mode}}, server={{server}}, P={{path}}, {{pull}}). {{tail}}

@@ -50,12 +50,15 @@ func readEntryFiles(p string) ([]entryFile, error) {
 
 func fitEntry(files []entryFile, tail string, limit int) string {
 	files = append([]entryFile(nil), files...)
+	truncationNotice := func(path string) string {
+		return prompts.Render(prompts.HookEntryTruncated, map[string]string{"path": path})
+	}
 	render := func() string {
 		var parts []string
 		for _, file := range files {
 			part := "# " + file.Path + "\n" + file.Body
 			if file.Truncated {
-				part += fmt.Sprintf(prompts.HookEntryTruncated, file.Path)
+				part += truncationNotice(file.Path)
 			}
 			parts = append(parts, part)
 		}
@@ -65,7 +68,7 @@ func fitEntry(files []entryFile, tail string, limit int) string {
 	for i := len(files) - 1; i >= 0 && remaining < 0; i-- {
 		if !files[i].Truncated {
 			files[i].Truncated = true
-			remaining -= utf8.RuneCountInString(fmt.Sprintf(prompts.HookEntryTruncated, files[i].Path))
+			remaining -= utf8.RuneCountInString(truncationNotice(files[i].Path))
 		}
 		body := []rune(files[i].Body)
 		cut := min(len(body), -remaining)
@@ -118,12 +121,12 @@ func (a *App) sessionSelect(args []string, now time.Time) error {
 		return err
 	}
 	vars := templateVars(exe, a.Config.Server, ns, a.Dir)
-	tail := renderTemplate(prompts.HookSelect, vars)
+	tail := prompts.Render(prompts.HookSelect, vars)
 	if result == sessionPullFailure {
 		tail += "\n" + prompts.HookPullFailed
 	}
 	if len(files) == 0 {
-		tail = renderTemplate(prompts.HookMissingEntry, vars) + "\n" + tail
+		tail = prompts.Render(prompts.HookMissingEntry, vars) + "\n" + tail
 	}
 	_, err = fmt.Fprintln(a.Out, fitEntry(files, tail, contextLimit-1))
 	return err

@@ -84,6 +84,7 @@ func TestProjectFlagPullAndDescriptionFromAnyCWD(t *testing.T) {
 }
 
 func TestProjectFlagServerPrecedenceAndRegisteredPath(t *testing.T) {
+	useTerminalLocale(t, "", "", "en")
 	for _, source := range []string{"default", "environment", "flag"} {
 		t.Run(source, func(t *testing.T) {
 			home := projectRunHome(t)
@@ -122,6 +123,7 @@ func TestProjectFlagServerPrecedenceAndRegisteredPath(t *testing.T) {
 }
 
 func TestProjectFlagRejectsConflictsWithoutRequests(t *testing.T) {
+	useTerminalLocale(t, "", "", "en")
 	for _, test := range []struct {
 		name     string
 		args     []string
@@ -186,6 +188,7 @@ func TestProjectFlagRejectsConflictsWithoutRequests(t *testing.T) {
 }
 
 func TestProjectFlagUnboundCommandBoundary(t *testing.T) {
+	useTerminalLocale(t, "", "", "en")
 	home := projectRunHome(t)
 	calls := []string{}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -334,6 +337,7 @@ func TestProjectFlagAgentLoginPinsRequestedNamespace(t *testing.T) {
 }
 
 func TestProjectFlagPreservesUnboundMirror(t *testing.T) {
+	useTerminalLocale(t, "", "", "en")
 	home := projectRunHome(t)
 	project := filepath.Join(home, ".local", "share", "kioku", "projects", "org", "p")
 	if err := os.MkdirAll(filepath.Join(project, "wiki"), 0700); err != nil {
@@ -361,6 +365,7 @@ func TestProjectFlagPreservesUnboundMirror(t *testing.T) {
 }
 
 func TestProjectHelpDescribesSelectionAndDescriptions(t *testing.T) {
+	useTerminalLocale(t, "", "", "en")
 	out, _, err := runProjectCLI("help")
 	if err != nil {
 		t.Fatal(err)
@@ -472,6 +477,7 @@ func TestProjectFlagSelectsDirectory(t *testing.T) {
 }
 
 func TestProjectSelectionUsageErrors(t *testing.T) {
+	useTerminalLocale(t, "", "", "en")
 	projectRunHome(t)
 	t.Chdir(t.TempDir())
 	calls := 0
@@ -505,6 +511,7 @@ func TestProjectSelectionUsageErrors(t *testing.T) {
 }
 
 func TestProjectFlagPullBindsOnlyAfterManifest(t *testing.T) {
+	useTerminalLocale(t, "", "", "en")
 	for _, test := range []struct {
 		name       string
 		listed     bool
@@ -571,6 +578,7 @@ func TestProjectFlagPullBindsOnlyAfterManifest(t *testing.T) {
 }
 
 func TestSubcommandHelpSucceeds(t *testing.T) {
+	useTerminalLocale(t, "", "", "en")
 	projectRunHome(t)
 	t.Chdir(t.TempDir())
 	for _, command := range [][]string{{"project", "create"}, {"project", "join"}, {"pull"}, {"generate"}} {

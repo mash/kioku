@@ -27,12 +27,8 @@ func ViewLanguage(language string) string {
 	return renderLanguage(viewLanguage, language)
 }
 
-func renderWikiLanguage(language string) string {
-	return renderLanguage(wikiLanguage, language)
-}
-
 func WikiJobSuffix(language string, rewrite bool) string {
-	suffix := "\n\n" + renderWikiLanguage(language)
+	suffix := "\n\n" + renderLanguage(wikiLanguage, language)
 	if rewrite {
 		suffix += "\n\n" + WikiRewrite
 	}

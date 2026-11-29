@@ -16,6 +16,7 @@ import (
 )
 
 func TestPullBindsCWDWithoutLeakingCredentialsOrSession(t *testing.T) {
+	useTerminalLocale(t, "", "", "en")
 	requests := 0
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests++

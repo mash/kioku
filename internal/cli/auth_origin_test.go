@@ -11,6 +11,7 @@ import (
 )
 
 func TestAuthenticationRequiresTerminalApprovalRegardlessOfServerSelection(t *testing.T) {
+	useTerminalLocale(t, "", "", "en")
 	for _, selection := range []string{"project", "flag", "environment"} {
 		for _, command := range [][]string{{"login"}, {"agent", "login", "kioku_code.secret"}} {
 			t.Run(selection+"/"+strings.Join(command, " "), func(t *testing.T) {
@@ -52,6 +53,7 @@ func TestAuthenticationRequiresTerminalApprovalRegardlessOfServerSelection(t *te
 }
 
 func TestAuthenticationKeepsServerConflictGuard(t *testing.T) {
+	useTerminalLocale(t, "", "", "en")
 	for _, command := range [][]string{{"login"}, {"agent", "login", "kioku_code.secret"}} {
 		f := newOrderFixture(t)
 		f.bind()

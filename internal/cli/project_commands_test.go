@@ -12,9 +12,9 @@ import (
 )
 
 func TestProjectCommandBoundary(t *testing.T) {
-	a := &App{Out: io.Discard, Err: io.Discard, ctx: context.Background()}
+	a := &App{Out: io.Discard, Err: io.Discard, ctx: context.Background(), cliLocale: cliLocale{language: "en"}}
 	for _, cmd := range []string{"create", "join", "list", "share", "usage", "audit"} {
-		if err := a.dispatch([]string{cmd}); err == nil || !strings.Contains(err.Error(), "unknown command") {
+		if err := a.dispatch([]string{cmd}); err == nil || !strings.Contains(a.errorText(err), "unknown command") {
 			t.Fatalf("%s: %v", cmd, err)
 		}
 	}

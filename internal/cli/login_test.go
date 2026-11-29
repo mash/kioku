@@ -90,7 +90,7 @@ func newLoginFixture(t *testing.T) *loginFixture {
 	t.Cleanup(f.server.Close)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	t.Cleanup(cancel)
-	f.app = &App{AuthDir: t.TempDir(), Config: Config{Server: f.server.URL}, Client: f.server.Client(), Out: &f.out, Err: &f.errOut, ctx: ctx}
+	f.app = &App{AuthDir: t.TempDir(), Config: Config{Server: f.server.URL}, Client: f.server.Client(), Out: &f.out, Err: &f.errOut, ctx: ctx, cliLocale: cliLocale{language: "en"}}
 	f.app.Client.Timeout = 3 * time.Second
 	return f
 }
@@ -412,7 +412,7 @@ func TestLoginReverseCSRFShowsAttackerAccount(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	var out bytes.Buffer
-	victim := &App{AuthDir: t.TempDir(), Config: Config{Server: ts.URL}, Client: ts.Client(), Out: &out, Err: io.Discard, ctx: ctx}
+	victim := &App{AuthDir: t.TempDir(), Config: Config{Server: ts.URL}, Client: ts.Client(), Out: &out, Err: io.Discard, ctx: ctx, cliLocale: cliLocale{language: "en"}}
 	stubBrowser(t, func(_, stolenStartURL string) error {
 		attacker := &http.Client{Timeout: 3 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 		start, err := attacker.Get(stolenStartURL)

@@ -34,6 +34,7 @@ import (
 // TestCaptureToWikiIntegration uses the real queue, guard, CLI, SQLite inbox
 // and publication code. Connector replies and the runner's writing are fixtures.
 func TestCaptureToWikiIntegration(t *testing.T) {
+	useTerminalLocale(t, "", "", "en")
 	home := sessionTestEnv(t)
 	t.Setenv(captureModeEnv, "")
 	project := t.TempDir()

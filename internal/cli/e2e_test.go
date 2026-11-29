@@ -29,6 +29,7 @@ import (
 )
 
 func TestCLIFullWorkflow(t *testing.T) {
+	t.Setenv("LC_ALL", "en")
 	// Build before HOME moves to a temp dir, so go keeps the real module cache.
 	binary := filepath.Join(t.TempDir(), "kioku")
 	build := exec.Command("go", "build", "-o", binary, "./cmd/kioku")

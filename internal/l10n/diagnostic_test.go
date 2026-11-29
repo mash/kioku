@@ -59,12 +59,9 @@ func TestMachineErrorsStayEnglishAndHumanSurfacesPreserveRawDetails(t *testing.T
 		if got := catalog.Diagnostic("ja", tc.raw); got != tc.want {
 			t.Errorf("Diagnostic(ja, %q) = %q; want %q", tc.raw, got, tc.want)
 		}
-		if got := catalog.Diagnostic("en", tc.raw); got != tc.raw {
-			t.Errorf("Diagnostic(en, %q) = %q; want original", tc.raw, got)
+		wantLocalized := tc.want != tc.raw
+		if got, localized := catalog.LocalizedDiagnostic("en", tc.raw); got != tc.raw || localized != wantLocalized {
+			t.Errorf("LocalizedDiagnostic(en, %q) = (%q, %t); want (%q, %t)", tc.raw, got, localized, tc.raw, wantLocalized)
 		}
-	}
-	key, args := diagnosticKey("invalid output: provider error 7")
-	if key != "error.invalid_output_detail" || args["Detail"] != "provider error 7" {
-		t.Errorf("diagnosticKey = %q, %v", key, args)
 	}
 }

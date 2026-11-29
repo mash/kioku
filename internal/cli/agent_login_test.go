@@ -16,6 +16,7 @@ import (
 )
 
 func TestConnectorAgentLoginStoresSeparateCredentialAndPinsServer(t *testing.T) {
+	useTerminalLocale(t, "", "", "en")
 	const token = "kioku_agent.connector-id.secret"
 	const code = "kioku_code.single-use"
 	calls := 0

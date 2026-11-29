@@ -254,7 +254,7 @@ func TestGenerateAcceptsOnlyBooleanRewriteAndKeepsWaitAndJSONContracts(t *testin
 			}))
 			defer server.Close()
 			var out, stderr bytes.Buffer
-			a := &App{Config: Config{Server: server.URL, Namespace: "org/p"}, Client: server.Client(), Out: &out, Err: &stderr, ctx: context.Background()}
+			a := &App{Config: Config{Server: server.URL, Namespace: "org/p"}, Client: server.Client(), Out: &out, Err: &stderr, ctx: context.Background(), cliLocale: cliLocale{language: "en"}}
 			err := a.generate(args)
 			if wait {
 				want := "kioku generate --wait"

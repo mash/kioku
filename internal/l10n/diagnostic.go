@@ -175,18 +175,6 @@ func matchDiagnosticFrames(frames []diagnosticFrame, raw string) (string, map[st
 	return "", nil
 }
 
-// diagnosticKey identifies known machine diagnostics without changing captured details.
-// A blank key means the caller must display the original message.
-func diagnosticKey(raw string) (string, map[string]any) {
-	if key := exactDiagnostics[raw]; key != "" {
-		return key, nil
-	}
-	if key, args := invalidOutputFrame.match(raw); key != "" {
-		return key, args
-	}
-	return viewDiagnosticKey(raw)
-}
-
 func viewDiagnosticKey(raw string) (string, map[string]any) {
 	if key, args := matchDiagnosticFrames(viewFileFrames, raw); key != "" {
 		return key, args
@@ -204,33 +192,32 @@ func (c *Catalog) Diagnostic(lang, raw string) string {
 func (c *Catalog) LocalizedDiagnostic(lang, raw string) (string, bool) {
 	reason, detail, ok := strings.Cut(raw, " · "+InvalidOutput+": ")
 	if ok && detail != "" && (reason == ViewExecutionFailed || reason == ViewBudgetReached || reason == ViewTimedOut) {
-		args := map[string]any{"Reason": c.Diagnostic(lang, reason), "Detail": c.viewDiagnosticDetail(lang, detail)}
+		reason = c.Diagnostic(lang, reason)
+		detail, _ = c.viewDiagnosticDetail(lang, detail)
+		args := map[string]any{"Reason": reason, "Detail": detail}
 		return c.MustRender(lang, "error.with_invalid_output", args), true
 	}
 
-	key, args := diagnosticKey(raw)
-	if key != "" {
-		if key == "error.invalid_output_detail" {
-			args["Detail"] = c.viewDiagnosticDetail(lang, args["Detail"].(string))
-		}
+	if key := exactDiagnostics[raw]; key != "" {
+		return c.renderDiagnostic(lang, key, nil), true
+	}
+	if key, args := invalidOutputFrame.match(raw); key != "" {
+		detail, _ := c.viewDiagnosticDetail(lang, args["Detail"].(string))
+		args["Detail"] = detail
 		return c.renderDiagnostic(lang, key, args), true
 	}
+	return c.viewDiagnosticDetail(lang, raw)
+}
 
+func (c *Catalog) viewDiagnosticDetail(lang, raw string) (string, bool) {
+	if key, args := viewDiagnosticKey(raw); key != "" {
+		return c.renderDiagnostic(lang, key, args), true
+	}
 	// Only a known View validation rule can be nested inside a file or style diagnostic.
 	if text, ok := c.renderViewRule(lang, raw); ok {
 		return text, true
 	}
 	return raw, false
-}
-
-func (c *Catalog) viewDiagnosticDetail(lang, raw string) string {
-	if key, args := viewDiagnosticKey(raw); key != "" {
-		return c.renderDiagnostic(lang, key, args)
-	}
-	if text, ok := c.renderViewRule(lang, raw); ok {
-		return text
-	}
-	return raw
 }
 
 func (c *Catalog) renderViewRule(lang, raw string) (string, bool) {

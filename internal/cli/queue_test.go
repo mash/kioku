@@ -135,6 +135,7 @@ func startTestCapture(t *testing.T, a *App, now time.Time, sources ...string) *c
 }
 
 func TestPutRejectsOldEntryPoints(t *testing.T) {
+	useTerminalLocale(t, "", "", "en")
 	projectRunHome(t)
 	a := projectEntryApp(t)
 	t.Setenv("CLAUDE_CODE_SESSION_ID", "session-1")
@@ -188,6 +189,7 @@ func TestParseQueueRejectsLegacyAndInvalidRows(t *testing.T) {
 }
 
 func TestStatusShowsLocalStateWithoutServer(t *testing.T) {
+	useTerminalLocale(t, "", "", "en")
 	home := projectRunHome(t)
 	ts := httptest.NewServer(http.NotFoundHandler())
 	ts.Close()
@@ -453,6 +455,7 @@ func TestDeleteSendsRemoveWhenOutputFails(t *testing.T) {
 
 func TestDeleteAttemptsRemainingRemoteRemovalsAfterFailure(t *testing.T) {
 	a := projectEntryApp(t)
+	a.cliLocale = cliLocale{language: "en"}
 	const first, later = "https://example.com/first", "https://example.com/later"
 	for _, src := range []string{first, later} {
 		if err := a.registerQueueSource(src, time.Now()); err != nil {

@@ -158,6 +158,7 @@ func TestHumanCredentialWinsOverAgentCredential(t *testing.T) {
 }
 
 func TestExpiredAgentCredentialNeedsAgentLogin(t *testing.T) {
+	useTerminalLocale(t, "", "", "en")
 	f := newOrderFixture(t)
 	seedTrustedOrigin(t, f.app.credentialPath(), f.server.URL)
 	f.bind()
@@ -258,6 +259,7 @@ func TestLoginSendsNoStoredHumanCredential(t *testing.T) {
 }
 
 func TestAgentTokenEnvironmentRejected(t *testing.T) {
+	useTerminalLocale(t, "", "", "en")
 	f := newOrderFixture(t)
 	f.writeHuman(orderHumanToken)
 	t.Setenv("KIOKU_AGENT_TOKEN", "x")
@@ -278,6 +280,7 @@ func TestAgentTokenEnvironmentRejected(t *testing.T) {
 }
 
 func TestLogoutOutsideBoundDirectory(t *testing.T) {
+	useTerminalLocale(t, "", "", "en")
 	f := newOrderFixture(t)
 	f.writeHuman(orderHumanToken)
 	if err := f.run("logout"); err != nil {

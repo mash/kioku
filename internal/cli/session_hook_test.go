@@ -117,7 +117,7 @@ func TestSessionStartIgnoresBlockedCaptureLog(t *testing.T) {
 	done := make(chan string, 1)
 	go func() {
 		// An absent cwd prevents a late launcher after unblocking the old code.
-		done <- sessionStartCapture(sessionHookInput{Cwd: filepath.Join(a.Dir, "absent")}, now, cliLocale{})
+		done <- sessionStartCapture(sessionHookInput{Cwd: filepath.Join(a.Dir, "absent")}, now, cliLocale{language: "en"})
 	}()
 	select {
 	case message := <-done:

@@ -13,6 +13,7 @@ import (
 )
 
 func TestProjectTriggersAndSessionList(t *testing.T) {
+	useTerminalLocale(t, "", "", "en")
 	setup := func(t *testing.T) *App {
 		t.Helper()
 		home := projectRunHome(t)

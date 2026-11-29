@@ -9,6 +9,7 @@ import (
 
 func TestPullReturnsOrdinaryOutputAndPartialProgress(t *testing.T) {
 	a, files, hits, status := syncFixture(t)
+	a.cliLocale = cliLocale{language: "en"}
 	out := &bytes.Buffer{}
 	a.Out = out
 	if err := a.pull(); err != nil {

@@ -116,11 +116,15 @@ func TestCaptureKeepsResultTokensAndPackagingRequiresUniqueMarkers(t *testing.T)
 					}
 					w.WriteHeader(tc.status)
 				})}
-				file := filepath.Join(a.captureTmp(lock.Token), "source.md")
+				dir, _, err := captureSnapshot(lock.Token, a.captureTmp(lock.Token))
+				if err != nil {
+					t.Fatal(err)
+				}
+				file := filepath.Join(dir, "source.md")
 				if err := os.WriteFile(file, []byte(doc), 0600); err != nil {
 					t.Fatal(err)
 				}
-				err := a.capturePut([]string{"--capture-token", lock.Token, "--source", src, file})
+				err = a.capturePut([]string{"--capture-token", lock.Token, "--source", src, file})
 				if tc.outcome == "accepted" {
 					if err != nil || out.String() != "accepted "+src+"\n" {
 						t.Fatal(err, out.String())

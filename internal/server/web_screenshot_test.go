@@ -34,43 +34,63 @@ import (
 )
 
 const (
-	screenshotCount    = 130
+	screenshotCount    = 412
 	screenshotChromium = "156.0.8078.114-1~deb13u1"
 	screenshotFonts    = "1:20240730+repack1-1"
 	screenProject      = "fixture-project"
 	screenNamespace    = "/mash/kioku"
 	screenSession      = "fixture-web-session"
 	screenWikiHeading  = "Kioku の開発ノート"
-	screenHomeHeading  = "Shared context, grounded in sources."
+	screenViewTitle    = "Project map"
+	screenJobReason    = "Generation failed for [project]: budget exceeded before publishing the new Wiki."
 )
 
 type webScreenCase struct {
-	name, path, role, heading string
-	status                    int
-	project                   bool
+	name, path, role, headingJA, headingEN string
+	status                                 int
+	project                                bool
 }
 
 var webScreenCases = []webScreenCase{
-	{"project-owner", screenNamespace, "owner", screenWikiHeading, 200, true},
-	{"project-member", screenNamespace, "member", screenWikiHeading, 200, true},
-	{"project-unpublished", screenNamespace, "owner", "", 200, true},
-	{"project-failed-view", screenNamespace, "owner", screenWikiHeading, 200, true},
-	{"project-source-open", screenNamespace, "owner", screenWikiHeading, 200, true},
-	{"jobs-history", screenNamespace + "/jobs", "owner", "生成ジョブ", 200, false},
-	{"jobs-empty", screenNamespace + "/jobs", "member", "生成ジョブ", 200, false},
-	{"view-owner", screenNamespace + "/views/project-map", "owner", "Project map", 200, false},
-	{"view-member", screenNamespace + "/views/project-map", "member", "Project map", 200, false},
-	{"view-wiki", screenNamespace + "/views/wiki", "owner", "Wiki", 200, false},
-	{"home-anonymous", "/", "", screenHomeHeading, 200, false},
-	{"home-logged-in", "/", "owner", screenHomeHeading, 200, false},
-	{"not-found-anonymous", "/mash/unknown", "", "ページが見つかりません", 404, false},
-	{"not-found-logged-in", "/mash/unknown", "owner", "ページが見つかりません", 404, false},
-	{"signup-initial", "", "", "アカウントを作成", 200, false},
-	{"signup-invalid", "", "", "アカウントを作成", 400, false},
-	{"signup-denied", "", "", "このログイン ID では Kioku のアカウントを作れません。管理者に問い合わせてください。", 403, false},
-	{"cli-expired", "", "", "CLI login expired; run kioku login again", 410, false},
-	{"connector-consent", "", "owner", "Authorize Kioku connector", 200, false},
-	{"invite", "/invite/fixture-invitation", "", "プロジェクトへの招待", 200, false},
+	{"project-owner", screenNamespace, "owner", screenWikiHeading, screenWikiHeading, 200, true},
+	{"project-member", screenNamespace, "member", screenWikiHeading, screenWikiHeading, 200, true},
+	{"project-unpublished", screenNamespace, "owner", "", "", 200, true},
+	{"project-failed-view", screenNamespace, "owner", screenWikiHeading, screenWikiHeading, 200, true},
+	{"project-source-open", screenNamespace, "owner", screenWikiHeading, screenWikiHeading, 200, true},
+	{"project-wiki-language", screenNamespace, "owner", screenWikiHeading, screenWikiHeading, 200, true},
+	{"project-view-presets", screenNamespace, "owner", screenWikiHeading, screenWikiHeading, 200, true},
+	{"jobs-history", screenNamespace + "/jobs", "owner", "生成ジョブ", "Generation jobs", 200, false},
+	{"jobs-empty", screenNamespace + "/jobs", "member", "生成ジョブ", "Generation jobs", 200, false},
+	{"view-owner", screenNamespace + "/views/project-map", "owner", screenViewTitle, screenViewTitle, 200, false},
+	{"view-member", screenNamespace + "/views/project-map", "member", screenViewTitle, screenViewTitle, 200, false},
+	{"view-wiki", screenNamespace + "/views/wiki", "owner", "Wiki", "Wiki", 200, false},
+	{"view-no-language", screenNamespace + "/views/project-map", "member", screenViewTitle, screenViewTitle, 200, false},
+	{"view-invalid-language", screenNamespace + "/views/project-map", "member", screenViewTitle, screenViewTitle, 200, false},
+	{"home-anonymous", "/", "", "原資料に基づく、チームの共有知識。", "Shared context, grounded in sources.", 200, false},
+	{"home-logged-in", "/", "owner", "原資料に基づく、チームの共有知識。", "Shared context, grounded in sources.", 200, false},
+	{"not-found-anonymous", "/mash/unknown", "", "ページが見つかりません", "Page not found", 404, false},
+	{"not-found-logged-in", "/mash/unknown", "owner", "ページが見つかりません", "Page not found", 404, false},
+	{"signup-initial", "", "", "アカウントを作成", "Create an account", 200, false},
+	{"signup-invalid", "", "", "アカウントを作成", "Create an account", 400, false},
+	{"signup-denied", "", "", "このログイン ID では Kioku のアカウントを作れません。管理者に問い合わせてください。", "This sign-in ID cannot create a Kioku account. Contact your administrator.", 403, false},
+	{"cli-expired", "", "", "CLI ログインの期限が切れました。kioku login をもう一度実行してください。", "CLI login expired; run kioku login again", 410, false},
+	{"connector-consent", "", "owner", "Kioku コネクターを許可", "Authorize Kioku connector", 200, false},
+	{"invite", "/invite/fixture-invitation", "", "プロジェクトへの招待", "Project invitation", 200, false},
+}
+
+func screenText(lang, ja, en string) string {
+	if lang == "ja" {
+		return ja
+	}
+	return en
+}
+
+func (tc webScreenCase) hasViewDocument() bool {
+	return strings.HasSuffix(tc.path, "/views/project-map")
+}
+
+func (tc webScreenCase) hasLanguageLinks() bool {
+	return tc.path != "" && tc.name != "invite"
 }
 
 func newScreenshotBrowser(t *testing.T) context.Context {
@@ -134,6 +154,15 @@ func screenContext(t *testing.T, browser context.Context, width int, scheme stri
 	return ctx
 }
 
+func screenAcceptLanguage(t *testing.T, ctx context.Context, lang string) {
+	t.Helper()
+	fixtureCheck(t, chromedp.Do(ctx, screenCall(network.Enable, network.EnableParams{}),
+		screenCall(network.SetExtraHTTPHeaders, network.SetExtraHTTPHeadersParams{
+			Headers: network.Headers{"Accept-Language": lang},
+		}),
+	))
+}
+
 func screenSetCookie(t *testing.T, ctx context.Context, base, name, value string) {
 	t.Helper()
 	fixtureCheck(t, chromedp.Do(ctx, screenCall(network.SetCookie, network.SetCookieParams{Name: name, Value: value, URL: base + "/", Path: "/", SameSite: network.CookieSameSiteLax, HTTPOnly: new(true)})))
@@ -152,12 +181,19 @@ func seedScreenProject(t *testing.T, e *e2e, s *Server, tc webScreenCase) {
 	t.Helper()
 	at := webFixtureTime.UnixMilli()
 	expires := time.Now().Add(time.Hour).UnixMilli()
-	hasView := tc.name == "view-owner" || tc.name == "view-member"
+	hasView := tc.hasViewDocument()
 	hasFailedView := tc.name == "project-failed-view"
 	var bundleHash *string
 	if hasView || hasFailedView {
+		lang := ` lang="ja"`
+		switch tc.name {
+		case "view-no-language":
+			lang = ""
+		case "view-invalid-language":
+			lang = ` lang="invalid_tag"`
+		}
 		b := viewZIPFixture(t, map[string][]byte{
-			"index.html": []byte(`<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>Project map</title></head><body><h1>今週の状況</h1><p>Wiki を更新しました。</p><a href="wiki/overview.md">実装メモ</a></body></html>`),
+			"index.html": []byte(`<!doctype html><html` + lang + `><head><meta charset="utf-8"><title>Project map</title></head><body><h1>今週の状況</h1><p>Wiki を更新しました。</p><a href="wiki/overview.md">実装メモ</a></body></html>`),
 		})
 		hash := model.HashContent(b)
 		fixtureCheck(t, s.Blobs.Put(t.Context(), model.ViewContentKey(screenProject, "fixture-map", hash), b))
@@ -171,7 +207,7 @@ func seedScreenProject(t *testing.T, e *e2e, s *Server, tc webScreenCase) {
 		if err := q.PutOrganization(store.OrganizationRow{ID: "fixture-org", Slug: "mash", Data: store.OrganizationData{Name: "Kioku", Created: at}}); err != nil {
 			return err
 		}
-		if err := q.PutProject(store.ProjectRow{ID: screenProject, OrgID: "fixture-org", Slug: "kioku", Created: at, Data: store.ProjectData{Name: "Kioku 開発"}}); err != nil {
+		if err := q.PutProject(store.ProjectRow{ID: screenProject, OrgID: "fixture-org", Slug: "kioku", Created: at, Data: store.ProjectData{Name: "Kioku 開発", WikiLanguage: "fr-CA"}}); err != nil {
 			return err
 		}
 		role := tc.role
@@ -192,7 +228,7 @@ func seedScreenProject(t *testing.T, e *e2e, s *Server, tc webScreenCase) {
 			return q.PutInvite(store.InviteRow{ID: "fixture-invite", ProjectID: screenProject, CreatedBy: uid, Expires: expires, TokenHash: auth.Hash("fixture-invitation")})
 		}
 		view := store.ViewRow{ProjectID: screenProject, ID: "fixture-map", Slug: "project-map", CreatedAt: new(at + 1000), BundleHash: bundleHash,
-			Data: store.ViewData{Title: store.NullableString("Project map"), Prompt: store.NullableString("Wiki の現在地と次の予定をまとめる。"), Status: store.NullableString("pending")}}
+			Data: store.ViewData{Title: store.NullableString(screenViewTitle), Prompt: store.NullableString("Wiki の現在地と次の予定をまとめる。"), Status: store.NullableString("pending")}}
 		if hasView || hasFailedView {
 			view.Data.Status = store.NullableString("completed")
 			view.Data.GeneratedAt = &at
@@ -207,10 +243,13 @@ func seedScreenProject(t *testing.T, e *e2e, s *Server, tc webScreenCase) {
 			return err
 		}
 		if tc.name == "jobs-history" {
-			for i, status := range []string{"completed", "failed", "queued"} {
+			for i, status := range []string{"completed", "failed", "queued", "failed"} {
 				data := store.JobData{UserID: uid, AgentBudgetCents: 50, Automatic: i%2 == 0}
-				if status == "failed" {
-					data.Error = store.NullableString("Generation failed for " + screenProject + ": budget exceeded before publishing the new Wiki.")
+				switch i {
+				case 1:
+					data.Error = store.NullableString(strings.ReplaceAll(screenJobReason, "[project]", screenProject))
+				case 3:
+					data.Error = store.NullableString("invalid output: provider error 7")
 				}
 				if err := q.PutJob(store.JobRow{ID: fmt.Sprintf("generation-2026-11-28-%02d", i+1), ProjectID: screenProject, Kind: "generate", Status: status, Created: at + int64(i)*60_000, Data: data}); err != nil {
 					return err
@@ -230,6 +269,7 @@ func seedScreenProject(t *testing.T, e *e2e, s *Server, tc webScreenCase) {
 				"| Wiki ビューアー | Chromium | Markdown テーブル | モバイルとデスクトップ | Geist Sans | 確認済み | 8 |\n",
 			"wiki/overview.md":      "# 実装メモ\n",
 			"wiki/source-screen.md": "# 入力資料\n",
+			"wiki/log.md":           "# Publication log\n",
 		})
 	}
 }
@@ -304,8 +344,9 @@ func runScreenJS(t *testing.T, ctx context.Context, script string) {
 	})))
 }
 
-func prepareScreen(t *testing.T, ctx context.Context, tc webScreenCase) {
+func prepareScreen(t *testing.T, ctx context.Context, tc webScreenCase, lang string) {
 	t.Helper()
+	screenAcceptLanguage(t, ctx, lang)
 	address, cookies := screenFixture(t, tc)
 	parsed, err := url.Parse(address)
 	fixtureCheck(t, err)
@@ -323,19 +364,25 @@ func prepareScreen(t *testing.T, ctx context.Context, tc webScreenCase) {
 			chromedp.SetValue(chromedp.CSS("input[name=slug]"), "assets"),
 			chromedp.Click(chromedp.CSS("form button")))
 	case "project-source-open":
-		fixtureCheck(t, chromedp.Do(ctx, chromedp.Click(chromedp.CSS(".project-columns section details summary"))))
+		fixtureCheck(t, chromedp.Do(ctx, chromedp.Click(chromedp.CSS(".project-columns section details:not(.wiki-language) > summary"))))
+	case "project-wiki-language":
+		fixtureCheck(t, chromedp.Do(ctx, chromedp.Click(chromedp.CSS(".wiki-language > summary"))))
+	case "project-view-presets":
+		fixtureCheck(t, chromedp.Do(ctx, chromedp.Click(chromedp.CSS(".views-sidebar .view-settings > summary"))))
 	}
 	runScreenJS(t, ctx, `(async () => {
 	  const style = document.createElement('style');
 	  style.textContent = '* { animation: none !important; transition: none !important; caret-color: transparent !important; }';
 	  document.head.append(style);
 	  await document.fonts.ready;
+	  const form = document.querySelector('details.wiki-language[open] form, .views-sidebar details[open] form');
+	  if (form) form.scrollIntoView({block: 'center', behavior: 'instant'});
 	  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
 	})()`)
 }
 
 type screenDOM struct {
-	Heading                                                               string
+	Lang, Heading                                                         string
 	HasRemovedText, Namespace, Overflow, DetailsOpen, Iframe, WikiDetails bool
 	Background, Foreground, Muted, Link, Line, ControlLine, Font, Mono    string
 	Columns, PageHeight                                                   int
@@ -343,7 +390,7 @@ type screenDOM struct {
 	ScrollCode, ScrollTable, ScrollWikiTable                              bool
 }
 
-func inspectScreen(t *testing.T, ctx context.Context, tc webScreenCase, width int, scheme string) {
+func inspectScreen(t *testing.T, ctx context.Context, tc webScreenCase, width int, scheme, lang string) {
 	t.Helper()
 	got := screenEval[screenDOM](t, ctx, `(() => {
 	  const q = s => document.querySelector(s), body = getComputedStyle(document.body);
@@ -371,13 +418,14 @@ func inspectScreen(t *testing.T, ctx context.Context, tc webScreenCase, width in
 	    probe.remove();
 	  }
 	  return {
+	    Lang: document.documentElement.getAttribute('lang'),
 	    Heading: q('main h1')?.textContent.trim() || '',
 	    HasRemovedText: /Shared project context|ログイン済み/.test(q('header').textContent),
 	    Namespace: !!q('header .namespace'),
 	    Overflow: document.documentElement.scrollWidth > innerWidth,
-	    DetailsOpen: !!q('main section details[open]'),
+	    DetailsOpen: !!q('.project-columns section details[open]:not(.wiki-language)'),
 	    Iframe: !!q('iframe.view-content[sandbox]'),
-	    WikiDetails: !!q('.project-columns section details'),
+	    WikiDetails: !!q('.project-columns section details:not(.wiki-language)'),
 	    Background: body.backgroundColor,
 	    Foreground: body.color,
 	    Muted: style(q('small, .muted'))?.color || '',
@@ -398,8 +446,8 @@ func inspectScreen(t *testing.T, ctx context.Context, tc webScreenCase, width in
 	    ScrollWikiTable: scrollWikiTable,
 	  };
 	})()`)
-	if got.Heading != tc.heading || got.HasRemovedText || got.Namespace != (tc.project || strings.HasPrefix(tc.name, "jobs-")) ||
-		got.Iframe != (tc.name == "view-owner" || tc.name == "view-member") ||
+	if got.Lang != lang || got.Heading != screenText(lang, tc.headingJA, tc.headingEN) || got.HasRemovedText || got.Namespace != (tc.project || strings.HasPrefix(tc.name, "jobs-")) ||
+		got.Iframe != tc.hasViewDocument() ||
 		got.DetailsOpen != (tc.name == "project-source-open") ||
 		got.WikiDetails != (tc.project && tc.name != "project-unpublished") || got.PageHeight != 900 || got.Overflow {
 		t.Fatalf("page DOM differs for %s: %+v", tc.name, got)
@@ -444,11 +492,12 @@ func inspectScreen(t *testing.T, ctx context.Context, tc webScreenCase, width in
 			t.Fatalf("View iframe background in dark mode = %q, want white", bg)
 		}
 	}
-	switch tc.name {
-	case "view-owner":
+	inspectScreenLanguage(t, ctx, tc, lang)
+	if tc.name == "view-owner" {
+		const settings = `document.querySelector('.view-settings > summary')`
+		checkScreenText(t, ctx, settings+`?.textContent.trim()`, screenText(lang, "View の設定", "View settings"))
 		runScreenJS(t, ctx, `(() => {
-		  const summary = document.querySelector('.view-settings > summary');
-		  if (summary?.textContent.trim() !== 'View の設定') throw Error('View settings summary is missing');
+		  const summary = `+settings+`;
 		  summary.scrollIntoView({block: 'center', behavior: 'instant'});
 		  const rect = summary.getBoundingClientRect();
 		  if (!summary.checkVisibility({visibilityProperty: true, opacityProperty: true}) ||
@@ -456,10 +505,132 @@ func inspectScreen(t *testing.T, ctx context.Context, tc webScreenCase, width in
 		    throw Error('View settings summary is not visible in the viewport');
 		  }
 		})()`)
-	case "view-member":
-		if screenEval[bool](t, ctx, `!!document.querySelector('.view-settings')`) {
+	}
+}
+
+func checkScreenText(t *testing.T, ctx context.Context, expr, want string) {
+	t.Helper()
+	if got := screenEval[string](t, ctx, "("+expr+") ?? ''"); got != want {
+		t.Fatalf("%s = %q, want %q", expr, got, want)
+	}
+}
+
+func inspectScreenLanguage(t *testing.T, ctx context.Context, tc webScreenCase, lang string) {
+	t.Helper()
+	links := screenEval[[]struct{ Text, Path, Choice, Return, Lang, HrefLang string }](t, ctx, `Array.from(
+	  document.querySelectorAll('a[href^="/settings/language"]'), a => {
+	    const url = new URL(a.href);
+	    return {Text: a.textContent.trim(), Path: url.pathname, Choice: url.searchParams.get('lang'),
+	      Return: url.searchParams.get('return'), Lang: a.lang, HrefLang: a.hreflang};
+	  })`)
+	if tc.hasLanguageLinks() {
+		other := screenText(lang, "en", "ja")
+		if len(links) != 2 || links[0].Text != screenText(lang, "English", "日本語") ||
+			links[0].Choice != other || links[0].Lang != other || links[0].HrefLang != other ||
+			links[1].Text != screenText(lang, "自動", "Auto") || links[1].Choice != "auto" {
+			t.Fatalf("unexpected language links: %+v", links)
+		}
+		target := screenEval[string](t, ctx, "location.pathname + location.search")
+		for _, link := range links {
+			if link.Path != "/settings/language" || link.Return != target {
+				t.Fatalf("wrong language link return for %q: %+v", target, link)
+			}
+		}
+	} else if len(links) != 0 {
+		t.Fatalf("unexpected language links: %+v", links)
+	}
+
+	if tc.project {
+		inspectScreenProjectSettings(t, ctx, tc, lang)
+	}
+	if strings.HasPrefix(tc.name, "view-") {
+		want := ""
+		if tc.name == "view-owner" || tc.name == "view-member" {
+			want = screenText(lang, "出力の言語: ja", "Output language: ja")
+		}
+		checkScreenText(t, ctx, `Array.from(document.querySelectorAll('main small'), el => el.textContent.trim())
+		  .filter(text => /^(出力の言語|Output language):/.test(text)).join(' | ')`, want)
+		if tc.hasViewDocument() {
+			if !screenEval[bool](t, ctx, `document.querySelector('iframe.view-content')?.getAttribute('sandbox') === ''`) {
+				t.Fatal("View iframe must not grant any sandbox permissions")
+			}
+		}
+		if tc.role == "owner" {
+			checkScreenUnknownLanguage(t, ctx, "form[data-view-action=PATCH] textarea[name=prompt]")
+		} else if screenEval[bool](t, ctx, `!!document.querySelector('.view-settings')`) {
 			t.Fatal("View settings must not exist for a member")
 		}
+	}
+	switch tc.name {
+	case "jobs-history":
+		checkScreenText(t, ctx, `document.querySelector('.table-scroll table')?.getAttribute('aria-label')`, screenText(lang, "ジョブ履歴", "Job history"))
+		reasons := screenEval[[]string](t, ctx, `Array.from(document.querySelectorAll('tbody td[lang=""]'), el => el.textContent.trim())`)
+		if want := []string{screenText(lang, "無効な出力: provider error 7", "invalid output: provider error 7"), screenJobReason}; !slices.Equal(reasons, want) {
+			t.Fatalf("unexpected job reasons (including lang): %q, want %q", reasons, want)
+		}
+	case "jobs-empty":
+		checkScreenText(t, ctx, `document.querySelector('main h1 + p')?.textContent.trim()`, screenText(lang, "生成ジョブはまだありません", "No generation jobs yet"))
+	case "signup-initial", "signup-invalid":
+		checkScreenText(t, ctx, `document.querySelector('input[name=slug]')?.labels[0]?.textContent.trim()`, screenText(lang, "ユーザースラッグ", "User slug"))
+		if tc.name == "signup-invalid" {
+			checkScreenText(t, ctx, `document.querySelector('main [role=alert]')?.textContent.trim()`, screenText(lang,
+				"ユーザースラッグには半角小文字、数字、単独のハイフンを使ってください。予約語は使えません。",
+				"Use lowercase ASCII letters, digits, and single hyphens in the user slug. Reserved words are not allowed."))
+		}
+	case "connector-consent":
+		checkScreenText(t, ctx, `document.querySelector('input[type=search]')?.getAttribute('aria-label')`, screenText(lang, "プロジェクトを検索", "Search projects"))
+	}
+}
+
+func checkScreenUnknownLanguage(t *testing.T, ctx context.Context, selector string) {
+	t.Helper()
+	if !screenEval[bool](t, ctx, fmt.Sprintf(`document.querySelector(%q)?.getAttribute('lang') === ''`, selector)) {
+		t.Fatalf("%s must exist and explicitly set lang to the empty string", selector)
+	}
+}
+
+func inspectScreenProjectSettings(t *testing.T, ctx context.Context, tc webScreenCase, lang string) {
+	t.Helper()
+	got := screenEval[struct {
+		WikiForm, WikiOpen, ViewForm, ViewOpen bool
+		OpenFormInViewport                     bool
+		Tag, WikiLabel, ViewLabel              string
+		Options, Presets, Titles, Prompts      []string
+	}](t, ctx, `(() => {
+	  const q = s => document.querySelector(s);
+	  const wiki = q('.wiki-language'), view = q('.views-sidebar .view-settings');
+	  const openForm = q('details.wiki-language[open] form, .views-sidebar details[open] form');
+	  const rect = openForm?.getBoundingClientRect();
+	  const presets = Array.from(document.querySelectorAll('button[data-preset-title]'));
+	  return {
+	    WikiForm: !!q('form[data-wiki-language]'), WikiOpen: !!wiki?.open,
+	    ViewForm: !!q('form[data-view-action=POST]'), ViewOpen: !!view?.open,
+	    OpenFormInViewport: !!rect && rect.height > 0 && rect.top >= 0 && rect.bottom <= innerHeight,
+	    Tag: q('input[name=wiki_language]')?.value,
+	    WikiLabel: wiki?.querySelector('summary').textContent.trim(),
+	    ViewLabel: view?.querySelector('summary').getAttribute('aria-label'),
+	    Options: Array.from(q('input[name=wiki_language]')?.list?.options ?? [], option => option.value),
+	    Presets: presets.map(button => button.textContent.trim()),
+	    Titles: presets.map(button => button.dataset.presetTitle),
+	    Prompts: presets.map(button => button.dataset.presetPrompt),
+	  };
+	})()`)
+	owner := tc.role == "owner"
+	if got.WikiForm != owner || got.ViewForm != owner || got.WikiOpen != (tc.name == "project-wiki-language") ||
+		got.ViewOpen != (tc.name == "project-view-presets") || got.OpenFormInViewport != (got.WikiOpen || got.ViewOpen) {
+		t.Fatalf("unexpected project settings visibility: %+v", got)
+	}
+	if !owner {
+		return
+	}
+	checkScreenUnknownLanguage(t, ctx, "form[data-view-action=POST] textarea[name=prompt]")
+	wantKanban := screenText(lang, "カンバン", "Kanban")
+	if got.Tag != "fr-CA" || got.WikiLabel != screenText(lang, "Wiki の言語", "Wiki language") ||
+		got.ViewLabel != screenText(lang, "View を追加", "Add View") || !slices.Equal(got.Options, []string{"en", "ja", "en-GB"}) ||
+		!slices.Equal(got.Presets, []string{screenText(lang, "自由入力", "Custom"), screenText(lang, "プロジェクトのステータス", "Project status"), wantKanban}) ||
+		!slices.Equal(got.Titles, []string{"", screenViewTitle, wantKanban}) ||
+		!slices.Equal(got.Prompts, []string{"", projectMapRequest, kanbanRequest}) {
+		t.Fatalf("unexpected project settings text or preset defaults: %+v", got)
 	}
 }
 
@@ -540,33 +711,37 @@ func TestWebScreenshots(t *testing.T) {
 			defer func() {
 				t.Logf("%d captured in %s", written, time.Since(start).Round(time.Millisecond))
 			}()
-			widths := []int{375, 760, 1280}
+			widths := []int{375, 760, 768, 1280}
 			if tc.project {
-				widths = []int{375, 760, 761, 1280}
+				widths = []int{375, 760, 761, 768, 1280}
 			}
 			for _, width := range widths {
 				for _, scheme := range []string{"light", "dark"} {
-					variant := fmt.Sprintf("%d-%s", width, scheme)
-					t.Run(variant, func(t *testing.T) {
-						ctx := screenContext(t, browser, width, scheme)
-						prepareScreen(t, ctx, tc)
-						inspectScreen(t, ctx, tc, width, scheme)
-						if tc.name == "project-owner" && (width == 375 || width == 1280) {
-							checkActualFonts(t, ctx)
+					for _, lang := range []string{"ja", "en"} {
+						variant := fmt.Sprintf("%d-%s", width, scheme)
+						// Keep Japanese filenames compatible with the baseline.
+						if lang == "en" {
+							variant += "-en"
 						}
-						data, err := chromedp.Run(ctx, chromedp.CaptureScreenshot())
-						fixtureCheck(t, err)
-						if tc.name == "project-owner" && width == 375 {
+						t.Run(variant, func(t *testing.T) {
+							ctx := screenContext(t, browser, width, scheme)
+							prepareScreen(t, ctx, tc, lang)
+							inspectScreen(t, ctx, tc, width, scheme, lang)
+							if tc.name == "project-owner" && (width == 375 || width == 1280) {
+								checkActualFonts(t, ctx)
+							}
+							data, err := chromedp.Run(ctx, chromedp.CaptureScreenshot())
+							fixtureCheck(t, err)
 							checkFocusRing(t, ctx)
-						}
-						name := tc.name + "-" + variant + ".png"
-						if config, err := png.DecodeConfig(bytes.NewReader(data)); err != nil || config.Width != width || config.Height != 900 {
-							t.Fatalf("unexpected screenshot dimensions: %+v (%v)", config, err)
-						}
-						fixtureCheck(t, os.WriteFile(filepath.Join(out, name), data, 0644))
-						written++
-						captured.Add(1)
-					})
+							name := tc.name + "-" + variant + ".png"
+							if config, err := png.DecodeConfig(bytes.NewReader(data)); err != nil || config.Width != width || config.Height != 900 {
+								t.Fatalf("unexpected screenshot dimensions: %+v (%v)", config, err)
+							}
+							fixtureCheck(t, os.WriteFile(filepath.Join(out, name), data, 0644))
+							written++
+							captured.Add(1)
+						})
+					}
 				}
 			}
 		})
@@ -636,29 +811,140 @@ func TestWebFontFallback(t *testing.T) {
 
 func TestWebViewCreationBrowser(t *testing.T) {
 	browser := newScreenshotBrowser(t)
+	for _, lang := range []string{"ja", "en"} {
+		t.Run(lang+"/view-creation", func(t *testing.T) {
+			ctx, e := openScreenProject(t, browser, lang)
+			fixtureCheck(t, chromedp.Do(ctx, chromedp.Click(chromedp.CSS(".views-sidebar .view-settings > summary"))))
+			const viewForm = "form[data-view-action=POST]"
+			for _, preset := range []struct {
+				button        int
+				title, prompt string
+			}{
+				{2, screenViewTitle, projectMapRequest},
+				{3, screenText(lang, "カンバン", "Kanban"), kanbanRequest},
+				{1, "", ""},
+			} {
+				selector := fmt.Sprintf("%s button[data-preset-title]:nth-of-type(%d)", viewForm, preset.button)
+				fixtureCheck(t, chromedp.Do(ctx, chromedp.Click(chromedp.CSS(selector))))
+				checkScreenText(t, ctx, `document.querySelector('form[data-view-action=POST] input[name=title]').value`, preset.title)
+				checkScreenText(t, ctx, `document.querySelector('form[data-view-action=POST] textarea').value`, preset.prompt)
+			}
+			recordScreenshotResponse(t, ctx, 200,
+				chromedp.SetValue(chromedp.CSS(viewForm+" input"), "Browser View"),
+				chromedp.SetValue(chromedp.CSS(viewForm+" textarea"), "A real browser form"),
+				chromedp.Click(chromedp.CSS(viewForm+" button:not([type=button])")),
+			)
+			fixtureCheck(t, e.db.Read(t.Context(), func(q *store.Queries) error {
+				rows, err := q.ProjectViews(screenProject)
+				if err != nil {
+					return err
+				}
+				if !slices.ContainsFunc(rows, func(row store.ViewRow) bool {
+					return store.ValueString(row.Data.Title) == "Browser View" && store.ValueString(row.Data.Prompt) == "A real browser form"
+				}) {
+					return fmt.Errorf("browser form did not save the View")
+				}
+				return nil
+			}))
+		})
+		t.Run(lang+"/wiki-language", func(t *testing.T) {
+			ctx, e := openScreenProject(t, browser, lang)
+			checkWikiLanguageBrowser(t, ctx, e, lang)
+			checkRawWikiBrowser(t, ctx, e, lang)
+		})
+	}
+}
+
+func openScreenProject(t *testing.T, browser context.Context, lang string) (context.Context, *e2e) {
+	t.Helper()
 	ctx := screenContext(t, browser, 375, "light")
 	var s *Server
 	e := newConfiguredE2E(t, func(server *Server) { s = server })
-	seedScreenProject(t, e, s, webScreenCases[0])
+	seedScreenProject(t, e, s, webScreenCase{name: "view-owner", path: screenNamespace + "/views/project-map", role: "owner"})
+	screenAcceptLanguage(t, ctx, lang)
 	screenSetCookie(t, ctx, e.url, "kioku_session", screenSession)
 	recordScreenshotResponse(t, ctx, 200, chromedp.Navigate(e.url+screenNamespace))
-	recordScreenshotResponse(t, ctx, 200,
-		chromedp.Click(chromedp.CSS("summary[aria-label='View を追加']")),
-		chromedp.SetValue(chromedp.CSS("form[data-view-action='POST'] input"), "Browser View"),
-		chromedp.SetValue(chromedp.CSS("form[data-view-action='POST'] textarea"), "A real browser form"),
-		chromedp.Click(chromedp.CSS("form[data-view-action='POST'] button:not([type='button'])")),
-	)
-	fixtureCheck(t, e.db.Read(t.Context(), func(q *store.Queries) error {
-		rows, err := q.ProjectViews(screenProject)
-		if err != nil {
-			return err
-		}
-		if !slices.ContainsFunc(rows, func(row store.ViewRow) bool {
-			return store.ValueString(row.Data.Title) == "Browser View" && store.ValueString(row.Data.Prompt) == "A real browser form"
-		}) {
-			return fmt.Errorf("browser form did not save the View")
-		}
-		return nil
-	}))
-	t.Log("View creation: cookie authentication and native same-origin form verified")
+	checkScreenText(t, ctx, "document.documentElement.lang", lang)
+	return ctx, e
+}
+
+func checkWikiLanguageBrowser(t *testing.T, ctx context.Context, e *e2e, lang string) {
+	t.Helper()
+	state := func(tag string) (string, int64, string) {
+		var revision, bundle string
+		var updated int64
+		fixtureCheck(t, e.db.Read(t.Context(), func(q *store.Queries) error {
+			p, err := q.Project(screenProject)
+			if err != nil {
+				return err
+			}
+			v, err := q.View(screenProject, "fixture-map")
+			if err != nil {
+				return err
+			}
+			jobs, err := q.ProjectJobs(screenProject)
+			if err != nil {
+				return err
+			}
+			if p.Data.WikiLanguage != tag || p.WikiRevision == nil || p.Data.WikiUpdatedAt == nil || v.BundleHash == nil || len(jobs) != 0 {
+				return fmt.Errorf("Wiki settings or publication state changed unexpectedly: tag=%q, Wiki=%v, View=%v, jobs=%d",
+					p.Data.WikiLanguage, p.WikiRevision, v.BundleHash, len(jobs))
+			}
+			revision, updated, bundle = *p.WikiRevision, *p.Data.WikiUpdatedAt, *v.BundleHash
+			return nil
+		}))
+		return revision, updated, bundle
+	}
+	beforeWiki, beforeTime, beforeView := state("fr-CA")
+	fixtureCheck(t, chromedp.Do(ctx, chromedp.Click(chromedp.CSS(".wiki-language > summary"))))
+	const form = "form[data-wiki-language]"
+	submit := func(value, role, want string) {
+		t.Helper()
+		button := chromedp.CSS(form + " button")
+		text := fmt.Sprintf("document.querySelector(%q)?.textContent.trim()", form+" [role="+role+"]")
+		fixtureCheck(t, chromedp.Do(ctx,
+			chromedp.SetValue(chromedp.CSS(form+" input"), value),
+			chromedp.Click(button),
+			chromedp.Poll[chromedp.Void](fmt.Sprintf("%s === %q", text, want), chromedp.WithPollingTimeout(3*time.Second)),
+		))
+	}
+	submit("ja_JP", "alert", screenText(lang,
+		"wiki_language が不正です。BCP 47 言語タグを指定してください",
+		"invalid wiki_language: expected a BCP 47 language tag"))
+	const input = `document.querySelector('input[name=wiki_language]').value`
+	checkScreenText(t, ctx, input, "ja_JP")
+	checkScreenText(t, ctx, `document.querySelector('form[data-view-action=POST] [role=alert]').textContent.trim()`, "")
+	state("fr-CA")
+	submit("EN-gb", "status", screenText(lang,
+		"Wiki の言語を保存しました: en-GB\n原資料以外の全ページを書き直すには kioku generate --rewrite を実行してください。それまでは、生成で追加・更新するページだけが新しい言語になります。",
+		"Wiki language saved: en-GB\nRun kioku generate --rewrite to rewrite all non-source pages. Until then, only new and updated pages use the new language."))
+	checkScreenText(t, ctx, input, "en-GB")
+	submit("en-GB", "status", screenText(lang, "変更はありません", "No changes"))
+	if wiki, updated, view := state("en-GB"); wiki != beforeWiki || updated != beforeTime || view != beforeView {
+		t.Fatal("saving the language changed published Wiki or View content")
+	}
+}
+
+func checkRawWikiBrowser(t *testing.T, ctx context.Context, e *e2e, lang string) {
+	t.Helper()
+	for _, source := range []struct{ file, heading string }{
+		{"wiki/source-screen.md", "入力資料"},
+		{"wiki/log.md", "Publication log"},
+	} {
+		path := screenNamespace + "?file=" + source.file
+		recordScreenshotResponse(t, ctx, 200, chromedp.Navigate(e.url+path))
+		checkScreenText(t, ctx, "document.documentElement.lang", lang)
+		checkScreenText(t, ctx, `document.querySelector('.wiki-body h1').textContent.trim()`, source.heading)
+		checkScreenUnknownLanguage(t, ctx, ".wiki-body")
+		fixtureCheck(t, chromedp.Do(ctx, chromedp.Click(chromedp.CSS("details:has(.wiki-source) > summary"))))
+		checkScreenUnknownLanguage(t, ctx, ".wiki-source")
+	}
+	const link = "a[href^='/settings/language']"
+	target := screenEval[string](t, ctx, "location.pathname + location.search")
+	recordScreenshotResponse(t, ctx, 200, chromedp.Click(chromedp.CSS(link+"[hreflang]")))
+	checkScreenText(t, ctx, "document.documentElement.lang", screenText(lang, "en", "ja"))
+	checkScreenText(t, ctx, "location.pathname + location.search", target)
+	recordScreenshotResponse(t, ctx, 200, chromedp.Click(chromedp.CSS(link+":not([hreflang])")))
+	checkScreenText(t, ctx, "document.documentElement.lang", lang)
+	checkScreenText(t, ctx, "location.pathname + location.search", target)
 }

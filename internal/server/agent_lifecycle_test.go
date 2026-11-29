@@ -34,14 +34,14 @@ func managedJob(t *testing.T, f *fixture, token, pid string, ensureItem bool) fi
 	t.Helper()
 	if ensureItem {
 		waiting := false
-		f.stateStore.Read(context.Background(), func(st *store.Queries) error {
+		fixtureCheck(t, f.stateStore.Read(context.Background(), func(st *store.Queries) error {
 			for _, item := range fixtureInboxList(t, st, pid) {
 				if item.ProjectID == pid && item.RunID == "" {
 					waiting = true
 				}
 			}
 			return nil
-		})
+		}))
 		if !waiting {
 			if c := f.request("POST", "/api/projects/"+pid+"/put", token, model.PutRequest{Remove: true, SourceURL: "https://example.com/fixture"}, nil); c != 202 {
 				t.Fatal(c)
@@ -88,7 +88,7 @@ func readInput(t *testing.T, data []byte) map[string]string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer gz.Close()
+	defer func() { _ = gz.Close() }()
 	tr := tar.NewReader(gz)
 	out := map[string]string{}
 	for {

@@ -109,7 +109,7 @@ func TestRateLimit(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		if i == 2 && resp.StatusCode != 429 {
 			t.Fatal("rate limit missing", resp.StatusCode)
 		}

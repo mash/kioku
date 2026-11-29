@@ -32,15 +32,15 @@ func newAuthRecorder(t *testing.T) *authRecorder {
 	rec.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		rec.paths = append(rec.paths, r.Method+" "+r.URL.Path)
 		rec.auths = append(rec.auths, r.Header.Get("Authorization"))
-		switch {
-		case r.URL.Path == "/api/agent/login":
-			json.NewEncoder(w).Encode(map[string]any{"id": "connector-id", "token": orderAgentToken, "role": "read", "expires": time.Now().Add(24 * time.Hour), "namespace": orderNamespace})
-		case r.URL.Path == "/api/auth/loopback":
+		switch r.URL.Path {
+		case "/api/agent/login":
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": "connector-id", "token": orderAgentToken, "role": "read", "expires": time.Now().Add(24 * time.Hour), "namespace": orderNamespace})
+		case "/api/auth/loopback":
 			w.WriteHeader(400)
-			json.NewEncoder(w).Encode(map[string]string{"error": "bad request"})
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": "bad request"})
 		default:
 			w.WriteHeader(rec.status)
-			json.NewEncoder(w).Encode(map[string]string{"user_id": "u"})
+			_ = json.NewEncoder(w).Encode(map[string]string{"user_id": "u"})
 		}
 	}))
 	t.Cleanup(rec.Close)

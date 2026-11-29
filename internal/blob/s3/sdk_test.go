@@ -66,11 +66,11 @@ func TestSDKPagination(t *testing.T) {
 				}
 				w.Header().Set("Content-Type", "application/xml")
 				if r.URL.Query().Get("continuation-token") == "" {
-					fmt.Fprint(w, `<ListBucketResult><IsTruncated>true</IsTruncated><NextContinuationToken>next</NextContinuationToken><Contents><Key>projects/p/first</Key></Contents></ListBucketResult>`)
+					_, _ = fmt.Fprint(w, `<ListBucketResult><IsTruncated>true</IsTruncated><NextContinuationToken>next</NextContinuationToken><Contents><Key>projects/p/first</Key></Contents></ListBucketResult>`)
 				} else if badToken {
-					fmt.Fprint(w, `<ListBucketResult><IsTruncated>true</IsTruncated><NextContinuationToken>next</NextContinuationToken></ListBucketResult>`)
+					_, _ = fmt.Fprint(w, `<ListBucketResult><IsTruncated>true</IsTruncated><NextContinuationToken>next</NextContinuationToken></ListBucketResult>`)
 				} else {
-					fmt.Fprint(w, `<ListBucketResult><IsTruncated>false</IsTruncated><Contents><Key>projects/p/second</Key></Contents></ListBucketResult>`)
+					_, _ = fmt.Fprint(w, `<ListBucketResult><IsTruncated>false</IsTruncated><Contents><Key>projects/p/second</Key></Contents></ListBucketResult>`)
 				}
 			})
 			keys, err := store.List(context.Background(), "projects/p/")

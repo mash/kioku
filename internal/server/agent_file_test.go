@@ -36,9 +36,9 @@ func TestClaudeFileGenerationRecoversAndValidatesSessionOutput(t *testing.T) {
 				w.Header().Set("Content-Type", "application/json")
 				switch req.Method + " " + req.URL.Path {
 				case "GET /v1/agents/agent":
-					io.WriteString(w, `{"id":"agent","version":2,"execution_identity":{"type":"service_account"}}`)
+					_, _ = io.WriteString(w, `{"id":"agent","version":2,"execution_identity":{"type":"service_account"}}`)
 				case "GET /v1/environments/env":
-					fmt.Fprintf(w, `{"id":"env","config":{"type":"cloud","networking":{"type":%q,"allowed_hosts":[]}}}`, tc.network)
+					_, _ = fmt.Fprintf(w, `{"id":"env","config":{"type":"cloud","networking":{"type":%q,"allowed_hosts":[]}}}`, tc.network)
 				case "POST /v1/files":
 					uploads.Add(1)
 					file, header, err := req.FormFile("file")
@@ -47,7 +47,7 @@ func TestClaudeFileGenerationRecoversAndValidatesSessionOutput(t *testing.T) {
 						http.Error(w, "bad upload", 400)
 						return
 					}
-					defer file.Close()
+					defer func() { _ = file.Close() }()
 					raw, err := io.ReadAll(file)
 					if err != nil || !strings.HasPrefix(header.Filename, "kioku-input-") ||
 						req.FormValue("expires_in_seconds") == "" ||
@@ -58,7 +58,7 @@ func TestClaudeFileGenerationRecoversAndValidatesSessionOutput(t *testing.T) {
 						!strings.Contains(job, "namespace: "+project.Namespace) || strings.Contains(job, project.ID) {
 						t.Error("job metadata exposed an HTTP endpoint")
 					}
-					io.WriteString(w, `{"id":"input"}`)
+					_, _ = io.WriteString(w, `{"id":"input"}`)
 				case "POST /v1/sessions":
 					sessions.Add(1)
 					var body map[string]json.RawMessage
@@ -71,29 +71,29 @@ func TestClaudeFileGenerationRecoversAndValidatesSessionOutput(t *testing.T) {
 						!strings.Contains(string(body["initial_events"]), "/mnt/session/uploads/input.tar.gz") {
 						t.Error("wrong Claude file session payload")
 					}
-					io.WriteString(w, `{"id":"session"}`)
+					_, _ = io.WriteString(w, `{"id":"session"}`)
 				case "GET /v1/sessions":
-					io.WriteString(w, `{"data":[]}`)
+					_, _ = io.WriteString(w, `{"data":[]}`)
 				case "GET /v1/sessions/session":
-					fmt.Fprintf(w, `{"id":"session","status":"idle","metadata":%s}`, metadata.Load())
+					_, _ = fmt.Fprintf(w, `{"id":"session","status":"idle","metadata":%s}`, metadata.Load())
 				case "GET /v1/sessions/session/events":
-					io.WriteString(w, `{"data":[{"id":"event","type":"session.status_idle","stop_reason":{"type":"end_turn"}}]}`)
+					_, _ = io.WriteString(w, `{"data":[{"id":"event","type":"session.status_idle","stop_reason":{"type":"end_turn"}}]}`)
 				case "GET /v1/files":
 					if req.URL.Query().Get("scope_id") != "session" {
 						t.Error("output listing is not session scoped")
 					}
 					if !available.Load() {
-						io.WriteString(w, `{"data":[]}`)
+						_, _ = io.WriteString(w, `{"data":[]}`)
 						return
 					}
-					fmt.Fprintf(w, `{"data":[{"id":"output","filename":"output.tar.gz","downloadable":true,"scope":{"id":%q,"type":"session"}}]}`, tc.scope)
+					_, _ = fmt.Fprintf(w, `{"data":[{"id":"output","filename":"output.tar.gz","downloadable":true,"scope":{"id":%q,"type":"session"}}]}`, tc.scope)
 				case "GET /v1/files/output/content":
 					downloads.Add(1)
 					w.Header().Set("Content-Type", "application/octet-stream")
-					w.Write(output)
+					_, _ = w.Write(output)
 				case "DELETE /v1/sessions/session", "DELETE /v1/files/input":
 					cleanup.Add(1)
-					io.WriteString(w, `{}`)
+					_, _ = io.WriteString(w, `{}`)
 				default:
 					t.Errorf("unexpected provider request %s %s", req.Method, req.URL.Path)
 					http.NotFound(w, req)

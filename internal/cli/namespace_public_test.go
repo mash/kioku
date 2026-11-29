@@ -19,9 +19,9 @@ func TestNamespaceSelectionAndCLIOutput(t *testing.T) {
 		routes = append(routes, r.URL.Path)
 		switch r.URL.Path {
 		case "/api/projects":
-			json.NewEncoder(w).Encode([]map[string]string{{"namespace": "acme/platform", "name": "Platform"}})
+			_ = json.NewEncoder(w).Encode([]map[string]string{{"namespace": "acme/platform", "name": "Platform"}})
 		case "/api/projects/acme/platform/usage":
-			w.Write([]byte(`{"project_id":"private-project-id","count":9007199254740993}`))
+			_, _ = w.Write([]byte(`{"project_id":"private-project-id","count":9007199254740993}`))
 		default:
 			t.Errorf("unexpected request %s", r.URL.Path)
 			w.WriteHeader(404)

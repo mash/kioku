@@ -76,7 +76,7 @@ func fetchURL(ctx context.Context, transport http.RoundTripper, rawURL, dir, out
 	if err != nil {
 		return err
 	}
-	defer parent.Close()
+	defer func() { _ = parent.Close() }()
 	parts := strings.Split(output, string(filepath.Separator))
 	for _, part := range parts[:len(parts)-1] {
 		if part == "." || part == ".." || part == "" {
@@ -86,9 +86,8 @@ func fetchURL(ctx context.Context, transport http.RoundTripper, rawURL, dir, out
 		if err != nil {
 			return err
 		}
-		parent.Close()
+		_ = parent.Close()
 		parent = os.NewFile(uintptr(fd), part)
-		defer parent.Close()
 	}
 	u = captureFetchURL(u)
 	client := &http.Client{Transport: transport, Timeout: 30 * time.Second, CheckRedirect: func(req *http.Request, via []*http.Request) error {
@@ -108,7 +107,7 @@ func fetchURL(ctx context.Context, transport http.RoundTripper, rawURL, dir, out
 	if err != nil {
 		return err
 	}
-	defer response.Body.Close()
+	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		return fmt.Errorf("HTTP ステータス %d", response.StatusCode)
 	}
@@ -215,11 +214,11 @@ func openFetchDirectory(dir string) (*os.File, error) {
 	}
 	for _, part := range strings.Split(strings.TrimPrefix(dir, "/"), "/") {
 		if part == "" || part == "." || part == ".." {
-			unix.Close(fd)
+			_ = unix.Close(fd)
 			return nil, errors.New("invalid capture directory")
 		}
 		next, err := unix.Openat(fd, part, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
-		unix.Close(fd)
+		_ = unix.Close(fd)
 		if err != nil {
 			return nil, err
 		}
@@ -253,7 +252,7 @@ func readCaptureFile(dir, path string, limit int64) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer parent.Close()
+	defer func() { _ = parent.Close() }()
 	data, _, err := readRegularAt(int(parent.Fd()), filepath.Base(absolute), limit)
 	return data, err
 }

@@ -570,16 +570,8 @@ func TestViewGenerationCreationOrderAndPendingCapture(t *testing.T) {
 			parent := queueTestViewGeneration(t, f, token, p)
 			sendOutput(t, f, ma, parent, "Wiki")
 			ma.SetStatus(parent.Run.Ref.ID, "idle", "end_turn", 50)
-			if stage != "publish" {
-				if err := f.s.reconcileAgentJob(t.Context(), fixtureRow(parent)); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if stage == "publish" {
-				if err := f.s.reconcileAgentJob(t.Context(), fixtureRow(parent)); err != nil {
-					t.Fatal(err)
-				}
-			} else if stage == "empty-inbox" {
+			fixtureCheck(t, f.s.reconcileAgentJob(t.Context(), fixtureRow(parent)))
+			if stage == "empty-inbox" {
 				if err := f.stateStore.Write(context.Background(), func(st *store.Queries) error {
 					job := fixtureJobsGet(t, st, parent.ID)
 					job.Status = "completed"

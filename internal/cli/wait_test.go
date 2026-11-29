@@ -21,13 +21,13 @@ func TestWritesReturnWithoutPollingAndOnlyGenerationWaits(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == "GET" && r.URL.Path == "/api/projects":
-			json.NewEncoder(w).Encode([]model.ProjectEntry{})
+			_ = json.NewEncoder(w).Encode([]model.ProjectEntry{})
 		case strings.Contains(r.URL.Path, "/snapshot"):
 			if r.URL.Query().Get("manifest") == "1" {
 				snapshots++
-				json.NewEncoder(w).Encode(model.SyncManifest{Revision: "revision", Files: map[string]model.SyncFile{"wiki/index.md": {Hash: auth.Hash("# Completed"), Bytes: 11}}})
+				_ = json.NewEncoder(w).Encode(model.SyncManifest{Revision: "revision", Files: map[string]model.SyncFile{"wiki/index.md": {Hash: auth.Hash("# Completed"), Bytes: 11}}})
 			} else {
-				json.NewEncoder(w).Encode(model.SnapshotFile{Body: "# Completed", Hash: auth.Hash("# Completed")})
+				_ = json.NewEncoder(w).Encode(model.SnapshotFile{Body: "# Completed", Hash: auth.Hash("# Completed")})
 			}
 		case r.Method == "GET" && strings.Contains(r.URL.Path, "/jobs/"):
 			polls++
@@ -38,17 +38,17 @@ func TestWritesReturnWithoutPollingAndOnlyGenerationWaits(t *testing.T) {
 			} else {
 				job.Views = []model.ViewJobResult{{Slug: "project-map", Status: "failed", Error: "index.html: invalid element"}}
 			}
-			json.NewEncoder(w).Encode(job)
+			_ = json.NewEncoder(w).Encode(job)
 		default:
 			writes++
 			jobKind = "generate"
 			if strings.HasSuffix(r.URL.Path, "/put") {
 				w.WriteHeader(202)
-				json.NewEncoder(w).Encode(struct{}{})
+				_ = json.NewEncoder(w).Encode(struct{}{})
 				return
 			}
 			w.WriteHeader(202)
-			json.NewEncoder(w).Encode(model.Job{ID: "job", Kind: jobKind, Status: "queued"})
+			_ = json.NewEncoder(w).Encode(model.Job{ID: "job", Kind: jobKind, Status: "queued"})
 		}
 	}))
 	defer server.Close()

@@ -35,10 +35,10 @@ func TestProjectFlagPullAndDescriptionFromAnyCWD(t *testing.T) {
 	t.Chdir(t.TempDir())
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/projects" {
-			fmt.Fprint(w, `[{"namespace":"org/p"}]`)
+			_, _ = fmt.Fprint(w, `[{"namespace":"org/p"}]`)
 			return
 		}
-		fmt.Fprint(w, `{"revision":"empty","files":{}}`)
+		_, _ = fmt.Fprint(w, `{"revision":"empty","files":{}}`)
 	}))
 	defer server.Close()
 	prefix := []string{"-n", "org/p", "--server", server.URL}
@@ -153,9 +153,13 @@ func TestProjectFlagRejectsConflictsWithoutRequests(t *testing.T) {
 				if binding.Server == "" {
 					binding.Server = server.URL
 				}
-				os.MkdirAll(filepath.Dir(configPath), 0700)
+				if err := os.MkdirAll(filepath.Dir(configPath), 0700); err != nil {
+					t.Fatal(err)
+				}
 				before, _ = json.Marshal(binding)
-				os.WriteFile(configPath, before, 0600)
+				if err := os.WriteFile(configPath, before, 0600); err != nil {
+					t.Fatal(err)
+				}
 			}
 			if strings.HasPrefix(test.name, "explicit ") {
 				t.Chdir(project)
@@ -189,7 +193,7 @@ func TestProjectFlagUnboundCommandBoundary(t *testing.T) {
 		if r.URL.Path == "/api/auth/loopback" {
 			w.WriteHeader(400)
 		}
-		fmt.Fprint(w, `{}`)
+		_, _ = fmt.Fprint(w, `{}`)
 	}))
 	defer server.Close()
 	a := &App{AuthDir: filepath.Join(home, ".config", "kioku", "auth"), Config: Config{Server: server.URL, Token: "human"}}
@@ -233,19 +237,21 @@ func TestProjectFlagCreateAndExplicitDirectoryDescriptions(t *testing.T) {
 				if r.Method == "POST" {
 					if command == "create" {
 						var body map[string]string
-						json.NewDecoder(r.Body).Decode(&body)
+						if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+							t.Error(err)
+						}
 						if body["name"] != "org/p" {
 							t.Error(body)
 						}
 					}
-					fmt.Fprint(w, `{"namespace":"org/p"}`)
+					_, _ = fmt.Fprint(w, `{"namespace":"org/p"}`)
 					return
 				}
 				if r.URL.Path == "/api/projects" {
-					fmt.Fprint(w, `[{"namespace":"org/p"}]`)
+					_, _ = fmt.Fprint(w, `[{"namespace":"org/p"}]`)
 					return
 				}
-				fmt.Fprint(w, `{"revision":"empty","files":{}}`)
+				_, _ = fmt.Fprint(w, `{"revision":"empty","files":{}}`)
 			}))
 			defer server.Close()
 			args := []string{"--server", server.URL}
@@ -284,15 +290,17 @@ func TestProjectFlagAgentLoginPinsRequestedNamespace(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.URL.Path == "/api/logout" {
 					revoked = true
-					fmt.Fprint(w, `{}`)
+					_, _ = fmt.Fprint(w, `{}`)
 					return
 				}
 				var in map[string]string
-				json.NewDecoder(r.Body).Decode(&in)
+				if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+					t.Error(err)
+				}
 				if in["namespace"] != "org/p" {
 					t.Error("requested namespace missing", in)
 				}
-				json.NewEncoder(w).Encode(agentCredentials{ID: "agent", Token: "kioku_agent.agent.secret", Role: "read", Expires: time.Now().Add(time.Hour), Namespace: issuedNamespace})
+				_ = json.NewEncoder(w).Encode(agentCredentials{ID: "agent", Token: "kioku_agent.agent.secret", Role: "read", Expires: time.Now().Add(time.Hour), Namespace: issuedNamespace})
 			}))
 			defer server.Close()
 			a := &App{AuthDir: filepath.Join(home, ".config", "kioku", "auth"), Config: Config{Server: server.URL}}
@@ -328,13 +336,17 @@ func TestProjectFlagAgentLoginPinsRequestedNamespace(t *testing.T) {
 func TestProjectFlagPreservesUnboundMirror(t *testing.T) {
 	home := projectRunHome(t)
 	project := filepath.Join(home, ".local", "share", "kioku", "projects", "org", "p")
-	os.MkdirAll(filepath.Join(project, "wiki"), 0700)
+	if err := os.MkdirAll(filepath.Join(project, "wiki"), 0700); err != nil {
+		t.Fatal(err)
+	}
 	path := filepath.Join(project, "wiki", "mine.md")
-	os.WriteFile(path, []byte("keep"), 0600)
+	if err := os.WriteFile(path, []byte("keep"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	calls := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
-		fmt.Fprint(w, `[{"namespace":"org/p"}]`)
+		_, _ = fmt.Fprint(w, `[{"namespace":"org/p"}]`)
 	}))
 	defer server.Close()
 	if _, _, err := runProjectCLI("--server", server.URL, "-n", "org/p", "pull"); err == nil || !strings.Contains(err.Error(), "non-empty") {
@@ -384,11 +396,11 @@ func TestProjectFlagSelectsDirectory(t *testing.T) {
 						if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body["name"] != "org/p" {
 							t.Errorf("create body: %v, %v", body, err)
 						}
-						fmt.Fprint(w, `{"namespace":"org/p"}`)
+						_, _ = fmt.Fprint(w, `{"namespace":"org/p"}`)
 					} else if r.URL.Path == "/api/projects" {
-						fmt.Fprint(w, `[{"namespace":"org/p"}]`)
+						_, _ = fmt.Fprint(w, `[{"namespace":"org/p"}]`)
 					} else {
-						fmt.Fprint(w, `{"revision":"empty","files":{}}`)
+						_, _ = fmt.Fprint(w, `{"revision":"empty","files":{}}`)
 					}
 				}))
 				defer server.Close()
@@ -527,9 +539,9 @@ func TestProjectFlagPullBindsOnlyAfterManifest(t *testing.T) {
 				if r.URL.Path == "/api/projects" {
 					assertBound(false)
 					if test.listed {
-						fmt.Fprint(w, `[{"namespace":"org/p"}]`)
+						_, _ = fmt.Fprint(w, `[{"namespace":"org/p"}]`)
 					} else {
-						fmt.Fprint(w, `[]`)
+						_, _ = fmt.Fprint(w, `[]`)
 					}
 					return
 				}
@@ -541,12 +553,12 @@ func TestProjectFlagPullBindsOnlyAfterManifest(t *testing.T) {
 				if r.URL.Query().Get("file") != "" {
 					assertBound(true)
 					w.WriteHeader(400)
-					fmt.Fprint(w, `{"error":"file unavailable"}`)
+					_, _ = fmt.Fprint(w, `{"error":"file unavailable"}`)
 					return
 				}
 				assertBound(false)
 				w.WriteHeader(test.status)
-				fmt.Fprint(w, test.body)
+				_, _ = fmt.Fprint(w, test.body)
 			}))
 			defer server.Close()
 			_, _, err := runProjectCLI("--server", server.URL, "-n", "org/p", "pull")

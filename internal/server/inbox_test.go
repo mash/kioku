@@ -35,20 +35,20 @@ func TestInboxAcceptanceReplacementAndLimits(t *testing.T) {
 		if item := waitingInboxItem(t, f, p.ID, "https://example.com/a"); item.Remove != tc.remove {
 			t.Fatal("stored remove flag", item)
 		}
-		f.stateStore.Read(context.Background(), func(st *store.Queries) error {
+		fixtureCheck(t, f.stateStore.Read(context.Background(), func(st *store.Queries) error {
 			if len(fixtureInboxList(t, st, p.ID)) != 1 || len(fixtureJobsList(t, st, p.ID)) != 0 {
 				t.Fatal("not replaced", fixtureInboxList(t, st, p.ID))
 			}
 			return nil
-		})
+		}))
 	}
-	f.stateStore.Write(context.Background(), func(st *store.Queries) error {
+	fixtureCheck(t, f.stateStore.Write(context.Background(), func(st *store.Queries) error {
 		for id, v := range fixtureInboxList(t, st, p.ID) {
 			v.RunID = "running"
 			fixtureInboxPut(t, st, id, v)
 		}
 		return nil
-	})
+	}))
 	if c := f.request("POST", base+"/put", token, model.PutRequest{File: &model.FileInput{Name: "source.md", Content: testSourceContent("https://example.com/a", "Source body")}}, nil); c != 202 {
 		t.Fatal(c)
 	}
@@ -56,26 +56,26 @@ func TestInboxAcceptanceReplacementAndLimits(t *testing.T) {
 	if c := f.request("GET", "/api/projects", token, nil, &projects); c != 200 || len(projects) != 2 || !projects[0].General || projects[1].InboxCount != 2 || len(projects[1].Inbox) != 2 {
 		t.Fatal(c, projects)
 	}
-	f.stateStore.Write(context.Background(), func(st *store.Queries) error {
+	fixtureCheck(t, f.stateStore.Write(context.Background(), func(st *store.Queries) error {
 		for i := len(fixtureInboxList(t, st, p.ID)); i < 200; i++ {
 			id := fmt.Sprint(i)
 			fixtureInboxPut(t, st, id, model.InboxItem{ID: id, ProjectID: p.ID, SourceURL: "https://example.com/" + id})
 		}
 		return nil
-	})
+	}))
 	if c := f.request("POST", base+"/put", token, model.PutRequest{File: &model.FileInput{Name: "source.md", Content: testSourceContent("https://example.com/new", "Source body")}}, nil); c != 429 {
 		t.Fatal(c)
 	}
 	if c := f.request("POST", base+"/put", token, model.PutRequest{Remove: true, SourceURL: "https://example.com/a"}, nil); c != 202 {
 		t.Fatal(c)
 	}
-	f.stateStore.Write(context.Background(), func(st *store.Queries) error {
+	fixtureCheck(t, f.stateStore.Write(context.Background(), func(st *store.Queries) error {
 		q := fixtureProjectsGet(t, st, p.ID)
 		q.Revision = "r"
 		fixtureProjectsPut(t, st, p.ID, q)
 		fixtureOversizedWiki(t, f, st, p.ID, "r")
 		return nil
-	})
+	}))
 	if c := f.request("POST", base+"/put", token, model.PutRequest{File: &model.FileInput{Name: "source.md", Content: testSourceContent("https://example.com/a", "Source body")}}, nil); c != 413 {
 		t.Fatal(c)
 	}
@@ -105,12 +105,12 @@ func TestInboxRejectsInvalidPutWithoutState(t *testing.T) {
 	if c := f.request("POST", "/api/projects/"+p.Namespace+"/put", token, model.PutRequest{File: &model.FileInput{Name: "a.md", Content: testSourceContent("https://example.com/a", strings.Repeat("a", 1<<20))}}, nil); c != 413 {
 		t.Fatal(c)
 	}
-	f.stateStore.Read(context.Background(), func(st *store.Queries) error {
+	fixtureCheck(t, f.stateStore.Read(context.Background(), func(st *store.Queries) error {
 		if len(fixtureInboxList(t, st, p.ID)) != 0 {
 			t.Fatal(fixtureInboxList(t, st, p.ID))
 		}
 		return nil
-	})
+	}))
 }
 
 func TestInboxOrphanGC(t *testing.T) {
@@ -179,7 +179,7 @@ func TestConnectorAndAgentInboxPuts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != 426 {
 		t.Fatal(resp.StatusCode)
 	}

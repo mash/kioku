@@ -15,7 +15,7 @@ func (*Runner) FilePaths() (string, string) {
 
 func (r *Runner) Start(ctx context.Context, spec runner.RunSpec) (runner.RunRef, error) {
 	if spec.BudgetCents < 50 || len(spec.InputArchive) > 500_000_000 {
-		return runner.RunRef{}, errors.New("Claude generation budget or input archive size is out of range")
+		return runner.RunRef{}, errors.New("Claude generation budget or input archive size is out of range") //nolint:staticcheck // Claude is a product name.
 	}
 	version, err := r.files.OfflineAgentVersion(ctx, r.agentID, r.agentVersion)
 	if err != nil {
@@ -31,7 +31,7 @@ func (r *Runner) Start(ctx context.Context, spec runner.RunSpec) (runner.RunRef,
 	return runner.StartFileSession(ctx, spec, r.files.UploadInput,
 		func(ctx context.Context, id string, _ func(string) error) (string, error) {
 			if !spec.Deadline.IsZero() && time.Now().After(spec.Deadline) {
-				return "", errors.New("Claude job deadline exceeded")
+				return "", errors.New("Claude job deadline exceeded") //nolint:staticcheck // Claude is a product name.
 			}
 			if err := r.files.CheckOfflineEnvironment(ctx, r.environmentID); err != nil {
 				return "", err
@@ -73,7 +73,7 @@ func (r *Runner) Inspect(ctx context.Context, a runner.Attempt) (runner.Status, 
 
 func (r *Runner) CollectOutput(ctx context.Context, a runner.Attempt, status runner.Status, limit int64) ([]byte, error) {
 	if a.Run.ID == "" || status.Run.ID != a.Run.ID || status.State != runner.StateStopped || status.Reason != "" {
-		return nil, errors.New("Claude output requires a matching completed session")
+		return nil, errors.New("Claude output requires a matching completed session") //nolint:staticcheck // Claude is a product name.
 	}
 	return r.files.DownloadOutput(ctx, a.Run.ID, limit)
 }

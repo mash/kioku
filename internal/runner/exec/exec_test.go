@@ -74,7 +74,7 @@ func TestExecHelper(t *testing.T) {
 			os.Exit(91)
 		}
 		body, _ := io.ReadAll(resp.Body)
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		if resp.StatusCode != 200 || string(body) != "input" {
 			os.Exit(92)
 		}
@@ -88,7 +88,7 @@ func TestExecHelper(t *testing.T) {
 		if err != nil {
 			os.Exit(93)
 		}
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		if resp.StatusCode != 200 {
 			os.Exit(94)
 		}
@@ -179,7 +179,7 @@ func TestExecSuccessAndPrivateInput(t *testing.T) {
 			return
 		}
 		if req.Method == "GET" {
-			fmt.Fprint(w, "input")
+			_, _ = fmt.Fprint(w, "input")
 			return
 		}
 		b, _ := io.ReadAll(req.Body)
@@ -432,7 +432,7 @@ func TestExecCleanupBoundaries(t *testing.T) {
 }
 func TestExecReconcileOnlyAndCleanupTimeout(t *testing.T) {
 	r := New(Config{}, nil)
-	defer r.Close(t.Context())
+	defer func() { _ = r.Close(t.Context()) }()
 	if _, err := r.Start(t.Context(), runner.RunSpec{}); err == nil {
 		t.Fatal("reconcile-only start accepted")
 	}
@@ -624,7 +624,7 @@ func TestExecCleanupLogsFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := New(Config{Root: root}, nil)
-	defer r.Close(t.Context())
+	defer func() { _ = r.Close(t.Context()) }()
 	var logs bytes.Buffer
 	old := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))

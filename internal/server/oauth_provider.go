@@ -64,7 +64,9 @@ func redirectOrigin(value string) string {
 	if err != nil || u.Hostname() == "" || !literalRedirectHost.MatchString(u.Host) || u.User != nil || u.Fragment != "" {
 		return ""
 	}
-	if u.Scheme != "https" && !(u.Scheme == "http" && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1")) {
+	host := u.Hostname()
+	local := host == "localhost" || host == "127.0.0.1"
+	if u.Scheme != "https" && (u.Scheme != "http" || !local) {
 		return ""
 	}
 	return u.Scheme + "://" + u.Host
@@ -360,7 +362,8 @@ func validChallenge(value string) bool {
 
 func unreserved(value string) bool {
 	return strings.IndexFunc(value, func(c rune) bool {
-		return !(c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || strings.ContainsRune("-._~", c))
+		allowed := c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || strings.ContainsRune("-._~", c)
+		return !allowed
 	}) < 0
 }
 

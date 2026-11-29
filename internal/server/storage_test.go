@@ -29,7 +29,10 @@ func objectFixture(t *testing.T, dir string, objects blob.Store) *fixture {
 	s := New(Config{Prompts: defaultPrompts(t)}, stateStore, objects, key)
 	ts := httptest.NewServer(s.Handler())
 	s.Config.BaseURL = ts.URL
-	t.Cleanup(func() { ts.Close(); stateStore.Close() })
+	t.Cleanup(func() {
+		ts.Close()
+		_ = stateStore.Close()
+	})
 	return &fixture{t: t, s: s, url: ts.URL, client: ts.Client(), stateStore: stateStore}
 }
 func runGeneration(t *testing.T, f *fixture, token, pid string) fixtureJob {

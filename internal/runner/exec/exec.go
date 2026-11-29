@@ -94,7 +94,7 @@ func (r *Runner) Start(_ context.Context, spec runner.RunSpec) (runner.RunRef, e
 		return runner.RunRef{}, errors.New("exec runner input unavailable")
 	}
 	if err = cmd.Start(); err != nil {
-		stdin.Close()
+		_ = stdin.Close()
 		slog.Warn("exec runner could not start", "job", spec.Key.JobID, "attempt", spec.Key.JobID, "error", err)
 		return runner.RunRef{}, errors.New("exec runner could not start")
 	}
@@ -108,7 +108,7 @@ func (r *Runner) Start(_ context.Context, spec runner.RunSpec) (runner.RunRef, e
 	wire := input{Version: 1, JobID: spec.Key.JobID, AttemptID: spec.Key.JobID, InputURL: spec.InputURL, OutputURL: spec.OutputURL, JobToken: string(spec.Token), Model: r.config.Model.ID, FirstMessage: spec.FirstMessage, Prompt: system, BudgetCents: spec.BudgetCents, Deadline: spec.Deadline}
 	go func() {
 		defer close(c.stdinDone)
-		defer stdin.Close()
+		defer func() { _ = stdin.Close() }()
 		data, _ := json.Marshal(wire)
 		data = append(data, '\n')
 		if n, err := stdin.Write(data); err != nil {

@@ -49,13 +49,13 @@ func TestWriteAgentAcceptsURLsAndRevocationStopsQueuedWork(t *testing.T) {
 		t.Fatal(c)
 	}
 	configureAutoRunner(t, f)
-	f.stateStore.Write(context.Background(), func(st *store.Queries) error {
+	fixtureCheck(t, f.stateStore.Write(context.Background(), func(st *store.Queries) error {
 		j := fixtureJobsGet(t, st, job.ID)
 		j.Status = "queued"
 		fixtureJobsPut(t, st, j.ID, j)
 		job = j
 		return nil
-	})
+	}))
 	if err := f.s.startAgentJob(context.Background(), fixtureRow(job)); err != nil {
 		t.Fatal(err)
 	}

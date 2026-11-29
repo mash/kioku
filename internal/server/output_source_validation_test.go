@@ -28,23 +28,23 @@ func TestOutputEndpointReportsEachSourceRule(t *testing.T) {
 				pages["wiki/source-a.md"] = page
 			}
 			if rule == "c" || rule == "e" {
-				f.stateStore.Write(context.Background(), func(st *store.Queries) error {
+				fixtureCheck(t, f.stateStore.Write(context.Background(), func(st *store.Queries) error {
 					fixtureInboxPut(t, st, "item", model.InboxItem{ID: "item", ProjectID: j.ProjectID, RunID: j.ID, Remove: rule == "c", SourceURL: "https://example.com/a"})
 					return nil
-				})
+				}))
 			}
 			if rule == "d" {
 				key := model.WikiContentKey(j.ProjectID, model.HashContent([]byte(page)))
 				if err := f.s.Blobs.Put(t.Context(), key, []byte(page)); err != nil {
 					t.Fatal(err)
 				}
-				f.stateStore.Write(context.Background(), func(st *store.Queries) error {
+				fixtureCheck(t, f.stateStore.Write(context.Background(), func(st *store.Queries) error {
 					p := fixtureProjectsGet(t, st, j.ProjectID)
 					p.Revision = "previous"
 					fixtureProjectsPut(t, st, p.ID, p)
 					fixtureRevisionsPut(t, st, p.Revision, fixtureRevision{ID: p.Revision, ProjectID: p.ID, Files: map[string]blob.Key{"wiki/source-a.md": key}, FileBytes: map[string]int64{"wiki/source-a.md": int64(len(page))}})
 					return nil
-				})
+				}))
 			}
 			code, body := agentRequest(t, f, j, raw, "PUT", "output", outputArchive(t, pages))
 			if code != 400 || !bytes.Contains(body, []byte("("+rule+")")) || !bytes.Contains(body, []byte(`"problems"`)) {

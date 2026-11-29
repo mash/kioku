@@ -80,13 +80,13 @@ func TestMissingRunnerFailsGeneration(t *testing.T) {
 }
 func TestManagedBudgetCapsTheSession(t *testing.T) {
 	t.Parallel()
-	f, token, p, ma := managedFixture(t)
+	f, token, p, _ := managedFixture(t)
 	putFile(t, f, token, p.ID, "x.md", "Evidence")
 	j := startManaged(t, f, token, p.ID, false)
 	if j.Run.BudgetCents != f.s.Config.AgentMaxSessionCents || j.Run.Attempt.ID == "" {
 		t.Fatal("budget or attempt", j.Run.BudgetCents, j.Run.Attempt.ID)
 	}
-	f, token, p, ma = managedFixture(t)
+	f, token, p, ma := managedFixture(t)
 	putFile(t, f, token, p.ID, "x.md", "Evidence")
 	f.s.Config.AgentMaxSessionCents = 49
 	before := len(ma.Requests())

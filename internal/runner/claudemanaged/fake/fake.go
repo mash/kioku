@@ -258,7 +258,7 @@ func (f *Server) serveFiles(w http.ResponseWriter, r *http.Request, parts []stri
 			http.Error(w, "invalid file", 400)
 			return
 		}
-		defer part.Close()
+		defer func() { _ = part.Close() }()
 		body, err := io.ReadAll(part)
 		if err != nil {
 			http.Error(w, "invalid file", 400)
@@ -285,7 +285,7 @@ func (f *Server) serveFiles(w http.ResponseWriter, r *http.Request, parts []stri
 			http.NotFound(w, r)
 			return
 		}
-		w.Write(body)
+		_, _ = w.Write(body)
 	case len(parts) == 3 && r.Method == "DELETE":
 		delete(f.files, parts[2])
 		jsonResponse(w, 200, map[string]string{"id": parts[2]})

@@ -45,7 +45,7 @@ func transact(ctx context.Context, db *sql.DB, fn func(*Queries) error) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	if err = fn(&Queries{tx: tx, ctx: ctx}); err != nil {
 		return err
 	}

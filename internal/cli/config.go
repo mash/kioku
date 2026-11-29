@@ -36,7 +36,9 @@ func normalizeOrigin(value string) (string, error) {
 			u.Host = "[" + u.Host + "]"
 		}
 	}
-	if u.Scheme != "https" && !(u.Scheme == "http" && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1" || u.Hostname() == "::1")) {
+	host := u.Hostname()
+	local := host == "localhost" || host == "127.0.0.1" || host == "::1"
+	if u.Scheme != "https" && (u.Scheme != "http" || !local) {
 		return "", errors.New("HTTPS is required for remote servers")
 	}
 	return u.String(), nil
@@ -67,7 +69,7 @@ func readRegularAt(dirFD int, path string, limit int64) ([]byte, os.FileInfo, er
 		return nil, nil, &os.PathError{Op: "open", Path: path, Err: err}
 	}
 	f := os.NewFile(uintptr(fd), path)
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	info, err := f.Stat()
 	if err != nil {
 		return nil, nil, err

@@ -152,7 +152,7 @@ func unpack(t *testing.T, b []byte) map[string]string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer gz.Close()
+	defer func() { _ = gz.Close() }()
 	tr := tar.NewReader(gz)
 	out := map[string]string{}
 	for {

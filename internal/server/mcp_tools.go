@@ -227,12 +227,10 @@ func (s *Server) mcpWikiRead(ctx context.Context, key, namespace, name string, o
 	}
 	_, fileExists := rev.Files[name]
 	if !fileExists {
-		switch {
-		case rev.Revision == "":
+		if rev.Revision == "" {
 			return nil, fail(404, "project has no wiki yet")
-		default:
-			return nil, fail(404, "wiki file not found; start at wiki/index.md")
 		}
+		return nil, fail(404, "wiki file not found; start at wiki/index.md")
 	}
 	body, err := s.wikiFile(ctx, rev, name)
 	if err != nil {

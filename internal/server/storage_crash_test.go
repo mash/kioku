@@ -108,7 +108,7 @@ func openCrashStorage(t *testing.T, root string) (*store.Database, *storageOpera
 }
 func seedCrashStorage(t *testing.T, root, stage string) {
 	db, o := openCrashStorage(t, root)
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	body := []byte("old wiki")
 	inbox := store.InboxRow{ID: "i", ProjectID: "p", SourceURL: "https://example.com/old", Data: store.InboxData{Submitter: "u"}}
 	for k, b := range map[blob.Key][]byte{model.WikiContentKey("p", model.HashContent(body)): body, sqlInboxKey(inbox): []byte("source"), sqlJobKey(store.JobRow{ProjectID: "p", ID: "j"}, "input.tar.gz"): []byte("input")} {
@@ -279,11 +279,11 @@ func TestEveryBlobCommitBoundarySurvivesRestart(t *testing.T) {
 				t.Fatalf("child did not crash at %s: %v\n%s", stage, err, out)
 			}
 			db, o := openCrashStorage(t, root)
-			defer db.Close()
+			defer func() { _ = db.Close() }()
 			assertStoredReferences(t, o)
 			// A second process lock cannot be acquired while this server is open.
 			if other, _, e := store.OpenStorage(t.Context(), filepath.Join(root, "catalog"), o.objects, func(bool) (*auth.Cipher, error) { t.Error("key read before lock"); return nil, nil }); e == nil {
-				other.Close()
+				_ = other.Close()
 				t.Fatal("second writer started")
 			}
 			part := strings.Split(stage, "/")[0]

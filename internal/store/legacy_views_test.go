@@ -60,7 +60,7 @@ func TestMigrationSelectsCommittedViewResultAndSettings(t *testing.T) {
 			if e != nil {
 				t.Fatal(e)
 			}
-			defer d.Close()
+			defer func() { _ = d.Close() }()
 			if e = d.Read(t.Context(), func(q *Queries) error {
 				v, e := q.View("p", "v")
 				if e != nil {
@@ -119,7 +119,7 @@ func TestMigrationViewInitializationDistinguishesAbsentAndEmptyIndex(t *testing.
 			if e != nil {
 				t.Fatal(e)
 			}
-			defer d.Close()
+			defer func() { _ = d.Close() }()
 			if e = d.Read(t.Context(), func(q *Queries) error {
 				v, e := q.ProjectViews("p")
 				want := 0 // E8: no Wiki row until its first PATCH.

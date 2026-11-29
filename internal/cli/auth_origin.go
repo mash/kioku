@@ -19,11 +19,11 @@ var confirmAuthenticationServer = func(out io.Writer, origin string) error {
 }
 
 func promptAuthenticationServer(in io.Reader, out io.Writer, origin string, terminal bool) error {
-	fmt.Fprintf(out, "Authentication server: %s\n", origin)
+	_, _ = fmt.Fprintf(out, "Authentication server: %s\n", origin)
 	if !terminal {
 		return errors.New("untrusted authentication server: run this command in a terminal to approve it")
 	}
-	fmt.Fprint(out, "Trust this server for future authentication? [y/N]: ")
+	_, _ = fmt.Fprint(out, "Trust this server for future authentication? [y/N]: ")
 	line, err := bufio.NewReader(in).ReadString('\n')
 	if err != nil {
 		return errors.New("authentication server was not approved")

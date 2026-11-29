@@ -65,7 +65,7 @@ func TestStartupHoldsLockBeforeKeyAndRefusesMissingExistingKey(t *testing.T) {
 	loader := func(create bool) (*auth.Cipher, error) {
 		calls = append(calls, create)
 		if lock, e := acquireCatalogLock(dir); e == nil {
-			lock.Close()
+			_ = lock.Close()
 			t.Fatal("key loaded without catalog lock")
 		}
 		return cipher, nil
@@ -77,12 +77,16 @@ func TestStartupHoldsLockBeforeKeyAndRefusesMissingExistingKey(t *testing.T) {
 	if _, _, e = OpenStorage(t.Context(), dir, objects, loader); e == nil {
 		t.Fatal("opened locked catalog")
 	}
-	d.Close()
+	if err := d.Close(); err != nil {
+		t.Fatal(err)
+	}
 	d, _, e = OpenStorage(t.Context(), dir, objects, loader)
 	if e != nil {
 		t.Fatal(e)
 	}
-	d.Close()
+	if err := d.Close(); err != nil {
+		t.Fatal(err)
+	}
 	if !reflect.DeepEqual(calls, []bool{true, false}) {
 		t.Fatal(calls)
 	}

@@ -78,7 +78,7 @@ func catalogConnection(path string, create, readOnly bool) (*sql.DB, error) {
 	db.SetMaxOpenConns(connections)
 	db.SetMaxIdleConns(connections)
 	if err = db.Ping(); err != nil {
-		db.Close()
+		_ = db.Close()
 		return nil, err
 	}
 	return db, nil
@@ -92,14 +92,14 @@ func OpenDatabase(path string, create bool) (*Database, error) {
 		return nil, err
 	}
 	d := &Database{writer: w, path: path}
-	fail := func(err error) (*Database, error) { d.Close(); return nil, err }
+	fail := func(err error) (*Database, error) { _ = d.Close(); return nil, err }
 	if create {
 		err = func() error {
 			tx, err := w.Begin()
 			if err != nil {
 				return err
 			}
-			defer tx.Rollback()
+			defer func() { _ = tx.Rollback() }()
 			if _, err = tx.Exec(catalogSchema); err != nil {
 				return err
 			}
@@ -157,7 +157,7 @@ func (d *Database) validateCatalog() error {
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	actual := map[string]string{}
 	for rows.Next() {
 		var name, ddl string

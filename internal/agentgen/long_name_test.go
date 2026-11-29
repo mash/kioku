@@ -31,7 +31,7 @@ func TestIncrementalAcceptsPublishedLongName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer gz.Close()
+	defer func() { _ = gz.Close() }()
 	tr := tar.NewReader(gz)
 	found := map[string]string{}
 	for {

@@ -36,7 +36,7 @@ func ReadOutput(r io.Reader, lim OutputLimits) (map[string]string, error) {
 		}
 		return nil, &OutputError{[]string{"archive: " + err.Error()}}
 	}
-	defer gz.Close()
+	defer func() { _ = gz.Close() }()
 	expanded := &io.LimitedReader{R: gz, N: lim.MaxUncompressed + 1}
 	tr := tar.NewReader(expanded)
 	invalid := func(name, reason string) (map[string]string, error) {
@@ -112,7 +112,7 @@ func ReadAcceptedOutput(r io.Reader) (map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer gz.Close()
+	defer func() { _ = gz.Close() }()
 	tr := tar.NewReader(gz)
 	pages := map[string]string{}
 	for {

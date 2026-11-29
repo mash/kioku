@@ -51,7 +51,7 @@ func newConfiguredE2E(t *testing.T, configureServer func(*Server), configure ...
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { db.Close() })
+	t.Cleanup(func() { _ = db.Close() })
 	s := New(Config{Prompts: defaultPrompts(t), GenerateDebounce: time.Hour}, db, objects, cipher)
 	ts := httptest.NewUnstartedServer(s.Handler())
 	t.Cleanup(ts.Close)
@@ -206,7 +206,7 @@ func (e *e2e) do(req *http.Request) *httptest.ResponseRecorder {
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	out := httptest.NewRecorder()
 	for key, values := range res.Header {
 		out.Header()[key] = values

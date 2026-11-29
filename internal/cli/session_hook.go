@@ -304,7 +304,7 @@ func openBackgroundLog(path string, mode int) (*os.File, error) {
 		return nil, err
 	}
 	if err = f.Chmod(0600); err != nil {
-		f.Close()
+		_ = f.Close()
 		return nil, err
 	}
 	return f, nil
@@ -326,7 +326,7 @@ func startBackgroundPull(in sessionHookInput, p projectEntry, exe string) error 
 	if err != nil {
 		return err
 	}
-	defer log.Close()
+	defer func() { _ = log.Close() }()
 	c := exec.Command(exe, "--server", p.Server, "-n", p.Namespace, "pull")
 	c.Dir = p.Path
 	c.Env = append(processEnv("CLAUDE_CODE_SESSION_ID", "KIOKU_SESSION_PULL"), "CLAUDE_CODE_SESSION_ID="+in.SessionID, "KIOKU_SESSION_PULL=background")
@@ -437,7 +437,7 @@ func startHookCapture(cwd string, p projectEntry, wait time.Duration) error {
 	if err != nil {
 		return err
 	}
-	defer log.Close()
+	defer func() { _ = log.Close() }()
 	bound, err := a.readProjectConfig()
 	if err != nil {
 		return err

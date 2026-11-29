@@ -29,11 +29,11 @@ import (
 )
 
 var (
-	errViewArchive = errors.New("View のアーカイブ形式が無効です")
-	errViewLimit   = errors.New("View の成果物が上限を超えています")
-	errViewEntry   = errors.New("View のファイル名または形式が無効です")
+	errViewArchive = errors.New("View のアーカイブ形式が無効です")    //nolint:staticcheck // View is the Kioku feature name.
+	errViewLimit   = errors.New("View の成果物が上限を超えています")   //nolint:staticcheck // View is the Kioku feature name.
+	errViewEntry   = errors.New("View のファイル名または形式が無効です") //nolint:staticcheck // View is the Kioku feature name.
 	errViewHTML    = errors.New("許可されていない HTML 要素または属性")
-	errViewAsset   = errors.New("View の参照先は同梱ファイルまたは Wiki に限ります")
+	errViewAsset   = errors.New("View の参照先は同梱ファイルまたは Wiki に限ります") //nolint:staticcheck // View is the Kioku feature name.
 	errViewCSS     = errors.New("許可されていない CSS")
 )
 
@@ -123,7 +123,7 @@ func readPublishedViewText(body []byte, name string) (string, error) {
 		if err != nil {
 			return "", errViewArchive
 		}
-		defer r.Close()
+		defer func() { _ = r.Close() }()
 		text, err := io.ReadAll(io.LimitReader(r, viewoutput.MaxTextBytes+1))
 		if err != nil || len(text) > viewoutput.MaxTextBytes || !utf8.Valid(text) {
 			return "", errViewEntry
@@ -142,7 +142,7 @@ func readViewRunnerOutput(body []byte) (*viewBundle, error) {
 	if err != nil {
 		return nil, errViewArchive
 	}
-	defer gz.Close()
+	defer func() { _ = gz.Close() }()
 	gz.Multistream(false)
 	// Leave room for tar headers and padding, even for bundles with many files.
 	expanded := &io.LimitedReader{R: gz, N: viewoutput.MaxExpandedBytes + (2 << 20) + 1}
@@ -246,7 +246,7 @@ func (e *viewEntries) add(name string, size int64, dir bool, open func() (io.Rea
 	if err != nil {
 		return errViewArchive
 	}
-	defer r.Close()
+	defer func() { _ = r.Close() }()
 	body, err := io.ReadAll(io.LimitReader(r, size+1))
 	if err != nil || int64(len(body)) != size {
 		return errViewArchive

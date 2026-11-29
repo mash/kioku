@@ -12,7 +12,7 @@ import (
 
 func (a *App) deleteSources(args []string) (err error) {
 	if len(args) == 0 {
-		return errors.New("usage: kioku delete SOURCE...")
+		return errors.New("usage: kioku delete SOURCE...") //nolint:staticcheck // The usage ellipsis indicates repeatable source arguments.
 	}
 	queuedSources := make(map[string]bool)
 	for _, src := range args {

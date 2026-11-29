@@ -135,9 +135,10 @@ func (a *App) registerQueueSource(source string, now time.Time) error {
 
 func queueCounts(rows []queueRow) (queued, failed int) {
 	for _, row := range rows {
-		if row.State == queueQueued {
+		switch row.State {
+		case queueQueued:
 			queued++
-		} else if row.State == queueFailed {
+		case queueFailed:
 			failed++
 		}
 	}

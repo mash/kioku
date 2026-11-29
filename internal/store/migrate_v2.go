@@ -78,7 +78,7 @@ func migrateV2(ctx context.Context, path string, objects blob.Store, cipher *aut
 	if err != nil {
 		return err
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	var version, pending int
 	var check string
 	if err = db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
@@ -114,13 +114,13 @@ func migrateV2(ctx context.Context, path string, objects blob.Store, cipher *aut
 	for rows.Next() {
 		var r legacyV2Record
 		if err = rows.Scan(&r.kind, &r.id, &r.body); err != nil {
-			rows.Close()
+			_ = rows.Close()
 			return err
 		}
 		records = append(records, r)
 	}
 	err = rows.Err()
-	rows.Close()
+	_ = rows.Close()
 	if err != nil {
 		return err
 	}

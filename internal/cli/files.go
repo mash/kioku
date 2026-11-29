@@ -52,7 +52,7 @@ func (a *App) projectLock(name string) (func(), error) {
 func lockRegularFile(path string, flags int) (*os.File, error) {
 	if info, err := os.Lstat(path); err == nil && !info.Mode().IsRegular() {
 		return nil, fmt.Errorf("expected a regular file: %s", path)
-	} else if err != nil && !(os.IsNotExist(err) && flags&os.O_CREATE != 0) {
+	} else if err != nil && (!os.IsNotExist(err) || flags&os.O_CREATE == 0) {
 		return nil, err
 	}
 	return openLockedFile(path, flags|os.O_RDWR|syscall.O_NOFOLLOW)
@@ -64,7 +64,7 @@ func openLockedFile(path string, flags int) (*os.File, error) {
 		return nil, err
 	}
 	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
-		f.Close()
+		_ = f.Close()
 		return nil, err
 	}
 	return f, nil

@@ -25,7 +25,7 @@ func TestTransactionRollbackPersistenceAndLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	if other, err := open(); err == nil {
-		other.Close()
+		_ = other.Close()
 		t.Fatal("second writer allowed")
 	}
 	catalogWrite(t, d, func(q *Queries) error { return q.PutUser(UserRow{ID: "alice", Data: UserData{Name: "Before"}}) })
@@ -44,7 +44,7 @@ func TestTransactionRollbackPersistenceAndLock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer d.Close()
+	defer func() { _ = d.Close() }()
 	if err = d.Read(t.Context(), func(q *Queries) error {
 		u, e := q.User("alice")
 		if u.Data.Name != "Before" {

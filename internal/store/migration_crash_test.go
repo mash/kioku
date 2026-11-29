@@ -84,7 +84,7 @@ func TestMigrationFailureRequiresVerifiedRestore(t *testing.T) {
 			if point == "delete" {
 				db, _, err := OpenStorage(t.Context(), filepath.Dir(path), objects, func(bool) (*auth.Cipher, error) { return cipher, nil })
 				if err == nil {
-					db.Close()
+					_ = db.Close()
 					t.Fatal("incomplete user_version accepted after crash")
 				}
 				if !strings.Contains(err.Error(), "migration incomplete") {
@@ -119,7 +119,7 @@ func TestMigrationFailureRequiresVerifiedRestore(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer db.Close()
+			defer func() { _ = db.Close() }()
 			if err := db.Read(t.Context(), func(q *Queries) error {
 				f, err := q.WikiFile("p", "wiki/index.md")
 				if f.Hash != string(model.HashContent(body)) || f.Data.Bytes != int64(len(body)) {

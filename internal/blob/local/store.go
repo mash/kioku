@@ -55,13 +55,13 @@ func (l Store) Get(ctx context.Context, key Key) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	// Nonblocking open lets us reject FIFOs instead of hanging on them.
 	f, err := root.OpenFile(string(key), os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	info, err := f.Stat()
 	if err != nil {
 		return nil, err
@@ -83,7 +83,7 @@ func (l Store) Put(ctx context.Context, key Key, body []byte) error {
 	if err != nil {
 		return err
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	dir := path.Dir(string(key))
 	if err = root.MkdirAll(dir, 0700); err != nil {
 		return err
@@ -92,7 +92,7 @@ func (l Store) Put(ctx context.Context, key Key, body []byte) error {
 	if err != nil {
 		return err
 	}
-	defer parent.Close()
+	defer func() { _ = parent.Close() }()
 	// Pin the destination directory and create a private, exclusive temporary
 	// file. Rename replaces the directory entry; it never follows a target link.
 	var random [16]byte
@@ -104,7 +104,7 @@ func (l Store) Put(ctx context.Context, key Key, body []byte) error {
 	if err != nil {
 		return err
 	}
-	defer parent.Remove(tmp)
+	defer func() { _ = parent.Remove(tmp) }()
 	if _, err = f.Write(body); err == nil {
 		err = f.Sync()
 	}
@@ -125,7 +125,7 @@ func (l Store) Put(ctx context.Context, key Key, body []byte) error {
 	if err != nil {
 		return err
 	}
-	defer d.Close()
+	defer func() { _ = d.Close() }()
 	return d.Sync()
 }
 
@@ -143,7 +143,7 @@ func (l Store) Delete(ctx context.Context, key Key) error {
 	if err != nil {
 		return err
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	// Remove unlinks a final symlink itself, without deleting its target.
 	err = root.Remove(string(key))
 	if os.IsNotExist(err) {
@@ -163,7 +163,7 @@ func (l Store) List(ctx context.Context, prefix string) ([]Key, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	keys := []Key{}
 	err = fs.WalkDir(root.FS(), ".", func(name string, d fs.DirEntry, err error) error {
 		if err := ctx.Err(); err != nil {

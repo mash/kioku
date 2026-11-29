@@ -71,7 +71,7 @@ func assetRequest(t *testing.T, e *e2e, method, path string, headers map[string]
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	body, err := io.ReadAll(res.Body)
 	if err != nil {
 		t.Fatal(err)
@@ -158,7 +158,7 @@ func TestAssetMissDoesNotUseProjectRoute(t *testing.T) {
 						results <- reply{}
 						return
 					}
-					defer res.Body.Close()
+					defer func() { _ = res.Body.Close() }()
 					b, err := io.ReadAll(res.Body)
 					if err != nil {
 						t.Error(err)
@@ -200,7 +200,7 @@ func TestWebCSPFontSourceOrder(t *testing.T) {
 			t.Fatal(err)
 		}
 		body, err := io.ReadAll(res.Body)
-		res.Body.Close()
+		_ = res.Body.Close()
 		if err != nil {
 			t.Fatal(err)
 		}

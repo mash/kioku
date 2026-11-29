@@ -23,7 +23,7 @@ func syncFixture(t *testing.T) (*App, *map[string]string, *map[string]int, *int)
 	status := 200
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/projects") {
-			json.NewEncoder(w).Encode([]model.Project{{ID: "project", Namespace: "org/project"}})
+			_ = json.NewEncoder(w).Encode([]model.Project{{ID: "project", Namespace: "org/project"}})
 			return
 		}
 		name := r.URL.Query().Get("file")
@@ -42,14 +42,14 @@ func syncFixture(t *testing.T) (*App, *map[string]string, *map[string]int, *int)
 				w.WriteHeader(400)
 				return
 			}
-			json.NewEncoder(w).Encode(model.SnapshotFile{Body: body, Hash: auth.Hash(body)})
+			_ = json.NewEncoder(w).Encode(model.SnapshotFile{Body: body, Hash: auth.Hash(body)})
 			return
 		}
 		manifest := model.SyncManifest{Revision: "same-publication", Files: map[string]model.SyncFile{}}
 		for n, b := range files {
 			manifest.Files[n] = model.SyncFile{Hash: auth.Hash(b), Bytes: int64(len(b))}
 		}
-		json.NewEncoder(w).Encode(manifest)
+		_ = json.NewEncoder(w).Encode(manifest)
 	}))
 	t.Cleanup(ts.Close)
 	a := &App{Dir: t.TempDir(), AuthDir: filepath.Join(t.TempDir(), "kioku", "auth"), Config: Config{Server: ts.URL, Namespace: "org/project"}, Client: ts.Client(), Out: &bytes.Buffer{}, Err: &bytes.Buffer{}, ctx: context.Background()}
@@ -77,14 +77,20 @@ func TestSyncDeltaOverwriteDeleteAndPartialFailure(t *testing.T) {
 		t.Fatal(r, err)
 	}
 	draft := filepath.Join(a.localDir(), "draft.md")
-	os.WriteFile(draft, []byte("private draft"), 0600)
+	if err := os.WriteFile(draft, []byte("private draft"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	_, err = a.syncWiki()
 	if err != nil || (*hits)["wiki/index.md"] != 1 {
 		t.Fatal("unchanged body fetched", *hits, err)
 	}
 	path := filepath.Join(a.localDir(), "wiki", "index.md")
-	os.Chmod(path, 0600)
-	os.WriteFile(path, []byte("local edit"), 0600)
+	if err := os.Chmod(path, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("local edit"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	r, err = a.syncWiki()
 	if err != nil || len(r.Updated) != 1 {
 		t.Fatal("edit not replaced", r, err)
@@ -160,10 +166,16 @@ func TestSyncRejectsSymlinkAndRetainsWikiOnRevocation(t *testing.T) {
 		t.Fatal(err)
 	}
 	*status = 200
-	os.Remove(path)
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
 	victim := filepath.Join(t.TempDir(), "private")
-	os.WriteFile(victim, []byte("private"), 0600)
-	os.Symlink(victim, path)
+	if err := os.WriteFile(victim, []byte("private"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(victim, path); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := a.syncWiki(); err == nil {
 		t.Fatal("symlink followed")
 	}

@@ -26,7 +26,7 @@ func OpenStorage(ctx context.Context, dir string, objects blob.Store, loadKey fu
 	owned := false
 	defer func() {
 		if !owned {
-			lock.Close()
+			_ = lock.Close()
 		}
 	}()
 	path := filepath.Join(dir, "catalog.sqlite")
@@ -66,7 +66,7 @@ func OpenStorage(ctx context.Context, dir string, objects blob.Store, loadKey fu
 		}
 		var version int
 		e = probe.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version)
-		probe.Close()
+		_ = probe.Close()
 		if e != nil {
 			return nil, nil, e
 		}
@@ -98,7 +98,7 @@ func acquireCatalogLock(dir string) (*os.File, error) {
 		return nil, err
 	}
 	if err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		f.Close()
+		_ = f.Close()
 		return nil, errors.New("metadata is already open by another server")
 	}
 	return f, nil
@@ -108,7 +108,7 @@ func validateCatalogHeader(path string) error {
 	if err != nil {
 		return err
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	header := make([]byte, 16)
 	if _, err = io.ReadFull(file, header); err != nil || string(header) != "SQLite format 3\x00" {
 		return errors.New("invalid existing SQLite catalog")

@@ -50,7 +50,7 @@ func startLoopbackOAuth(t *testing.T, f *fixture, a loopbackAttempt) *http.Reque
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != 302 {
 		t.Fatalf("OAuth start: %d", resp.StatusCode)
 	}
@@ -74,14 +74,14 @@ func finishLoopbackOAuth(t *testing.T, f *fixture, req *http.Request) *http.Resp
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { resp.Body.Close() })
+	t.Cleanup(func() { _ = resp.Body.Close() })
 	return resp
 }
 
 func submitSignupResponse(t *testing.T, base string, client *http.Client, page *http.Response, slug string) *http.Response {
 	t.Helper()
 	body, err := io.ReadAll(page.Body)
-	page.Body.Close()
+	_ = page.Body.Close()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +89,7 @@ func submitSignupResponse(t *testing.T, base string, client *http.Client, page *
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { resp.Body.Close() })
+	t.Cleanup(func() { _ = resp.Body.Close() })
 	return resp
 }
 
@@ -98,7 +98,7 @@ func loopbackSnapshot(t *testing.T, f *fixture) string {
 	db := fixtureSQLDatabase(t, f)
 	tx, err := db.Begin()
 	fixtureCheck(t, err)
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	var parts []string
 	for _, query := range []string{"SELECT id,email,data FROM users ORDER BY id", "SELECT id,kind,status,user_id,project_id,expires,created,data FROM sessions WHERE kind IN ('user','cli_login') ORDER BY id"} {
 		rows, err := tx.Query(query)
@@ -115,7 +115,7 @@ func loopbackSnapshot(t *testing.T, f *fixture) string {
 			parts = append(parts, string(fixtureJSON(t, values)))
 		}
 		fixtureCheck(t, rows.Err())
-		rows.Close()
+		_ = rows.Close()
 	}
 	return auth.Hash(strings.Join(parts, "\n"))
 }
@@ -388,7 +388,7 @@ func TestLoopbackTokenInvalidJSON(t *testing.T) {
 			t.Fatal(err)
 		}
 		data, _ := io.ReadAll(resp.Body)
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		if resp.StatusCode != 400 || !strings.Contains(string(data), "invalid request") {
 			t.Fatalf("%s: %d %s", body, resp.StatusCode, data)
 		}
@@ -422,12 +422,13 @@ func TestLoopbackConcurrentExchange(t *testing.T) {
 				statuses <- 0
 				return
 			}
-			resp.Body.Close()
+			_ = resp.Body.Close()
 			statuses <- resp.StatusCode
 		}()
 	}
 	first, second := <-statuses, <-statuses
-	if !(first == 200 && second == 410 || first == 410 && second == 200) {
+	oneWon := first == http.StatusOK && second == http.StatusGone || first == http.StatusGone && second == http.StatusOK
+	if !oneWon {
 		t.Fatal(first, second)
 	}
 	if sessionKindCount(t, f, "user") != before+1 {

@@ -18,7 +18,7 @@ func sqlAuthFixture(t *testing.T) (*store.Database, *auth.Cipher) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { d.Close() })
+	t.Cleanup(func() { _ = d.Close() })
 	c, err := auth.NewCipher(base64.StdEncoding.EncodeToString(make([]byte, 32)))
 	if err != nil {
 		t.Fatal(err)

@@ -24,9 +24,9 @@ func TestPullBindsCWDWithoutLeakingCredentialsOrSession(t *testing.T) {
 		}
 		switch r.URL.Path {
 		case "/api/projects":
-			json.NewEncoder(w).Encode([]model.Project{{ID: "p", Namespace: "org/p"}, {ID: "q", Namespace: "org/q"}})
+			_ = json.NewEncoder(w).Encode([]model.Project{{ID: "p", Namespace: "org/p"}, {ID: "q", Namespace: "org/q"}})
 		default:
-			json.NewEncoder(w).Encode(model.SyncManifest{Revision: "empty", Files: map[string]model.SyncFile{}})
+			_ = json.NewEncoder(w).Encode(model.SyncManifest{Revision: "empty", Files: map[string]model.SyncFile{}})
 		}
 	}))
 	defer ts.Close()
@@ -41,7 +41,9 @@ func TestPullBindsCWDWithoutLeakingCredentialsOrSession(t *testing.T) {
 	t.Setenv("KIOKU_AGENT_TOKEN", "")
 	t.Setenv("KIOKU_SESSION_ID", "../../unrelated")
 	b, _ := json.Marshal(credentials{Server: ts.URL, Token: "secret"})
-	os.WriteFile(filepath.Join(authDir, auth.Hash(ts.URL)+".json"), b, 0600)
+	if err := os.WriteFile(filepath.Join(authDir, auth.Hash(ts.URL)+".json"), b, 0600); err != nil {
+		t.Fatal(err)
+	}
 	run := func(dir string, args ...string) error {
 		return Run(context.Background(), append([]string{"-C", dir}, args...), &bytes.Buffer{}, &bytes.Buffer{})
 	}
@@ -53,7 +55,9 @@ func TestPullBindsCWDWithoutLeakingCredentialsOrSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	var saved map[string]any
-	json.Unmarshal(b, &saved)
+	if err := json.Unmarshal(b, &saved); err != nil {
+		t.Fatal(err)
+	}
 	if len(saved) != 2 || saved["namespace"] != "org/p" || saved["server"] != ts.URL || bytes.Contains(b, []byte("secret")) {
 		t.Fatal(string(b))
 	}
@@ -80,7 +84,9 @@ func TestPullBindsCWDWithoutLeakingCredentialsOrSession(t *testing.T) {
 		t.Fatal("server override replaced binding")
 	}
 	child := filepath.Join(root, "child")
-	os.Mkdir(child, 0700)
+	if err := os.Mkdir(child, 0700); err != nil {
+		t.Fatal(err)
+	}
 	if err := run(child, "pull"); err == nil || !strings.Contains(err.Error(), "no project configured") {
 		t.Fatal("parent config used", err)
 	}
@@ -117,9 +123,13 @@ func TestProjectConfigAndCredentialFilesHaveDifferentScopes(t *testing.T) {
 
 func TestPullRefusesUnmanagedContentAndUnsafeMetadata(t *testing.T) {
 	a, _, _, _ := syncFixture(t)
-	os.Mkdir(filepath.Join(a.Dir, "wiki"), 0700)
+	if err := os.Mkdir(filepath.Join(a.Dir, "wiki"), 0700); err != nil {
+		t.Fatal(err)
+	}
 	path := filepath.Join(a.Dir, "wiki", "private.md")
-	os.WriteFile(path, []byte("keep"), 0600)
+	if err := os.WriteFile(path, []byte("keep"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := a.syncWiki(); err == nil || !strings.Contains(err.Error(), "non-empty") {
 		t.Fatal(err)
 	}
@@ -128,7 +138,9 @@ func TestPullRefusesUnmanagedContentAndUnsafeMetadata(t *testing.T) {
 	}
 	a, _, _, _ = syncFixture(t)
 	outside := t.TempDir()
-	os.Symlink(outside, a.metadataDir())
+	if err := os.Symlink(outside, a.metadataDir()); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := a.syncWiki(); err == nil {
 		t.Fatal("symlink metadata accepted")
 	}
@@ -166,7 +178,7 @@ func TestCreateAndJoinPreflightBeforePOST(t *testing.T) {
 	calls := 0
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
-		json.NewEncoder(w).Encode(model.Project{ID: "p", Namespace: "org/p"})
+		_ = json.NewEncoder(w).Encode(model.Project{ID: "p", Namespace: "org/p"})
 	}))
 	defer ts.Close()
 	for _, command := range []string{"create", "join"} {

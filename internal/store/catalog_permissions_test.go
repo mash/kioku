@@ -12,7 +12,7 @@ func TestCatalogFilesArePrivateWhileOpen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { d.Close() })
+	t.Cleanup(func() { _ = d.Close() })
 	for _, suffix := range []string{"", "-wal", "-shm"} {
 		info, err := os.Stat(path + suffix)
 		if err != nil {
@@ -38,7 +38,7 @@ func TestCatalogConnectionProtectsFilesBeforeReading(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer probe.Close()
+	defer func() { _ = probe.Close() }()
 	for _, suffix := range []string{"", "-wal", "-shm"} {
 		info, err := os.Stat(d.path + suffix)
 		if err != nil {

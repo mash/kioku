@@ -40,7 +40,9 @@ func TestRuntimeDoesNotReadLegacyProjectContent(t *testing.T) {
 		return q.PutProject(ProjectRow{ID: "p", Slug: "project", Data: ProjectData{Name: "SQL name"}})
 	})
 	path := d.path
-	d.Close()
+	if err := d.Close(); err != nil {
+		t.Fatal(err)
+	}
 	key, e := auth.NewCipher(base64.StdEncoding.EncodeToString(make([]byte, 32)))
 	if e != nil {
 		t.Fatal(e)
@@ -50,7 +52,7 @@ func TestRuntimeDoesNotReadLegacyProjectContent(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	defer restored.Close()
+	defer func() { _ = restored.Close() }()
 	if e = restored.Read(t.Context(), func(q *Queries) error {
 		p, e := q.Project("p")
 		if p.Data.Name != "SQL name" {
@@ -74,12 +76,14 @@ func TestAgentCredentialMetadataSurvivesRestart(t *testing.T) {
 	record := SessionRow{ID: auth.Hash("synthetic-token"), Kind: "agent", Status: "active", ProjectID: pointer("project"), UserID: "user", Created: now, Expires: now + 3600000, Data: raw}
 	catalogWrite(t, d, func(q *Queries) error { return q.PutSession(record) })
 	path := d.path
-	d.Close()
+	if err := d.Close(); err != nil {
+		t.Fatal(err)
+	}
 	restored, e := OpenDatabase(path, false)
 	if e != nil {
 		t.Fatal(e)
 	}
-	defer restored.Close()
+	defer func() { _ = restored.Close() }()
 	if e = restored.Read(t.Context(), func(q *Queries) error {
 		row, e := q.Session(record.ID)
 		if !reflect.DeepEqual(record, row) {
@@ -102,6 +106,9 @@ func TestBusyProjectHistoryHasNoArchiveReader(t *testing.T) {
 	})
 	if e := d.Read(t.Context(), func(q *Queries) error {
 		jobs, e := q.ProjectJobs("p")
+		if e != nil {
+			return e
+		}
 		if len(jobs) != 256 {
 			t.Fatal(len(jobs))
 		}

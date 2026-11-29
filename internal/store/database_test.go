@@ -20,7 +20,7 @@ func newCatalog(t *testing.T) *Database {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { d.Close() })
+	t.Cleanup(func() { _ = d.Close() })
 	return d
 }
 func catalogWrite(t *testing.T, d *Database, fn func(*Queries) error) {
@@ -312,7 +312,7 @@ func TestCatalogQueriesUseDeclaredIndexes(t *testing.T) {
 			found = found || strings.Contains(detail, tc.index)
 		}
 		err = rows.Err()
-		rows.Close()
+		_ = rows.Close()
 		if err != nil || !found {
 			t.Fatal(tc.index, err)
 		}

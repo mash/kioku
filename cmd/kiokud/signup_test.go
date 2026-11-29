@@ -38,7 +38,9 @@ func TestKiokudSignupStartup(t *testing.T) {
 				t.Fatal(err)
 			}
 			addr := listener.Addr().String()
-			listener.Close()
+			if err := listener.Close(); err != nil {
+				t.Fatal(err)
+			}
 			cmd.Env = []string{
 				child + "=1", "GORACE=atexit_sleep_ms=0",
 				"KIOKU_DATA=" + dir, "KIOKU_ADDR=" + addr, "KIOKU_BASE_URL=http://" + addr,
@@ -69,14 +71,14 @@ func TestKiokudSignupStartup(t *testing.T) {
 				case err := <-done:
 					t.Fatalf("server exited before readiness: %v\n%s", err, &stderr)
 				case <-ctx.Done():
-					<-done
-					t.Fatalf("server not ready: %v\n%s", ctx.Err(), &stderr)
+					waitErr := <-done
+					t.Fatalf("server not ready: %v (child exit: %v)\n%s", ctx.Err(), waitErr, &stderr)
 				case <-tick.C:
 					resp, err := client.Get("http://" + addr + "/healthz")
 					if err != nil {
 						continue
 					}
-					resp.Body.Close()
+					_ = resp.Body.Close()
 					if resp.StatusCode == 200 {
 						_ = cmd.Process.Signal(os.Interrupt)
 						if err := <-done; err != nil {

@@ -32,7 +32,7 @@ func (a *API) CheckOfflineEnvironment(ctx context.Context, id string) error {
 	network := config.Networking
 	if env.ID != id || env.ArchivedAt != "" || config.Type != "cloud" || network.Type != "limited" ||
 		len(network.AllowedHosts) != 0 || network.AllowMCPServers || network.AllowPackageManagers {
-		return errors.New("Claude generation requires a cloud environment with no outbound hosts, MCP access, or package manager access")
+		return errors.New("Claude generation requires a cloud environment with no outbound hosts, MCP access, or package manager access") //nolint:staticcheck // Claude is a product name.
 	}
 	return nil
 }
@@ -49,7 +49,7 @@ func (a *API) OfflineAgentVersion(ctx context.Context, id string, version int64)
 	if agent.ID != id || agent.Version < 1 || version > 0 && agent.Version != version ||
 		!agent.ArchivedAt.IsZero() || agent.Multiagent.Type != "" ||
 		agent.ExecutionIdentity.Type != "" && agent.ExecutionIdentity.Type != "service_account" {
-		return 0, errors.New("Claude generation requires a single agent with the default execution identity")
+		return 0, errors.New("Claude generation requires a single agent with the default execution identity") //nolint:staticcheck // Claude is a product name.
 	}
 	return agent.Version, nil
 }
@@ -120,7 +120,7 @@ func (a *API) FindAttemptSessions(ctx context.Context, key runner.AttemptKey) ([
 		}
 		for _, session := range page.Data {
 			if session.ID == "" {
-				return nil, errors.New("Claude session list contains an empty ID")
+				return nil, errors.New("Claude session list contains an empty ID") //nolint:staticcheck // Claude is a product name.
 			}
 			meta := session.Metadata
 			if meta["kioku_job_id"] == key.JobID {
@@ -145,13 +145,13 @@ func (a *API) DownloadOutput(ctx context.Context, session string, limit int64) (
 			return nil
 		}
 		if file.Scope.ID != session || file.Scope.Type != "session" || file.ID == "" {
-			return errors.New("Claude output scope does not match the session")
+			return errors.New("Claude output scope does not match the session") //nolint:staticcheck // Claude is a product name.
 		}
 		if id != "" {
 			return errors.New("multiple Claude output archives for one session")
 		}
 		if file.SizeBytes > limit {
-			return errors.New("Claude output archive exceeds the compressed size limit")
+			return errors.New("Claude output archive exceeds the compressed size limit") //nolint:staticcheck // Claude is a product name.
 		}
 		id = file.ID
 		return nil
@@ -166,7 +166,7 @@ func (a *API) DownloadOutput(ctx context.Context, session string, limit int64) (
 	if err != nil {
 		return nil, apiError(err)
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	return runner.ReadOutputArchive(res.Body, limit)
 }
 

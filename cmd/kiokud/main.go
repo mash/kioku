@@ -65,7 +65,7 @@ func run() error {
 	}
 	loopback := net.ParseIP(u.Hostname())
 	local := u.Hostname() == "localhost" || (loopback != nil && loopback.IsLoopback())
-	if u.Scheme != "https" && !(u.Scheme == "http" && local) {
+	if u.Scheme != "https" && (u.Scheme != "http" || !local) {
 		return errors.New("HTTPS is required outside localhost")
 	}
 	rendered, err := prompts.Load(prompts.Variables{BaseURL: base, ClientVersion: server.MinimumClientVersion, MaxOutputBytes: 2 * server.MaxWikiBytes}, server.MCPToolNames())
@@ -87,7 +87,11 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	defer stateStore.Close()
+	defer func() {
+		if err := stateStore.Close(); err != nil {
+			slog.Error("database shutdown incomplete", "error", err)
+		}
+	}()
 	providers := map[string]auth.Provider{}
 	for _, name := range auth.ProviderNames() {
 		prefix := strings.ToUpper(name)

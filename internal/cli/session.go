@@ -110,7 +110,7 @@ func updateSession(sid string, now time.Time, decide func(old *sessionState) (*s
 	if err != nil {
 		return err
 	}
-	defer lock.Close()
+	defer func() { _ = lock.Close() }()
 	old, readErr := readSession(path, now)
 	var pathErr *os.PathError
 	if errors.As(readErr, &pathErr) && !os.IsNotExist(readErr) {
@@ -166,7 +166,7 @@ func (a *App) recordSession(lastPullResult sessionPullResult) {
 	now := time.Now().UTC()
 	err := a.saveSessionSelection(sid, namespace, now, lastPullResult)
 	if err != nil && a.Err != nil {
-		fmt.Fprintf(a.Err, "warning: could not update session state: %v\n", err)
+		_, _ = fmt.Fprintf(a.Err, "warning: could not update session state: %v\n", err)
 	}
 }
 

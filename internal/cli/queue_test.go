@@ -90,8 +90,7 @@ func TestQueueRegistrationDoesNotWaitForProjectSync(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		unlock()
-		<-done
-		t.Fatal("queue registration waited for the lock held during remote Wiki sync")
+		t.Fatalf("queue registration waited for the lock held during remote Wiki sync (registration error: %v)", <-done)
 	}
 }
 

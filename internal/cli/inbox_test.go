@@ -27,11 +27,11 @@ func TestPutReportsEachAcceptedFile(t *testing.T) {
 		writes++
 		if writes == 2 {
 			w.WriteHeader(503)
-			w.Write([]byte(`{"error":"unavailable"}`))
+			_, _ = w.Write([]byte(`{"error":"unavailable"}`))
 			return
 		}
 		w.WriteHeader(202)
-		w.Write([]byte(`{}`))
+		_, _ = w.Write([]byte(`{}`))
 	}))
 	defer ts.Close()
 	var out bytes.Buffer

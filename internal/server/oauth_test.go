@@ -59,7 +59,7 @@ func TestOAuthLoopbackFlowPKCEAndAccountIsolation(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		if resp.StatusCode != 302 {
 			t.Fatal(resp.StatusCode)
 		}
@@ -87,7 +87,7 @@ func TestOAuthLoopbackFlowPKCEAndAccountIsolation(t *testing.T) {
 		if resp.StatusCode == 200 {
 			resp = submitSignupResponse(t, f.url, &client, resp, identity)
 		}
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		if resp.StatusCode != 302 {
 			t.Fatalf("callback: %d", resp.StatusCode)
 		}

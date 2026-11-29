@@ -27,7 +27,7 @@ func TestStatusReadsInboxFromProjectListing(t *testing.T) {
 					http.NotFound(w, r)
 					return
 				}
-				json.NewEncoder(w).Encode([]model.ProjectEntry{
+				_ = json.NewEncoder(w).Encode([]model.ProjectEntry{
 					{Project: model.Project{ID: "other"}, InboxCount: 1, Inbox: []model.InboxEntry{{SourceURL: "https://example.com/other"}}},
 					{Project: model.Project{Namespace: "org/selected", Revision: "current"}, InboxCount: len(items), Inbox: items},
 				})

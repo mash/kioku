@@ -14,7 +14,7 @@ func (a *App) wait(j model.Job) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(a.Out, "job %s\n", j.ID)
+	_, _ = fmt.Fprintf(a.Out, "job %s\n", j.ID)
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	for {
@@ -23,17 +23,17 @@ func (a *App) wait(j model.Job) error {
 				return a.print(j)
 			}
 			if j.Unchanged {
-				fmt.Fprintln(a.Out, "No waiting inbox items; wiki is up to date.")
+				_, _ = fmt.Fprintln(a.Out, "No waiting inbox items; wiki is up to date.")
 			}
 			if j.Unchanged && j.Revision == "" {
 				return a.print(j)
 			}
 			for _, view := range j.Views {
-				fmt.Fprintf(a.Out, "View %s: %s", view.Slug, view.Status)
+				_, _ = fmt.Fprintf(a.Out, "View %s: %s", view.Slug, view.Status)
 				if view.Error != "" {
-					fmt.Fprintf(a.Out, " (%s)", view.Error)
+					_, _ = fmt.Fprintf(a.Out, " (%s)", view.Error)
 				}
-				fmt.Fprintln(a.Out)
+				_, _ = fmt.Fprintln(a.Out)
 			}
 			return a.pull()
 		}

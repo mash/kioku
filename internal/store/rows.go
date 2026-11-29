@@ -231,7 +231,7 @@ func listRows[T any](q *Queries, query string, scan func(rowScanner) (T, error),
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []T{}
 	for rows.Next() {
 		v, err := scan(rows)

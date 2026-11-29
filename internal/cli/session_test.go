@@ -18,7 +18,9 @@ import (
 
 // Tests must never overwrite the enclosing Claude Code session's selection.
 func TestMain(m *testing.M) {
-	os.Unsetenv("CLAUDE_CODE_SESSION_ID")
+	if err := os.Unsetenv("CLAUDE_CODE_SESSION_ID"); err != nil {
+		panic(err)
+	}
 	os.Exit(m.Run())
 }
 
@@ -174,10 +176,10 @@ func TestSessionProjectCommands(t *testing.T) {
 				sessionTestEnv(t)
 				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					if fail {
-						http.Error(w, `{"error":"denied"}`, 403)
+						http.Error(w, `{"error":"denied"}`, http.StatusForbidden)
 						return
 					}
-					fmt.Fprint(w, `{"namespace":"org/p"}`)
+					_, _ = fmt.Fprint(w, `{"namespace":"org/p"}`)
 				}))
 				defer server.Close()
 				args := []string{"--server", server.URL, "-C", t.TempDir()}
@@ -396,16 +398,17 @@ func TestSessionFailedPullPreservesSelection(t *testing.T) {
 				a.Dir = "/tmp/other"
 			}
 			a.recordSessionPull(errors.New("pull failed"))
-			if changed == "missing" {
+			switch changed {
+			case "missing":
 				if _, err := os.Stat(path); !os.IsNotExist(err) {
 					t.Fatal("failed initial pull created state", err)
 				}
-			} else if changed == "same" {
+			case "same":
 				s := mustSession(t)
 				if s.LastPullResult != sessionPullFailure || s.LastPullAt.IsZero() {
 					t.Fatal(s)
 				}
-			} else {
+			default:
 				after, _ := os.ReadFile(path)
 				if !bytes.Equal(before, after) {
 					t.Fatal("failed pull replaced selection")
@@ -543,7 +546,7 @@ func TestProjectSelectionStateFailureWarnsOnceWithoutFailingOperation(t *testing
 			}
 			t.Setenv("XDG_STATE_HOME", blocker)
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				fmt.Fprint(w, `{"namespace":"org/p"}`)
+				_, _ = fmt.Fprint(w, `{"namespace":"org/p"}`)
 			}))
 			defer server.Close()
 			dir := t.TempDir()

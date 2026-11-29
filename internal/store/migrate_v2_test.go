@@ -81,7 +81,11 @@ func migrationRecord(t *testing.T, path, kind, id string, v any) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	defer db.Close()
+	defer func() {
+		if err := db.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
 	b, e := json.Marshal(v)
 	if e != nil {
 		t.Fatal(e)
@@ -100,7 +104,9 @@ func migrationFixture(t *testing.T) (string, *migrationObjects, *auth.Cipher, le
 	if _, e = db.Exec(`CREATE TABLE records(kind TEXT NOT NULL,id TEXT NOT NULL,payload BLOB NOT NULL,PRIMARY KEY(kind,id));CREATE TABLE pending(id INTEGER PRIMARY KEY CHECK(id=1),payload BLOB NOT NULL);CREATE TABLE usage_ledger(id TEXT PRIMARY KEY,payload BLOB);PRAGMA user_version=2`); e != nil {
 		t.Fatal(e)
 	}
-	db.Close()
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
 	now := time.UnixMilli(1000).UTC()
 	migrationRecord(t, path, "organizations", "o", legacyV2Organization{ID: "o", Slug: "org", Members: map[string]string{"u": "owner"}, Created: now})
 	migrationRecord(t, path, "users", "u", legacyV2User{ID: "u", Name: "User", Email: "u@example.com", Identities: map[string]string{"github": "external"}})
@@ -148,7 +154,7 @@ func TestMigrationValidatesEverythingBeforeDelete(t *testing.T) {
 			if e != nil {
 				t.Fatal(e)
 			}
-			defer db.Close()
+			defer func() { _ = db.Close() }()
 			var version int
 			if e = db.QueryRow("PRAGMA user_version").Scan(&version); e != nil || version != 2 {
 				t.Fatal(version, e)
@@ -167,7 +173,9 @@ func TestMigrationRejectsPendingAndDeletingProjects(t *testing.T) {
 					t.Fatal(e)
 				}
 				_, e = db.Exec(`INSERT INTO pending VALUES(1,'{}')`)
-				db.Close()
+				if err := db.Close(); err != nil {
+					t.Fatal(err)
+				}
 				if e != nil {
 					t.Fatal(e)
 				}
@@ -205,7 +213,9 @@ func TestMigrationKeepsUsedOAuthAndDropsConsumedAndJobRows(t *testing.T) {
 	if _, e = litestream.Exec("CREATE TABLE _litestream_seq (id INTEGER PRIMARY KEY, seq INTEGER); CREATE TABLE _litestream_lock (id INTEGER)"); e != nil {
 		t.Fatal(e)
 	}
-	litestream.Close()
+	if err := litestream.Close(); err != nil {
+		t.Fatal(err)
+	}
 	if e := migrateV2(t.Context(), path, b, c, time.UnixMilli(5000)); e != nil {
 		t.Fatal(e)
 	}
@@ -213,7 +223,7 @@ func TestMigrationKeepsUsedOAuthAndDropsConsumedAndJobRows(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	defer d.Close()
+	defer func() { _ = d.Close() }()
 	if e = d.Read(t.Context(), func(q *Queries) error {
 		for id, kind := range map[string]string{"human": "user", "agenthash": "agent", "code": "oauth_code", "refresh": "mcp"} {
 			s, e := q.Session(id)
@@ -250,7 +260,7 @@ func TestMigrationDecryptsAndSplitsIdentityTokens(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	defer d.Close()
+	defer func() { _ = d.Close() }()
 	if e = d.Read(t.Context(), func(q *Queries) error {
 		s, e := q.Session("s")
 		if e != nil {
@@ -287,7 +297,7 @@ func TestMigrationUsageSurvivesHistoryCompaction(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	defer d.Close()
+	defer func() { _ = d.Close() }()
 	if e = d.Read(t.Context(), func(q *Queries) error {
 		jobs, e := q.ProjectJobs("p")
 		if e != nil {
@@ -337,7 +347,7 @@ func TestMigrationCommitsRowsAndReadyVersionAfterPutsAndCleanup(t *testing.T) {
 		if e != nil {
 			return e
 		}
-		defer db.Close()
+		defer func() { _ = db.Close() }()
 		var version int
 		if e = db.QueryRow("PRAGMA user_version").Scan(&version); e != nil {
 			return e
@@ -352,7 +362,7 @@ func TestMigrationCommitsRowsAndReadyVersionAfterPutsAndCleanup(t *testing.T) {
 		if e != nil {
 			return e
 		}
-		defer db.Close()
+		defer func() { _ = db.Close() }()
 		var version int
 		var tables int
 		if e = db.QueryRow("PRAGMA user_version").Scan(&version); e != nil {
@@ -379,7 +389,7 @@ func TestMigrationCommitsRowsAndReadyVersionAfterPutsAndCleanup(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	defer d.Close()
+	defer func() { _ = d.Close() }()
 	if _, ok := b.values["projects/p/wiki/index.md"]; ok {
 		t.Fatal("old page retained")
 	}
@@ -427,7 +437,7 @@ func TestMigrationDropsConsumedViewChildState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	if err := db.Read(t.Context(), func(q *Queries) error {
 		if _, err := q.GenerationChild("parent"); !errors.Is(err, sql.ErrNoRows) {
 			t.Fatal("completed parent retained child linkage", err)
@@ -461,7 +471,7 @@ func TestMigrationFailsUnfinishedJobsAndKeepsScheduledGeneration(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	defer d.Close()
+	defer func() { _ = d.Close() }()
 	if e = d.Read(t.Context(), func(q *Queries) error {
 		for id, status := range map[string]string{"q": "failed", "r": "failed", "c": "completed"} {
 			j, e := q.Job(id)

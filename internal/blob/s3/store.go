@@ -38,7 +38,7 @@ func (s Store) Get(ctx context.Context, key Key) ([]byte, error) {
 	if err != nil {
 		return nil, storageError(err)
 	}
-	defer out.Body.Close()
+	defer func() { _ = out.Body.Close() }()
 	limit := objectReadLimit(key)
 	if out.ContentLength != nil && *out.ContentLength > limit {
 		return nil, errors.New("object too large")

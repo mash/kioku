@@ -4,11 +4,9 @@ import (
 	"context"
 	"net/http/httptest"
 	"path/filepath"
-	"sync"
 	"testing"
 	"time"
 
-	"github.com/mash/kioku/internal/blob"
 	"github.com/mash/kioku/internal/blob/local"
 	"github.com/mash/kioku/internal/model"
 	"github.com/mash/kioku/internal/runners"
@@ -50,7 +48,7 @@ func TestManagedRestartEveryPhase(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			t.Cleanup(func() { stateStore.Close() })
+			t.Cleanup(func() { _ = stateStore.Close() })
 			restored := New(old.Config, stateStore, old.Blobs, old.Cipher)
 			g, err := runners.Load(f.runnerConfig, nil)
 			if err != nil {
@@ -87,20 +85,6 @@ func TestManagedRestartEveryPhase(t *testing.T) {
 			})
 		})
 	}
-}
-
-type pauseOutputRead struct {
-	blob.Store
-	key              blob.Key
-	entered, release chan struct{}
-	once             sync.Once
-}
-
-func (b *pauseOutputRead) Get(ctx context.Context, key blob.Key) ([]byte, error) {
-	if key == b.key {
-		b.once.Do(func() { close(b.entered); <-b.release })
-	}
-	return b.Store.Get(ctx, key)
 }
 
 func TestManagedTemporaryCreationRecoveryAndNoOp(t *testing.T) {

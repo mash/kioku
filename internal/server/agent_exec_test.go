@@ -64,7 +64,7 @@ func TestExecRunnerHelper(t *testing.T) {
 		os.Exit(91)
 	}
 	data, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if resp.StatusCode != 200 {
 		os.Exit(92)
 	}
@@ -84,7 +84,7 @@ func TestExecRunnerHelper(t *testing.T) {
 		if err != nil {
 			os.Exit(94)
 		}
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		if resp.StatusCode != 200 {
 			os.Exit(95)
 		}

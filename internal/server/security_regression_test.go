@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/mash/kioku/internal/auth"
-	"github.com/mash/kioku/internal/blob"
 	"github.com/mash/kioku/internal/store"
 )
 
@@ -260,14 +259,4 @@ func TestSlowHTTPResponseDoesNotHoldDatabaseMutex(t *testing.T) {
 	}
 	release()
 	<-done
-}
-
-func nonStateObjects(keys []blob.Key) []blob.Key {
-	var out []blob.Key
-	for _, key := range keys {
-		if !strings.Contains(string(key), "/.kioku/") {
-			out = append(out, key)
-		}
-	}
-	return out
 }

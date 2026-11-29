@@ -73,7 +73,7 @@ func TestCLIFullWorkflow(t *testing.T) {
 			t.Error(err)
 		}
 		ts.Close()
-		stateStore.Close()
+		_ = stateStore.Close()
 	}()
 	config := t.TempDir()
 	run := func(args ...string) (string, error) {

@@ -25,7 +25,7 @@ func TestClientVersionHeader(t *testing.T) {
 		if got := r.Header.Get("Kioku-Client-Version"); got != buildinfo.Version {
 			t.Errorf("version = %q", got)
 		}
-		w.Write([]byte(`[]`))
+		_, _ = w.Write([]byte(`[]`))
 	}))
 	defer ts.Close()
 	a := &App{Config: Config{Server: ts.URL}, Client: ts.Client(), Out: io.Discard, ctx: context.Background()}

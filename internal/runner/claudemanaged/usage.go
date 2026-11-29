@@ -100,7 +100,7 @@ func inspectSessions(ctx context.Context, client Client, a runner.Attempt, ids [
 			return runner.Status{}, err
 		}
 		if s.ID != id || s.Metadata["kioku_job_id"] != a.Key.JobID {
-			return runner.Status{}, errors.New("Claude session does not match the generation attempt")
+			return runner.Status{}, errors.New("Claude session does not match the generation attempt") //nolint:staticcheck // Claude is a product name.
 		}
 		found++
 		samples = append(samples, s.Usage)

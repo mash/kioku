@@ -21,7 +21,7 @@ func (a *App) deleteProject(args []string) error {
 	defer unlock()
 	_, err = a.request("DELETE", p, nil, &out)
 	if err == nil {
-		fmt.Fprintln(a.Out, "ローカルの取得済みコピーは保持しています。不要なら手動で削除してください。")
+		_, _ = fmt.Fprintln(a.Out, "ローカルの取得済みコピーは保持しています。不要なら手動で削除してください。")
 	}
 
 	if err != nil {

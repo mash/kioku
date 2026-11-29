@@ -12,7 +12,7 @@ func Write(path string, b []byte, mode os.FileMode) error {
 		return err
 	}
 	name := f.Name()
-	defer os.Remove(name)
+	defer func() { _ = os.Remove(name) }()
 	if err = f.Chmod(mode); err == nil {
 		_, err = f.Write(b)
 	}
@@ -33,6 +33,6 @@ func Write(path string, b []byte, mode os.FileMode) error {
 	if err != nil {
 		return err
 	}
-	defer d.Close()
+	defer func() { _ = d.Close() }()
 	return d.Sync()
 }

@@ -36,7 +36,7 @@ func TestBuildInputWikiPromptExpandedLimit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer gz.Close()
+	defer func() { _ = gz.Close() }()
 	size, err := io.Copy(io.Discard, gz)
 	if err != nil {
 		t.Fatal(err)

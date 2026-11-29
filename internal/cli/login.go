@@ -31,7 +31,7 @@ func (a *App) loopback(provider string) error {
 	if err != nil {
 		return err
 	}
-	defer listener.Close()
+	defer func() { _ = listener.Close() }()
 	verifier, state := newToken(), newToken()
 	// Keep the attempt's deadline and credential writes local to this flow.
 	attempt := *a
@@ -122,9 +122,9 @@ func (a *App) loopback(provider string) error {
 			_ = server.Close()
 		}
 	}()
-	fmt.Fprintf(a.Out, "%s先: %s\n同じ端末のブラウザで認証してください:\n%s\n中断は Ctrl-C\n", label, origin, device.URL)
+	_, _ = fmt.Fprintf(a.Out, "%s先: %s\n同じ端末のブラウザで認証してください:\n%s\n中断は Ctrl-C\n", label, origin, device.URL)
 	if err := openBrowser(a.Config.Server, device.URL); err != nil {
-		fmt.Fprintf(a.Err, "ブラウザを開けませんでした。表示された URL を同じ端末のブラウザに貼り付けてください: %v\n", err)
+		_, _ = fmt.Fprintf(a.Err, "ブラウザを開けませんでした。表示された URL を同じ端末のブラウザに貼り付けてください: %v\n", err)
 	}
 	select {
 	case err := <-result:
@@ -132,7 +132,7 @@ func (a *App) loopback(provider string) error {
 			return err
 		}
 		a.Config.Token = attempt.Config.Token
-		fmt.Fprintln(a.Out, accountMessage)
+		_, _ = fmt.Fprintln(a.Out, accountMessage)
 		return nil
 	case <-ctx.Done():
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
@@ -149,5 +149,5 @@ func loginPage(w http.ResponseWriter, status int, title, message string) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.WriteHeader(status)
-	fmt.Fprintf(w, `<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>%s · kioku</title><h1>%s</h1><p>%s</p></html>`, html.EscapeString(title), html.EscapeString(title), html.EscapeString(message))
+	_, _ = fmt.Fprintf(w, `<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>%s · kioku</title><h1>%s</h1><p>%s</p></html>`, html.EscapeString(title), html.EscapeString(title), html.EscapeString(message))
 }

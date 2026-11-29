@@ -54,7 +54,9 @@ func TestPromptValidationForSelectedRunner(t *testing.T) {
 				if err != nil {
 					t.Fatal(kind, count, err)
 				}
-				set.Close(t.Context())
+				if err := set.Close(t.Context()); err != nil {
+					t.Fatal(err)
+				}
 			}
 		}
 	}
@@ -73,7 +75,7 @@ func TestExecModelOptionsWarnOnce(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer set.Close(t.Context())
+			defer func() { _ = set.Close(t.Context()) }()
 			want := 0
 			if fields != "" {
 				want = 1
@@ -102,7 +104,7 @@ func TestPromptLimitCountsWikiInstructionsParagraph(t *testing.T) {
 	c.BaseURL = "https://kioku.test"
 	set, err := Load(c, nil)
 	if err == nil {
-		set.Close(t.Context())
+		_ = set.Close(t.Context())
 		t.Fatal("expected startup failure")
 	}
 	if want := "prompts: wiki-agent.system.md: too long (line 1)"; err.Error() != want {

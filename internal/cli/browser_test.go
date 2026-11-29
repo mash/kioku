@@ -66,7 +66,7 @@ func TestLoginRejectsUnsafeBrowserURLs(t *testing.T) {
 				}
 				redirect <- req["redirect_uri"]
 				w.WriteHeader(201)
-				json.NewEncoder(w).Encode(map[string]string{"device": "test-device", "url": target})
+				_ = json.NewEncoder(w).Encode(map[string]string{"device": "test-device", "url": target})
 			}))
 			defer server.Close()
 			var out bytes.Buffer
@@ -95,9 +95,9 @@ func TestLoginStartFailureClosesListener(t *testing.T) {
 				redirect <- req["redirect_uri"]
 				w.WriteHeader(status)
 				if status == 201 {
-					json.NewEncoder(w).Encode(map[string]string{"url": "http://" + r.Host + "/auth/google/start"})
+					_ = json.NewEncoder(w).Encode(map[string]string{"url": "http://" + r.Host + "/auth/google/start"})
 				} else {
-					json.NewEncoder(w).Encode(map[string]string{"error": "start refused"})
+					_ = json.NewEncoder(w).Encode(map[string]string{"error": "start refused"})
 				}
 			}))
 			defer server.Close()

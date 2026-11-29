@@ -68,7 +68,7 @@ func newLoginFixture(t *testing.T) *loginFixture {
 			f.mu.Unlock()
 			f.started <- req
 			w.WriteHeader(201)
-			json.NewEncoder(w).Encode(map[string]string{"device": "test-device", "url": f.server.URL + "/auth/google/start?device=test-device"})
+			_ = json.NewEncoder(w).Encode(map[string]string{"device": "test-device", "url": f.server.URL + "/auth/google/start?device=test-device"})
 		case finishPath:
 			f.mu.Lock()
 			f.exchanges++
@@ -81,7 +81,7 @@ func newLoginFixture(t *testing.T) *loginFixture {
 				f.token(w)
 				return
 			}
-			json.NewEncoder(w).Encode(map[string]string{"token": loopbackTestToken, "provider": "google", "name": "Test User", "email": "user@example.com"})
+			_ = json.NewEncoder(w).Encode(map[string]string{"token": loopbackTestToken, "provider": "google", "name": "Test User", "email": "user@example.com"})
 		default:
 			t.Error("unexpected request", r.URL.Path)
 			w.WriteHeader(404)
@@ -120,7 +120,7 @@ func fetchLoginPage(target string) loginResponse {
 	if err != nil {
 		return loginResponse{err: err}
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	body, err := io.ReadAll(resp.Body)
 	return loginResponse{resp.StatusCode, resp.Header, string(body), err}
 }
@@ -167,7 +167,7 @@ func TestLoginLoopbackSuccessAndStateMismatch(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		post.Body.Close()
+		_ = post.Body.Close()
 		if post.StatusCode != 405 || post.Header.Get("Allow") != "GET" || post.Header.Get("Cache-Control") != "no-store" || post.Header.Get("Referrer-Policy") != "no-referrer" {
 			t.Fatal("unexpected callback method accepted", post.StatusCode)
 		}
@@ -195,7 +195,7 @@ func TestLoginHandlesOnlyFirstMatchingCallback(t *testing.T) {
 	f.token = func(w http.ResponseWriter) {
 		close(entered)
 		<-release
-		json.NewEncoder(w).Encode(map[string]string{"token": loopbackTestToken, "provider": "google", "name": "Test User", "email": "user@example.com"})
+		_ = json.NewEncoder(w).Encode(map[string]string{"token": loopbackTestToken, "provider": "google", "name": "Test User", "email": "user@example.com"})
 	}
 	stubBrowser(t, func(_, _ string) error {
 		start := <-f.started
@@ -239,11 +239,13 @@ func TestLoginCallbackFailures(t *testing.T) {
 			case "exchange":
 				f.token = func(w http.ResponseWriter) {
 					w.WriteHeader(410)
-					json.NewEncoder(w).Encode(map[string]string{"error": "expired <script>"})
+					_ = json.NewEncoder(w).Encode(map[string]string{"error": "expired <script>"})
 				}
 				want = "expired <script>"
 			case "empty token":
-				f.token = func(w http.ResponseWriter) { json.NewEncoder(w).Encode(map[string]string{"token": ""}) }
+				f.token = func(w http.ResponseWriter) {
+					_ = json.NewEncoder(w).Encode(map[string]string{"token": ""})
+				}
 				want = "server returned an empty login token"
 			case "save":
 				f.app.AuthDir = filepath.Join(t.TempDir(), "file")
@@ -362,7 +364,7 @@ func TestLoginReverseCSRFShowsAttackerAccount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { stateStore.Close() })
+	t.Cleanup(func() { _ = stateStore.Close() })
 	cipher, err := auth.NewCipher(base64.StdEncoding.EncodeToString(make([]byte, 32)))
 	if err != nil {
 		t.Fatal(err)
@@ -417,7 +419,7 @@ func TestLoginReverseCSRFShowsAttackerAccount(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		start.Body.Close()
+		_ = start.Body.Close()
 		if start.StatusCode != 302 {
 			return fmt.Errorf("OAuth start: %d", start.StatusCode)
 		}
@@ -436,7 +438,7 @@ func TestLoginReverseCSRFShowsAttackerAccount(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		response.Body.Close()
+		_ = response.Body.Close()
 		if response.StatusCode != 302 {
 			return fmt.Errorf("OAuth callback: %d", response.StatusCode)
 		}

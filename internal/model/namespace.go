@@ -7,7 +7,8 @@ func ValidSlug(s string) bool {
 	}
 	last := rune(0)
 	for _, r := range s {
-		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-') || r == '-' && last == '-' {
+		valid := r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-'
+		if !valid || r == '-' && last == '-' {
 			return false
 		}
 		last = r

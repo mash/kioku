@@ -82,7 +82,7 @@ func acquireCaptureLock(path string, now time.Time) (*captureLock, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer guard.Close()
+	defer func() { _ = guard.Close() }()
 	old, err := readCaptureLock(path)
 	if err != nil {
 		return nil, err
@@ -148,7 +148,7 @@ func (a *App) cleanupCaptureTmp(now time.Time) error {
 	if err != nil {
 		return err
 	}
-	defer guard.Close()
+	defer func() { _ = guard.Close() }()
 	lock, err := readCaptureLock(a.captureLockPath())
 	if err != nil {
 		return err
@@ -209,7 +209,7 @@ func (a *App) prepareCaptureTmp(token string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer guard.Close()
+	defer func() { _ = guard.Close() }()
 	lock, err := readCaptureLock(a.captureLockPath())
 	if err != nil {
 		return "", err
@@ -256,10 +256,10 @@ func (a *App) openCaptureLog() (*os.File, error) {
 		return nil, err
 	}
 	if stat, err := log.Stat(); err != nil {
-		log.Close()
+		_ = log.Close()
 		return nil, err
 	} else if !stat.Mode().IsRegular() {
-		log.Close()
+		_ = log.Close()
 		return nil, errors.New("capture.log must be a regular file")
 	}
 	return log, nil
@@ -270,7 +270,7 @@ func (a *App) captureNote(note string) error {
 	if err != nil {
 		return err
 	}
-	defer log.Close()
+	defer func() { _ = log.Close() }()
 	_, err = fmt.Fprintln(log, strings.NewReplacer("\r", " ", "\n", " ").Replace(note))
 	return err
 }
@@ -456,14 +456,14 @@ func (a *App) captureRun(cwd string, now time.Time) (err error) {
 	}
 	launched = true
 	if errors.Is(runErr, exec.ErrWaitDelay) {
-		fmt.Fprintln(a.Err, "warning: capture launcher exited but output pipes remained open; session may be running")
+		_, _ = fmt.Fprintln(a.Err, "warning: capture launcher exited but output pipes remained open; session may be running")
 	}
 	id := ""
 	if match := captureBackgroundID.FindStringSubmatch(stdout.String()); len(match) > 1 {
 		id = match[1]
 	}
 	if id == "" {
-		fmt.Fprintln(a.Err, "warning: capture background id could not be parsed; lock retained until all results arrive or it expires")
+		_, _ = fmt.Fprintln(a.Err, "warning: capture background id could not be parsed; lock retained until all results arrive or it expires")
 		_, err := fmt.Fprintf(a.Out, "kioku-capture を背景で起動した（%s、%d 件、id 不明）。capture.log を確認する。\n", a.Config.Namespace, len(rows))
 		return err
 	}
@@ -489,7 +489,7 @@ func (a *App) releaseCapture(token string) error {
 	if err != nil {
 		return err
 	}
-	defer guard.Close()
+	defer func() { _ = guard.Close() }()
 	path := a.captureLockPath()
 	lock, err := readCaptureLock(path)
 	if err != nil || lock == nil {

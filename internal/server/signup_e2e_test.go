@@ -41,7 +41,7 @@ func (e *e2e) signupSQL() *sql.DB {
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	e.t.Cleanup(func() { db.Close() })
+	e.t.Cleanup(func() { _ = db.Close() })
 	return db
 }
 
@@ -254,7 +254,7 @@ func TestE2ESignupConcurrent(t *testing.T) {
 				t.Error(err)
 				return
 			}
-			res.Body.Close()
+			_ = res.Body.Close()
 			results <- res.StatusCode
 		})
 	}

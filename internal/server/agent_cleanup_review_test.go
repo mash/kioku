@@ -41,7 +41,7 @@ func restartManagedFixture(t *testing.T, f *fixture) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { stateStore.Close() })
+	t.Cleanup(func() { _ = stateStore.Close() })
 	restored := New(old.Config, stateStore, old.Blobs, old.Cipher)
 	g, err := runners.Load(f.runnerConfig, nil)
 	if err != nil {
@@ -84,7 +84,8 @@ func TestManagedTerminalCleanupSurvivesRestart(t *testing.T) {
 			if !success {
 				want = "failed"
 			}
-			if j.Status != want && !(success && j.Status == "running" && j.WikiStatus == "completed") {
+			wikiCompleted := success && j.Status == "running" && j.WikiStatus == "completed"
+			if j.Status != want && !wikiCompleted {
 				t.Fatal(j)
 			}
 			f.runnerConfig.ManagedAgents = client

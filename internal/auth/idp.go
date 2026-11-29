@@ -131,7 +131,7 @@ func googleLoginIdentity(ctx context.Context, p Provider, token *oauth2.Token, v
 		return LoginIdentity{}, err
 	}
 	if identity.ID != verified.Subject {
-		return LoginIdentity{}, errors.New("Google UserInfo subject does not match ID token")
+		return LoginIdentity{}, errors.New("Google UserInfo subject does not match ID token") //nolint:staticcheck // Google is a proper noun.
 	}
 	var claims map[string]json.RawMessage
 	login := LoginIdentity{Identity: identity}

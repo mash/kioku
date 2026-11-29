@@ -45,7 +45,7 @@ func TestMigrationRejectsMissingCollectionsBeforeMutation(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				defer db.Close()
+				defer func() { _ = db.Close() }()
 				var version int
 				if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 2 {
 					t.Fatal(version, err)
@@ -98,7 +98,7 @@ func TestMigrationRejectsMissingLivePrincipalsBeforeMutation(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer db.Close()
+			defer func() { _ = db.Close() }()
 			var version int
 			if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 2 {
 				t.Fatal(version, err)
@@ -155,7 +155,7 @@ func TestMigrationRejectsMalformedOAuthRequestBeforeMutation(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				defer db.Close()
+				defer func() { _ = db.Close() }()
 				var version int
 				if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 2 {
 					t.Fatal(version, err)
@@ -195,7 +195,7 @@ func TestMigrationUsesCurrentWikiAndRejectsIncompletePublication(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer db.Close()
+			defer func() { _ = db.Close() }()
 			if err := db.Read(t.Context(), func(q *Queries) error {
 				p, err := q.Project("p")
 				if err != nil {

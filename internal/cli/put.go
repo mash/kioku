@@ -124,7 +124,7 @@ func (a *App) putPaths(paths []string) error {
 		}
 	}
 	if len(inputs) == 0 {
-		fmt.Fprintln(a.Out, "新しい投入ファイルはありません。")
+		_, _ = fmt.Fprintln(a.Out, "新しい投入ファイルはありません。")
 		return nil
 	}
 	if err := a.selectCredential(false); err != nil {

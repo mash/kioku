@@ -80,17 +80,17 @@ func readViewPrompt(name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	body, err := io.ReadAll(io.LimitReader(file, model.MaxJSONRequestBytes+1))
 	if err != nil {
 		return "", err
 	}
 	if len(body) > model.MaxJSONRequestBytes {
-		return "", errors.New("View prompt exceeds 16 MiB")
+		return "", errors.New("View prompt exceeds 16 MiB") //nolint:staticcheck // View is the Kioku feature name.
 	}
 	prompt := string(body)
 	if !utf8.ValidString(prompt) || strings.TrimSpace(prompt) == "" {
-		return "", errors.New("View prompt must contain UTF-8 text")
+		return "", errors.New("View prompt must contain UTF-8 text") //nolint:staticcheck // View is the Kioku feature name.
 	}
 	return prompt, nil
 }

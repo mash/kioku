@@ -40,8 +40,8 @@ func signedAgentWebhook(t *testing.T, f *fixture, body []byte, at time.Time, key
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
-	io.Copy(io.Discard, resp.Body)
+	defer func() { _ = resp.Body.Close() }()
+	_, _ = io.Copy(io.Discard, resp.Body)
 	return resp.StatusCode
 }
 func webhookBody(j fixtureJob) []byte {

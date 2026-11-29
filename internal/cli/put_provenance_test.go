@@ -43,7 +43,7 @@ func TestPutProvenance(t *testing.T) {
 					t.Errorf("input: %+v", req)
 				}
 				w.WriteHeader(202)
-				json.NewEncoder(w).Encode(struct{}{})
+				_ = json.NewEncoder(w).Encode(struct{}{})
 			}))
 			defer server.Close()
 			var out bytes.Buffer

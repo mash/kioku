@@ -71,7 +71,7 @@ func TestClaudeFileExecutionFailureSurvivesOutputReceipt(t *testing.T) {
 func TestClaudeDiscoveryRejectsEmptySessionID(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		io.WriteString(w, `{"data":[{"id":"","metadata":{"kioku_job_id":"job"}}]}`)
+		_, _ = io.WriteString(w, `{"data":[{"id":"","metadata":{"kioku_job_id":"job"}}]}`)
 	}))
 	defer srv.Close()
 	a := NewAPI(srv.URL, "key", srv.Client())

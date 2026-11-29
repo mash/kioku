@@ -34,12 +34,12 @@ func TestInboxRunPinsAndConsumesOnlyPublishedItems(t *testing.T) {
 	if j.Status != "completed" {
 		t.Fatal(j)
 	}
-	f.stateStore.Read(context.Background(), func(st *store.Queries) error {
+	fixtureCheck(t, f.stateStore.Read(context.Background(), func(st *store.Queries) error {
 		if len(fixtureInboxList(t, st, p.ID)) != 1 || fixtureInboxGet(t, st, second.ID).RunID != "" {
 			t.Fatal(fixtureInboxList(t, st, p.ID))
 		}
 		return nil
-	})
+	}))
 	next := startManaged(t, f, token, p.ID, false)
 	b = ma.Input(next.Run.Ref.InputFileID)
 	input = readInput(t, b)
@@ -63,7 +63,7 @@ func TestInboxFailureReleasesForNewGeneration(t *testing.T) {
 	if j.Status != "failed" {
 		t.Fatal(j)
 	}
-	f.stateStore.Read(context.Background(), func(st *store.Queries) error {
+	fixtureCheck(t, f.stateStore.Read(context.Background(), func(st *store.Queries) error {
 		if _, ok := fixtureInboxFind(t, st, first.ID); ok {
 			t.Fatal("superseded item returned")
 		}
@@ -71,7 +71,7 @@ func TestInboxFailureReleasesForNewGeneration(t *testing.T) {
 			t.Fatal(fixtureInboxList(t, st, p.ID))
 		}
 		return nil
-	})
+	}))
 	next := startManaged(t, f, token, p.ID, false)
 	if next.ID == j.ID || len(next.Run.InboxIDs) != 1 || next.Run.InboxIDs[0] != replacement.ID || next.Run.Attempt.ID == j.Run.Attempt.ID {
 		t.Fatal(next)
@@ -95,15 +95,15 @@ func TestInboxEmptyAndOverLimitSelection(t *testing.T) {
 	}
 	f.request("POST", "/api/projects/"+p.ID+"/put", token, model.PutRequest{File: &model.FileInput{Name: "source.md", Content: testSourceContent("https://example.com/waiting", "Source body")}}, nil)
 	f.request("POST", "/api/projects/"+p.ID+"/put", token, model.PutRequest{Remove: true, SourceURL: "https://example.com/removed"}, nil)
-	f.stateStore.Write(context.Background(), func(st *store.Queries) error {
+	fixtureCheck(t, f.stateStore.Write(context.Background(), func(st *store.Queries) error {
 		q := fixtureProjectsGet(t, st, p.ID)
 		q.Revision = "r"
 		fixtureProjectsPut(t, st, p.ID, q)
 		fixtureOversizedWiki(t, f, st, p.ID, "r")
 		return nil
-	})
+	}))
 	j = startManaged(t, f, token, p.ID, false)
-	f.stateStore.Read(context.Background(), func(st *store.Queries) error {
+	fixtureCheck(t, f.stateStore.Read(context.Background(), func(st *store.Queries) error {
 		for _, id := range j.Run.InboxIDs {
 			if !fixtureInboxGet(t, st, id).Remove {
 				t.Fatal(fixtureInboxGet(t, st, id))
@@ -113,7 +113,7 @@ func TestInboxEmptyAndOverLimitSelection(t *testing.T) {
 			t.Fatal(j.Run)
 		}
 		return nil
-	})
+	}))
 	sendOutput(t, f, ma, j, "smaller")
 	ma.SetStatus(j.Run.Ref.ID, "idle", "end_turn", 1)
 	j = reconcileManaged(t, f, j)
@@ -147,12 +147,12 @@ func TestInterruptedPublicationKeepsInbox(t *testing.T) {
 	if j.Status != "running" {
 		t.Fatal(j)
 	}
-	f.stateStore.Read(context.Background(), func(st *store.Queries) error {
+	fixtureCheck(t, f.stateStore.Read(context.Background(), func(st *store.Queries) error {
 		if fixtureInboxGet(t, st, item.ID).ID == "" || fixtureInboxGet(t, st, item.ID).RunID != j.ID {
 			t.Fatal(fixtureProjectsGet(t, st, p.ID), fixtureInboxList(t, st, p.ID))
 		}
 		return nil
-	})
+	}))
 	if got := reconcileManaged(t, f, j); got.Status != "completed" {
 		t.Fatal(got)
 	}

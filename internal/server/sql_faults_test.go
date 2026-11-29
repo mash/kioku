@@ -18,7 +18,7 @@ func fixtureSQL(t testing.TB, f *fixture, statement string) {
 	}
 	db, err := sql.Open("sqlite", path.(string))
 	fixtureCheck(t, err)
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	_, err = db.Exec(statement)
 	fixtureCheck(t, err)
 }
@@ -39,7 +39,7 @@ func fixtureSQLDatabase(t testing.TB, f *fixture) *sql.DB {
 	}
 	db, err := sql.Open("sqlite", path.(string))
 	fixtureCheck(t, err)
-	t.Cleanup(func() { db.Close() })
+	t.Cleanup(func() { _ = db.Close() })
 	return db
 }
 

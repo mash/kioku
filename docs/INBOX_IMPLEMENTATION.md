@@ -22,7 +22,7 @@ inbox はクライアントが送った本文と削除の依頼を保存する�
 
 ## 検証
 
-`go build ./...` と `make check`（`go test -race ./...`、`go vet ./...`）で検証する。GitHub／Google のログインと managed-agent API は fake とローカル HTTP サーバーを使う。
+`go build ./...` と `make check`（`golangci-lint run ./...`、`go test -race ./...`、`go vet ./...`）で検証する。GitHub／Google のログインと managed-agent API は fake とローカル HTTP サーバーを使う。
 
 | 設計の条件 | 主なテスト |
 | --- | --- |

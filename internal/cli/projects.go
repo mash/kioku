@@ -114,7 +114,7 @@ func updateLockedFile(path string, change func([]byte) ([]byte, bool, error)) er
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	data, err := readRegular(path)
 	if err != nil && !os.IsNotExist(err) {
 		return err
@@ -135,7 +135,7 @@ func (a *App) addProjectEntry(server, namespace, dir string, description *string
 			p.Projects = append(p.Projects, projectEntry{Server: server, Namespace: namespace, Path: dir})
 			i = len(p.Projects) - 1
 		} else if existing := p.Projects[i].Path; existing != dir && a.Err != nil {
-			fmt.Fprintf(a.Err, "warning: %s already lists %s at %s; keeping that path\n", path, namespace, existing)
+			_, _ = fmt.Fprintf(a.Err, "warning: %s already lists %s at %s; keeping that path\n", path, namespace, existing)
 		}
 		entry := &p.Projects[i]
 		changed := added
@@ -192,7 +192,7 @@ func (a *App) projectEntryResult(err error, recovery string) error {
 		return err
 	}
 	if err != nil && a.Err != nil {
-		fmt.Fprintf(a.Err, "warning: could not update projects.json: %v; %s\n", err, recovery)
+		_, _ = fmt.Fprintf(a.Err, "warning: could not update projects.json: %v; %s\n", err, recovery)
 	}
 	return nil
 }

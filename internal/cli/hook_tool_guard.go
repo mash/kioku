@@ -159,7 +159,7 @@ func captureToolPath(dir, path string, writing bool) bool {
 		if os.IsNotExist(err) {
 			return writing
 		}
-		if err != nil || info.Mode()&os.ModeSymlink != 0 || !(info.IsDir() || info.Mode().IsRegular()) {
+		if err != nil || info.Mode()&os.ModeSymlink != 0 || (!info.IsDir() && !info.Mode().IsRegular()) {
 			return false
 		}
 	}

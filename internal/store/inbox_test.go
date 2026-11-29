@@ -21,7 +21,7 @@ func TestInboxSurvivesReopen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer d.Close()
+	defer func() { _ = d.Close() }()
 	if err = d.Read(t.Context(), func(q *Queries) error {
 		rows, e := q.ProjectInbox("p")
 		if len(rows) != 1 || rows[0].RunID == nil || *rows[0].RunID != "job" || !rows[0].Remove || rows[0].Data.Submitter != "u" {
@@ -48,6 +48,9 @@ func TestInboxReplacementKeepsAssignedAttempt(t *testing.T) {
 	})
 	if e := d.Read(t.Context(), func(q *Queries) error {
 		rows, e := q.ProjectInbox("p")
+		if e != nil {
+			return e
+		}
 		if len(rows) != 2 {
 			t.Fatal(rows)
 		}

@@ -112,7 +112,9 @@ func TestClientDoesNotFollowRedirects(t *testing.T) {
 	var received atomic.Int32
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { received.Add(1) }))
 	defer target.Close()
-	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, target.URL, 307) }))
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL, http.StatusTemporaryRedirect)
+	}))
 	defer origin.Close()
 	a := claudemanaged.NewAPI(origin.URL, "test", origin.Client())
 	if _, err := a.CreateSession(context.Background(), claudemanaged.SessionInput{BudgetCents: 50}); err == nil {

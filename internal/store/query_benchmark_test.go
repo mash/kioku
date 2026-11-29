@@ -15,7 +15,7 @@ func BenchmarkProjectLookupWithUnrelatedProjects(b *testing.B) {
 			if err != nil {
 				b.Fatal(err)
 			}
-			defer d.Close()
+			defer func() { _ = d.Close() }()
 			if err := d.Write(b.Context(), func(q *Queries) error {
 				if err := q.PutProject(ProjectRow{ID: "target", OrgID: "o", Slug: "target"}); err != nil {
 					return err
@@ -63,7 +63,7 @@ func BenchmarkRecentGenerationsWithHistory(b *testing.B) {
 			if err != nil {
 				b.Fatal(err)
 			}
-			defer d.Close()
+			defer func() { _ = d.Close() }()
 			if err := d.Write(b.Context(), func(q *Queries) error {
 				for i := range history {
 					if err := q.PutJob(testJob(strconv.Itoa(i), "p", "completed", int64(i))); err != nil {

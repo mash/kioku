@@ -71,7 +71,7 @@ func (p *migrationPlan) readProject(ctx context.Context, old legacyV2Project, ob
 		for name, key := range w.Files {
 			// v2 stored the derived link maps with the pages; v3 derives them.
 			legacyMap := name == "maps/graph.json" || name == "maps/graph.mmd"
-			if !(legacyMap || wiki.ValidFile(name)) || !blob.ValidKey(key) || !strings.HasPrefix(string(key), prefix) {
+			if (!legacyMap && !wiki.ValidFile(name)) || !blob.ValidKey(key) || !strings.HasPrefix(string(key), prefix) {
 				return errors.New("invalid legacy Wiki reference")
 			}
 			body, e := objects.Get(ctx, key)

@@ -22,7 +22,8 @@ func safeID(s string) bool {
 		return false
 	}
 	for _, r := range s {
-		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_' || r == '-') {
+		valid := r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_' || r == '-'
+		if !valid {
 			return false
 		}
 	}
@@ -37,7 +38,7 @@ func (a *App) selectProject(p model.Project) error {
 	if err := a.ensureProject(); err != nil {
 		return fmt.Errorf("remote operation succeeded for %s and configuration was saved, but local setup failed: %w; fix the local path and run kioku pull", p.Namespace, err)
 	}
-	fmt.Fprintf(a.Out, "%s\n%s\n", p.Namespace, a.localDir())
+	_, _ = fmt.Fprintf(a.Out, "%s\n%s\n", p.Namespace, a.localDir())
 	a.recordSession(sessionPullNone)
 	return nil
 }
@@ -96,7 +97,7 @@ func (a *App) preflightProjectStorage() error {
 	}
 	name := probe.Name()
 	if err := probe.Close(); err != nil {
-		os.Remove(name)
+		_ = os.Remove(name)
 		return err
 	}
 	return os.Remove(name)

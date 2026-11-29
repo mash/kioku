@@ -233,10 +233,10 @@ func TestProjectCreateJoinAndDeleteUpdateProjects(t *testing.T) {
 			ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.Method == "DELETE" {
 					w.WriteHeader(deleteStatus)
-					fmt.Fprint(w, `{}`)
+					_, _ = fmt.Fprint(w, `{}`)
 					return
 				}
-				fmt.Fprint(w, `{"namespace":"org/p"}`)
+				_, _ = fmt.Fprint(w, `{"namespace":"org/p"}`)
 			}))
 			defer ts.Close()
 			a.Client, a.Config.Server, a.Config.Namespace = ts.Client(), ts.URL, ""
@@ -283,7 +283,7 @@ func TestProjectDeleteWriteFailureWarnsWithoutPullAdvice(t *testing.T) {
 			t.Error("unexpected request", r.Method)
 		}
 		calls++
-		fmt.Fprint(w, `{}`)
+		_, _ = fmt.Fprint(w, `{}`)
 	}))
 	defer server.Close()
 	a.Client, a.Config.Server = server.Client(), server.URL
@@ -312,16 +312,16 @@ func TestBindingAndListRefreshGeneralFlagsWithoutOrdinaryPullListing(t *testing.
 		case "/api/projects":
 			listCalls.Add(1)
 			if scoped.Load() {
-				fmt.Fprint(w, `[{"namespace":"team/general","name":"Team notes"}]`)
+				_, _ = fmt.Fprint(w, `[{"namespace":"team/general","name":"Team notes"}]`)
 				return
 			}
 			general := ""
 			if listGeneral.Load() {
 				general = `,"general":true`
 			}
-			fmt.Fprintf(w, `[{"namespace":"alice/general","name":"General"%s},{"namespace":"team/general","name":"Team notes"}]`, general)
+			_, _ = fmt.Fprintf(w, `[{"namespace":"alice/general","name":"General"%s},{"namespace":"team/general","name":"Team notes"}]`, general)
 		case "/api/projects/alice/general/snapshot":
-			fmt.Fprint(w, `{"revision":"empty","files":{}}`)
+			_, _ = fmt.Fprint(w, `{"revision":"empty","files":{}}`)
 		default:
 			t.Errorf("unexpected request %s", r.URL.Path)
 			w.WriteHeader(http.StatusNotFound)

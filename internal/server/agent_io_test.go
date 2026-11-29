@@ -55,7 +55,7 @@ func agentRequest(t *testing.T, f *fixture, job fixtureJob, raw, method, suffix 
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	b, err := io.ReadAll(resp.Body)
 	if err != nil {
 		t.Fatal(err)

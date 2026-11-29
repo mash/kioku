@@ -47,7 +47,7 @@ func TestConnectorFositePersistenceAndNoBearerSecrets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { stateStore.Close() })
+	t.Cleanup(func() { _ = stateStore.Close() })
 	cipher, err := auth.NewCipher(base64.StdEncoding.EncodeToString(make([]byte, 32)))
 	if err != nil {
 		t.Fatal(err)

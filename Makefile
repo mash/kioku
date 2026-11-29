@@ -1,4 +1,4 @@
-.PHONY: build test check release test-codex-plugin
+.PHONY: build test lint check release test-codex-plugin
 BUILDINFO := github.com/mash/kioku/internal/buildinfo
 build:
 	@set -eu; \
@@ -9,7 +9,9 @@ test-codex-plugin:
 	python3 -m unittest discover -s codex-plugin/tests
 test: test-codex-plugin
 	go test -race ./...
-check: test
+lint:
+	golangci-lint run ./...
+check: lint test
 	go vet ./...
 
 # make release VERSION=v0.1.0 [COMMIT=<40-character SHA>]

@@ -49,17 +49,17 @@ func TestExecStartupRootAndOtherRunners(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close(t.Context())
+	defer func() { _ = s.Close(t.Context()) }()
 	info, err := os.Stat(filepath.Join(c.DataDir, "exec-runs"))
 	if err != nil || info.Mode().Perm() != 0700 {
 		t.Fatal(info, err)
 	}
 	c = Config{DataDir: filepath.Join(t.TempDir(), "must-not-create")}
-	s, err = Load(c, nil)
+	disabled, err := Load(c, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close(t.Context())
+	defer func() { _ = disabled.Close(t.Context()) }()
 	if _, err := os.Stat(c.DataDir); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("unconfigured runner created directories", err)
 	}
@@ -73,7 +73,7 @@ func TestBaseOriginUsesManagedRule(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer s.Close(t.Context())
+			defer func() { _ = s.Close(t.Context()) }()
 			c.Type = "claudemanaged"
 			c.MAAgentID, c.MAEnvironmentID, c.AnthropicAPIKey = "agent", "environment", "key"
 			if _, err := Load(c, nil); err != nil {
@@ -89,7 +89,7 @@ func TestCloseStopsExecRunner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer g.Close(t.Context())
+	defer func() { _ = g.Close(t.Context()) }()
 	r := g.Runner
 	if err := g.Close(t.Context()); err != nil {
 		t.Fatal(err)
@@ -126,7 +126,7 @@ func TestExecStartupRequiresRunnableCommand(t *testing.T) {
 			if err != nil {
 				t.Fatal("inactive exec command was validated", err)
 			}
-			defer s.Close(t.Context())
+			defer func() { _ = s.Close(t.Context()) }()
 		})
 	}
 	c := execConfig(t)
@@ -134,5 +134,5 @@ func TestExecStartupRequiresRunnableCommand(t *testing.T) {
 	if err != nil {
 		t.Fatal("runnable command rejected", err)
 	}
-	defer s.Close(t.Context())
+	defer func() { _ = s.Close(t.Context()) }()
 }

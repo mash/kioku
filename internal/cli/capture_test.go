@@ -334,7 +334,7 @@ func TestCaptureRun(t *testing.T) {
 				if left > 0 {
 					http.Redirect(w, r, "/chain?left="+strconv.Itoa(left-1), http.StatusFound)
 				} else {
-					fmt.Fprint(w, "source body")
+					_, _ = fmt.Fprint(w, "source body")
 				}
 			case "/foreign":
 				http.Redirect(w, r, "https://example.invalid/", http.StatusFound)
@@ -348,7 +348,7 @@ func TestCaptureRun(t *testing.T) {
 				w.(http.Flusher).Flush()
 				_, _ = io.CopyN(w, strings.NewReader(strings.Repeat("x", maxFetchBytes+1)), maxFetchBytes+1)
 			default:
-				fmt.Fprint(w, "source body")
+				_, _ = fmt.Fprint(w, "source body")
 			}
 		})
 		snapshot := []queueRow{{"2026-11-18", private, 0, queueQueued, ""}}
@@ -480,7 +480,7 @@ func TestCaptureRun(t *testing.T) {
 			if r.Host != "raw.githubusercontent.com" || r.URL.Path != "/owner/repo/abc123/docs/source.md" {
 				t.Error(r.Host, r.URL)
 			}
-			fmt.Fprint(w, "raw source")
+			_, _ = fmt.Fprint(w, "raw source")
 		})
 		if err := fetchURL(context.Background(), transport, original, tmp, "source"); err != nil {
 			t.Fatal(err)
@@ -521,7 +521,7 @@ func TestCaptureRun(t *testing.T) {
 				t.Error(doc, err, request.File.Content)
 			}
 			w.WriteHeader(http.StatusAccepted)
-			fmt.Fprint(w, "{}")
+			_, _ = fmt.Fprint(w, "{}")
 		}))
 		defer server.Close()
 		a.Config.Server, a.Client, a.ctx = server.URL, server.Client(), context.Background()
@@ -557,7 +557,7 @@ func TestCaptureRun(t *testing.T) {
 		const downloadURL = "https://example.com/download"
 		transport := fetchTestTransport(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/pdf")
-			fmt.Fprint(w, "%PDF-test")
+			_, _ = fmt.Fprint(w, "%PDF-test")
 		})
 		if err := a.saveCaptureSnapshot(lock.Token, []queueRow{{"2026-11-18", downloadURL, 0, queueQueued, ""}}); err != nil {
 			t.Fatal(err)
@@ -598,7 +598,7 @@ func TestCaptureRun(t *testing.T) {
 			case "/invalid":
 				w.Header().Set("Last-Modified", "not a timestamp")
 			}
-			fmt.Fprint(w, "source")
+			_, _ = fmt.Fprint(w, "source")
 		})
 		var rows []queueRow
 		for _, name := range []string{"valid", "missing", "invalid"} {

@@ -727,9 +727,6 @@ func fixtureOAuthTokensList(t testing.TB, source any, uid string) map[string]fix
 	}
 	return out
 }
-func fixtureOAuthTokensDelete(t testing.TB, q *store.Queries, id string) {
-	fixtureCheck(t, q.DeleteSession(id))
-}
 func fixtureOAuthCodesGet(t testing.TB, source any, id string) fixtureOAuthCode {
 	if f, ok := source.(*fixture); ok {
 		var value fixtureOAuthCode

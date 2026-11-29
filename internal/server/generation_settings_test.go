@@ -86,7 +86,7 @@ func TestGenerationCLIWithoutPersonalConnection(t *testing.T) {
 		t.Fatal(err)
 	}
 	body, err := io.ReadAll(resp.Body)
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +102,7 @@ func TestGenerationCLIWithoutPersonalConnection(t *testing.T) {
 		t.Fatal(err)
 	}
 	body, err = io.ReadAll(resp.Body)
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if err != nil {
 		t.Fatal(err)
 	}

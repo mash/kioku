@@ -147,7 +147,7 @@ func checkExecJobScope(t *testing.T, inputURL, token string) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		res.Body.Close()
+		_ = res.Body.Close()
 		if res.StatusCode != 403 {
 			t.Fatalf("job credential escaped route: %s returned %d", route, res.StatusCode)
 		}

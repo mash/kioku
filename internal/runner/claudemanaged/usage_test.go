@@ -98,10 +98,10 @@ func TestClaudeAPIOutOfRangeUsageIsUnknown(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if strings.HasSuffix(r.URL.Path, "/events") {
-			fmt.Fprint(w, `{"data":[],"has_more":false,"next_page":null}`)
+			_, _ = fmt.Fprint(w, `{"data":[],"has_more":false,"next_page":null}`)
 			return
 		}
-		fmt.Fprint(w, `{"id":"s","status":"idle","usage":{"input_tokens":9223372036854775808,"output_tokens":0,"list_cost":{"amount":"0","currency":"USD"}}}`)
+		_, _ = fmt.Fprint(w, `{"id":"s","status":"idle","usage":{"input_tokens":9223372036854775808,"output_tokens":0,"list_cost":{"amount":"0","currency":"USD"}}}`)
 	}))
 	defer srv.Close()
 	a := NewAPI(srv.URL, "local-test", srv.Client())

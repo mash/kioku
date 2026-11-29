@@ -96,7 +96,7 @@ func (a *App) capturePut(args []string) error {
 	results[sourceID] = captureProgress{PutURL: doc.URL}
 	receiptErr := writeCaptureResults(dir, results)
 	if logErr := a.captureNote("accepted " + doc.URL); logErr != nil {
-		fmt.Fprintf(a.Err, "warning: could not record acceptance in capture.log: %v\n", logErr)
+		_, _ = fmt.Fprintf(a.Err, "warning: could not record acceptance in capture.log: %v\n", logErr)
 	}
 	_, err = fmt.Fprintf(a.Out, "accepted %s\n", doc.URL)
 	return errors.Join(receiptErr, err)

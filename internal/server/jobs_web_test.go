@@ -497,7 +497,7 @@ type cutGenerationResponse struct {
 
 func (w cutGenerationResponse) Write(b []byte) (int, error) {
 	w.Header().Set("Content-Length", fmt.Sprint(len(b)))
-	w.ResponseWriter.WriteHeader(http.StatusAccepted)
+	w.WriteHeader(http.StatusAccepted)
 	_, err := w.ResponseWriter.Write(b[:len(b)/2])
 	if err == nil {
 		_ = http.NewResponseController(w.ResponseWriter).Flush()
@@ -526,7 +526,7 @@ func TestGenerationAPICommitSurvivesLostResponse(t *testing.T) {
 	defer ts.Close()
 	res, err := ts.Client().Do(generationJSONRequest(t, ts.URL+api, owner, f.url))
 	fixtureCheck(t, err)
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	content, err := io.ReadAll(res.Body)
 	if res.StatusCode != http.StatusAccepted || !errors.Is(err, io.ErrUnexpectedEOF) || len(content) == 0 {
 		t.Fatalf("request was not interrupted mid-response: %d, %v, %d bytes", res.StatusCode, err, len(content))

@@ -36,10 +36,10 @@ func TestConnectorAgentLoginStoresSeparateCredentialAndPinsServer(t *testing.T) 
 				t.Error("bound cwd namespace not sent")
 			}
 			loginCalls++
-			json.NewEncoder(w).Encode(map[string]any{"id": "connector-id", "token": token, "role": "read", "expires": time.Now().Add(24 * time.Hour), "namespace": "acme/general", "general": true})
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": "connector-id", "token": token, "role": "read", "expires": time.Now().Add(24 * time.Hour), "namespace": "acme/general", "general": true})
 			return
 		}
-		json.NewEncoder(w).Encode(map[string]string{"agent_id": "connector-id"})
+		_ = json.NewEncoder(w).Encode(map[string]string{"agent_id": "connector-id"})
 	}))
 	defer server.Close()
 	home, dir := t.TempDir(), t.TempDir()
@@ -152,7 +152,7 @@ func TestConnectorLogoutClearsExpiredOrRevokedCredential(t *testing.T) {
 					t.Error("logout used wrong credential or route")
 				}
 				w.WriteHeader(401)
-				json.NewEncoder(w).Encode(map[string]string{"error": "login required"})
+				_ = json.NewEncoder(w).Encode(map[string]string{"error": "login required"})
 			}))
 			defer server.Close()
 			home, dir := t.TempDir(), t.TempDir()

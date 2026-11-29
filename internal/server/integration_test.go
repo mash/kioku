@@ -74,7 +74,7 @@ func setupWithWorker(t *testing.T, startWorker bool) *fixture {
 			t.Error(err)
 		}
 		ts.Close()
-		stateStore.Close()
+		_ = stateStore.Close()
 	})
 	return f
 }
@@ -97,7 +97,7 @@ func (f *fixture) request(method, path, token string, in, out any) int {
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	raw, err := io.ReadAll(resp.Body)
 	if err != nil {
 		f.t.Fatal(err)
@@ -322,7 +322,7 @@ func TestProjectSharingPutAndIsolation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if resp.StatusCode != 401 {
 		t.Fatal(resp.StatusCode)
 	}
@@ -392,16 +392,22 @@ func TestCSRFAndOAuthState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if resp.StatusCode != 403 {
 		t.Fatal("cross origin allowed")
 	}
 	if code := f.request("GET", "/auth/google/callback?state=bad&code=bad", token, nil, nil); code != 403 {
 		t.Fatalf("OAuth state check: %d", code)
 	}
-	var secrets string
-	_ = f.stateStore.Read(context.Background(), func(st *store.Queries) error { b, _ := json.Marshal(st); secrets = string(b); return nil })
-	if strings.Contains(secrets, token) {
+	var hashed, plaintext bool
+	err = fixtureSQLDatabase(t, f).QueryRowContext(t.Context(), `SELECT
+		EXISTS(SELECT 1 FROM sessions WHERE id = ? AND kind = 'user'),
+		EXISTS(SELECT 1 FROM sessions WHERE id = ? OR instr(data, ?) > 0)`, auth.Hash(token), token, token).Scan(&hashed, &plaintext)
+	fixtureCheck(t, err)
+	if !hashed {
+		t.Fatal("hashed user session not found")
+	}
+	if plaintext {
 		t.Fatal("session token stored in plaintext")
 	}
 }

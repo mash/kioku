@@ -9,8 +9,6 @@ import (
 
 func (a *App) jobWait(path string) error { return a.jobStatus(path, true) }
 
-func (a *App) wait(j model.Job) error { return a.waitGeneration(j, "") }
-
 func (a *App) waitGeneration(j model.Job, retryCommand string) error {
 	p, err := a.projectPath()
 	if err != nil {

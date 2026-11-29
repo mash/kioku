@@ -200,6 +200,30 @@ func TestLanguageLinksAppearOnlyOnApprovedGetScreens(t *testing.T) {
 func TestWikiLanguageFormKeepsOwnerInputAndSeparateViewSettings(t *testing.T) {
 	f, owner, member, p := webProjectFixture(t)
 	path := "/" + p.Namespace
+	messagesJA := map[string]string{
+		"owner permission required":                             "オーナー権限が必要です",
+		"title and prompt must contain text":                    "タイトルとプロンプトを入力してください",
+		"invalid view slug":                                     "View のスラッグが無効です",
+		"view slug is already in use":                           "その View のスラッグはすでに使用されています",
+		"provide title or prompt with text":                     "タイトルかプロンプトを入力してください",
+		"view settings must contain text":                       "View の設定には空欄でないテキストが必要です",
+		"the wiki view cannot be deleted":                       "Wiki View は削除できません",
+		"view not found":                                        "View が見つかりません",
+		"project deletion is in progress":                       "プロジェクトは削除処理中です",
+		"login required":                                        "ログインしてください",
+		"invalid JSON or request exceeds 16 MiB":                "JSON が不正か、リクエストが 16 MiB を超えています",
+		"unexpected trailing JSON":                              "JSON の末尾に余分なデータがあります",
+		"internal server error":                                 "サーバー内部エラー",
+		"View settings changed while you were editing":          "編集中に View の設定が更新されました",
+		"invalid wiki_language: expected a BCP 47 language tag": "wiki_language が不正です。BCP 47 言語タグを指定してください",
+		"project owner permission required":                     "プロジェクトのオーナー権限が必要です",
+		"project not found":                                     "プロジェクトが見つかりません",
+	}
+	messagesEN := make(map[string]string, len(messagesJA))
+	for reason := range messagesJA {
+		messagesEN[reason] = reason
+	}
+	messagesEN["project deletion is in progress"] = "project is being deleted"
 	for _, lang := range []string{"en", "ja"} {
 		w := localizedRequest(f, "GET", path, owner, "", "", lang)
 		assertLocalizedHTML(t, w, 200, lang)
@@ -208,12 +232,15 @@ func TestWikiLanguageFormKeepsOwnerInputAndSeparateViewSettings(t *testing.T) {
 		if len(formErrors) != 2 {
 			t.Fatalf("%s: expected both Wiki and View form error dictionaries, got %d", lang, len(formErrors))
 		}
-		for _, match := range formErrors {
+		want := messagesEN
+		if lang == "ja" {
+			want = messagesJA
+		}
+		for i, match := range formErrors {
 			var messages map[string]string
 			fixtureCheck(t, json.Unmarshal([]byte(html.UnescapeString(match[1])), &messages))
-			want := map[string]string{"en": "project is being deleted", "ja": "プロジェクトは削除処理中です"}[lang]
-			if got := messages["project deletion is in progress"]; got != want {
-				t.Errorf("%s form displays the project deletion error as %q, want %q", lang, got, want)
+			if !reflect.DeepEqual(messages, want) {
+				t.Errorf("%s form %d error dictionary = %v, want %v", lang, i+1, messages, want)
 			}
 		}
 		for _, name := range []string{"view-settings.js", "wiki-language.js"} {

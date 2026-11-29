@@ -272,7 +272,7 @@ func TestCaptureToWikiIntegration(t *testing.T) {
 				}
 			}
 		}()
-		err := a.wait(job)
+		err := a.waitGeneration(job, "")
 		stop()
 		<-finished
 		if err != nil {

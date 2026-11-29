@@ -35,10 +35,7 @@ func buildWebFormErrors(lang string) string {
 	for reason, key := range formErrorKeys {
 		translations[reason] = webText(lang, key)
 	}
-	for _, reason := range []string{
-		l10n.InvalidJSON, l10n.TrailingJSON, l10n.InternalServerError, l10n.ViewSettingsChanged,
-		l10n.InvalidWikiLanguage, l10n.ProjectOwnerRequired, l10n.ProjectNotFound,
-	} {
+	for reason := range l10n.FormDiagnostics() {
 		translations[reason] = webCatalog.Diagnostic(lang, reason)
 	}
 	b, err := json.Marshal(translations)

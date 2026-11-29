@@ -8,7 +8,7 @@ func (a *App) jobStatus(path string, wait bool) error {
 		return err
 	}
 	if wait {
-		return a.wait(job)
+		return a.waitGeneration(job, "")
 	}
 	return a.print(job)
 }

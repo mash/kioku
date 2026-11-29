@@ -8,8 +8,12 @@ import (
 )
 
 //go:embed wiki-agent.system.md wiki-agent.user.md wiki-agent.default-prompt.md mcp-server.yaml view-agent.system.md
-//go:embed view-agent.language.md wiki-agent.language.md wiki-agent.rewrite.md hook-*.txt
+//go:embed view-agent.language.md wiki-agent.language.md wiki-agent.rewrite.md
 //go:embed project-map.md kanban.md
+//go:embed hook-pull-pending.txt hook-pull-resume.txt hook-select.txt hook-entry-truncated.txt hook-missing-entry.txt
+//go:embed hook-pull-failed.txt hook-pull-not-run.txt hook-pull-not-run-status.txt hook-pull-pending-status.txt hook-first-pull.txt
+//go:embed hook-pull-failed-status.txt hook-pull-succeeded-status.txt hook-keep-selection.txt hook-cwd-hint.txt hook-trigger-hint.txt hook-pull-running-entry.txt
+//go:embed hook-no-description.txt hook-project-hint.txt hook-project-trigger-words.txt hook-project-list-truncated.txt hook-session-context.txt
 var defaults embed.FS
 
 // OutputRules is checked against the default system prompt.

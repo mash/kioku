@@ -1,6 +1,8 @@
 package l10n
 
 import (
+	"iter"
+	"maps"
 	"regexp"
 	"strings"
 )
@@ -66,15 +68,23 @@ const (
 	ManagedAgentsTimedOut  = "managed agents unavailable; job timed out"
 )
 
+var formDiagnostics = map[string]string{
+	InvalidJSON:          "error.invalid_json",
+	TrailingJSON:         "error.trailing_json",
+	InternalServerError:  "error.internal_server",
+	ViewSettingsChanged:  "error.view_settings_changed",
+	InvalidWikiLanguage:  "error.invalid_wiki_language",
+	ProjectOwnerRequired: "error.project_owner_required",
+	ProjectNotFound:      "error.project_not_found",
+}
+
+// FormDiagnostics yields the standard diagnostic strings used by Web forms.
+func FormDiagnostics() iter.Seq[string] {
+	return maps.Keys(formDiagnostics)
+}
+
 var exactDiagnostics = map[string]string{
-	InvalidJSON:             "error.invalid_json",
-	TrailingJSON:            "error.trailing_json",
-	InternalServerError:     "error.internal_server",
-	ViewSettingsChanged:     "error.view_settings_changed",
-	InvalidWikiLanguage:     "error.invalid_wiki_language",
-	ProjectOwnerRequired:    "error.project_owner_required",
 	LoginRequired:           "error.login_required",
-	ProjectNotFound:         "error.project_not_found",
 	ProjectDeleting:         "error.project_deleting",
 	AgentDenied:             "error.agent_denied",
 	OrganizationNotFound:    "error.organization_not_found",
@@ -198,7 +208,11 @@ func (c *Catalog) LocalizedDiagnostic(lang, raw string) (string, bool) {
 		return c.MustRender(lang, "error.with_invalid_output", args), true
 	}
 
-	if key := exactDiagnostics[raw]; key != "" {
+	key := exactDiagnostics[raw]
+	if key == "" {
+		key = formDiagnostics[raw]
+	}
+	if key != "" {
 		return c.renderDiagnostic(lang, key, nil), true
 	}
 	if key, args := invalidOutputFrame.match(raw); key != "" {

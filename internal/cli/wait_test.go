@@ -116,7 +116,7 @@ func TestWritesReturnWithoutPollingAndOnlyGenerationWaits(t *testing.T) {
 	if polls != 3 || snapshots != 2 || writes != len(operations)+2 {
 		t.Fatal("removed retry command made a request", polls, snapshots, writes)
 	}
-	if err := a.wait(model.Job{ID: "job", Kind: "generate", Status: "failed", Error: "generation failed"}); err == nil ||
+	if err := a.waitGeneration(model.Job{ID: "job", Kind: "generate", Status: "failed", Error: "generation failed"}, ""); err == nil ||
 		!strings.Contains(err.Error(), "the original kioku generate command with --wait") {
 		t.Fatal("missing regeneration advice", err)
 	}
@@ -125,7 +125,7 @@ func TestWritesReturnWithoutPollingAndOnlyGenerationWaits(t *testing.T) {
 func TestWaitingForUnchangedEmptyProjectDoesNotPull(t *testing.T) {
 	var out bytes.Buffer
 	a := &App{Dir: t.TempDir(), AuthDir: filepath.Join(t.TempDir(), "kioku", "auth"), Config: Config{Namespace: "acme/platform"}, Out: &out, ctx: context.Background(), cliLocale: cliLocale{language: "en"}}
-	if err := a.wait(model.Job{ID: "job", Kind: "generate", Status: "completed", Unchanged: true}); err != nil {
+	if err := a.waitGeneration(model.Job{ID: "job", Kind: "generate", Status: "completed", Unchanged: true}, ""); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "No waiting inbox items") {
@@ -133,7 +133,7 @@ func TestWaitingForUnchangedEmptyProjectDoesNotPull(t *testing.T) {
 	}
 	out.Reset()
 	job := model.Job{ID: "job", Kind: "generate", Status: "completed", Unchanged: true, Revision: "partial", WikiStatus: "unavailable", Views: []model.ViewJobResult{{Slug: "project-map", Status: "skipped"}}}
-	if err := a.wait(job); err != nil {
+	if err := a.waitGeneration(job, ""); err != nil {
 		t.Fatal(err)
 	}
 	var result model.Job
@@ -147,14 +147,14 @@ func TestSessionJobWaitRecordsPull(t *testing.T) {
 	sessionTestEnv(t)
 	a, _, _, status := syncFixture(t)
 	job := model.Job{ID: "job", Kind: "generate", Status: "completed", Revision: "revision"}
-	if err := a.wait(job); err != nil {
+	if err := a.waitGeneration(job, ""); err != nil {
 		t.Fatal(err)
 	}
 	if s := mustSession(t); s.LastPullResult != sessionPullSuccess || s.Path != a.Dir || s.Namespace != a.Config.Namespace {
 		t.Fatal(s)
 	}
 	*status = 403
-	if err := a.wait(job); err == nil {
+	if err := a.waitGeneration(job, ""); err == nil {
 		t.Fatal("expected pull failure")
 	}
 	if s := mustSession(t); s.LastPullResult != sessionPullFailure {

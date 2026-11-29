@@ -242,6 +242,84 @@ func TestProjectSetDistinguishesChangedNoopAndFailureWithoutWritingConfig(t *tes
 	}
 }
 
+func TestProjectSetUsesMatchingDirectoryServerWithoutWritingConfig(t *testing.T) {
+	home := projectRunHome(t)
+	useTerminalLocale(t, "", "", "en")
+	calls := make(chan string, 4)
+	newServer := func(name string) string {
+		t.Helper()
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var input map[string]string
+			if err := json.NewDecoder(r.Body).Decode(&input); err != nil || r.Method != http.MethodPatch ||
+				r.URL.Path != "/api/projects/org/target" || len(input) != 1 || input["wiki_language"] != "en-GB" ||
+				r.Header.Get("Authorization") != "Bearer "+name+"-token" {
+				t.Errorf("%s server: %s %s %v %v", name, r.Method, r.URL.Path, input, err)
+			}
+			calls <- name
+			w.WriteHeader(http.StatusNoContent)
+		}))
+		t.Cleanup(server.Close)
+		a := &App{AuthDir: filepath.Join(home, ".config/kioku/auth"), Config: Config{Server: server.URL, Token: name + "-token"}}
+		if err := a.saveCredentials(); err != nil {
+			t.Fatal(err)
+		}
+		return server.URL
+	}
+	boundServer, fallbackServer := newServer("bound"), newServer("fallback")
+	t.Setenv("KIOKU_SERVER", fallbackServer)
+	bound, other, unbound := t.TempDir(), t.TempDir(), t.TempDir()
+	boundConfig := filepath.Join(bound, ".kioku/config")
+	otherConfig := filepath.Join(other, ".kioku/config")
+	writeHookFixture(t, boundConfig, Config{Server: boundServer, Namespace: "org/target"})
+	writeHookFixture(t, otherConfig, Config{Server: boundServer, Namespace: "org/other"})
+	t.Chdir(bound)
+
+	for _, tc := range []struct {
+		name, wantServer string
+		flags            []string
+	}{
+		{"matching -C binding", "bound", []string{"-C", bound}},
+		{"matching cwd binding", "bound", nil},
+		{"explicit server overrides matching binding", "fallback", []string{"-C", bound, "--server", fallbackServer}},
+		{"ignore different namespace", "fallback", []string{"-C", other}},
+		{"unbound directory", "fallback", []string{"-C", unbound}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := append(tc.flags, "-n", "org/target", "project", "set", "--wiki-language", "en-GB")
+			out, stderr, err := runProjectCLI(args...)
+			if err != nil || stderr != "" || out != "No changes.\n" {
+				t.Fatalf("stdout=%q stderr=%q err=%v", out, stderr, err)
+			}
+			select {
+			case got := <-calls:
+				if got != tc.wantServer {
+					t.Errorf("PATCH sent to %s, want %s", got, tc.wantServer)
+				}
+			default:
+				t.Fatal("no PATCH received")
+			}
+		})
+	}
+	for _, path := range []string{boundConfig, otherConfig} {
+		wantNamespace := "org/target"
+		if path == otherConfig {
+			wantNamespace = "org/other"
+		}
+		want, err := json.Marshal(Config{Server: boundServer, Namespace: wantNamespace})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := os.ReadFile(path); err != nil || !bytes.Equal(got, want) {
+			t.Fatalf("config changed: %s: %q (%v)", path, got, err)
+		}
+	}
+	for _, path := range []string{filepath.Join(unbound, ".kioku"), filepath.Join(home, ".config/kioku/projects.json")} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("unexpected local state: %s: %v", path, err)
+		}
+	}
+}
+
 func TestGenerateAcceptsOnlyBooleanRewriteAndKeepsWaitAndJSONContracts(t *testing.T) {
 	for _, args := range [][]string{nil, {"--rewrite"}, {"--wait"}, {"--rewrite", "--wait"}} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {

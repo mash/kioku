@@ -140,7 +140,10 @@ func TestProjectTriggersAndSessionList(t *testing.T) {
 		}
 		data, _ := json.Marshal(projectsFile{Projects: ps})
 		writeProjectsFixture(t, a, string(data))
-		hints := map[string][]string{projectKey(ps[199]): {"trigger word(s) tesla"}, projectKey(ps[198]): {"cwd .kioku/config"}}
+		hints := map[string][]projectHint{
+			projectKey(ps[199]): {{text: "matched tesla", trigger: true}},
+			projectKey(ps[198]): {{text: "cwd .kioku/config"}},
+		}
 		got := renderProjectList("/bin/kioku", ps, hints, contextLimit)
 		if utf8.RuneCountInString(got) > contextLimit || !strings.HasPrefix(got, "- org/p199:") {
 			t.Fatal(got)

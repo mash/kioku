@@ -252,7 +252,8 @@ func TestPromptHookAcceptanceExamples(t *testing.T) {
 					t.Fatal(got)
 				}
 				if tc.noWiki {
-					if !strings.HasPrefix(got, "The background pull is still running.") {
+					want := "The background pull is still running. Read " + filepath.Join(p.Path, "wiki/index.md") + " when it appears.\n"
+					if !strings.HasPrefix(got, want) {
 						t.Fatal(got)
 					}
 				} else if !strings.HasPrefix(got, "# "+p.Path+"/wiki/index.md\n# Index\n") {

@@ -74,6 +74,38 @@ func (h fetchTestTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 func TestCaptureKeepsResultTokensAndPackagingRequiresUniqueMarkers(t *testing.T) {
+	t.Run("exact command prompt", func(t *testing.T) {
+		const want = "Row 1: https://example.com/page?a=1&b=2\n" +
+			"Fetch a public HTTPS source. Use Read on the file shown on the first stdout line.\n" +
+			"```sh\n" +
+			"/bin/kioku capture fetch 'https://example.com/page?a=1&b=2' --capture-token token --dir '/capture dir' --out '/capture dir/source-001.input.raw'\n" +
+			"```\n" +
+			"Use Write to save the Markdown at /capture dir/source-001.md.\n" +
+			"put:\n" +
+			"```sh\n" +
+			"/bin/kioku -n org/p capture put --capture-token token --source 'https://example.com/page?a=1&b=2' '/capture dir/source-001.md'\n" +
+			"```\n" +
+			"capture result after confirmed acceptance:\n" +
+			"```sh\n" +
+			"/bin/kioku -n org/p capture result --capture-token token --result accepted 'https://example.com/page?a=1&b=2'\n" +
+			"```\n" +
+			"For unsaved or skipped, replace accepted with the result and insert --reason '<reason>' immediately after it.\n" +
+			"Row 2: https://claude.ai/artifact/fixture\n" +
+			"Use Write to save the Markdown at /capture dir/source-002.md.\n" +
+			"put:\n" +
+			"```sh\n" +
+			"/bin/kioku -n org/p capture put --capture-token token --source https://claude.ai/artifact/fixture '/capture dir/source-002.md'\n" +
+			"```\n" +
+			"capture result after confirmed acceptance:\n" +
+			"```sh\n" +
+			"/bin/kioku -n org/p capture result --capture-token token --result accepted https://claude.ai/artifact/fixture\n" +
+			"```\n" +
+			"For unsaved or skipped, replace accepted with the result and insert --reason '<reason>' immediately after it."
+		rows := []queueRow{{Source: "https://example.com/page?a=1&b=2"}, {Source: "https://claude.ai/artifact/fixture"}}
+		if got := captureCommands("/bin/kioku", "/bin/kioku -n org/p", "/capture dir", "token", rows); got != want {
+			t.Errorf("captureCommands = %q, want %q", got, want)
+		}
+	})
 	t.Run("English command errors", func(t *testing.T) {
 		projectRunHome(t)
 		useTerminalLocale(t, "", "", "ja")

@@ -111,10 +111,11 @@ func Run(ctx context.Context, args []string, out, errOut io.Writer) (result erro
 		Client:         &http.Client{Timeout: 2 * time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 		Out:            out, Err: errOut, ctx: ctx,
 	}
-	var projectSet, dirSet bool
+	var projectSet, dirSet, serverSet bool
 	global.Visit(func(f *flag.Flag) {
 		projectSet = projectSet || f.Name == "n"
 		dirSet = dirSet || f.Name == "C"
+		serverSet = serverSet || f.Name == "server"
 	})
 	setLanguage := len(commands) >= 2 && commands[0] == "project" && commands[1] == "set"
 	var origin string
@@ -123,6 +124,16 @@ func Run(ctx context.Context, args []string, out, errOut io.Writer) (result erro
 			return messageError("cli.invalid_namespace", nil)
 		}
 		a.projectNamespace = *project
+		if setLanguage && !serverSet {
+			a.Dir = *dir
+			local, err := a.readProjectConfig()
+			if err != nil {
+				return err
+			}
+			if local.Namespace == *project {
+				*server = local.Server
+			}
+		}
 		origin, err = resolveServer(*server)
 		if err != nil {
 			return err

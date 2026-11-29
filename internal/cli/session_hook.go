@@ -203,14 +203,14 @@ func promptHook(in sessionHookInput, s *sessionState, promptDir string, now time
 	}
 	origin, _ := resolveServer(server)
 	vars["general_kioku"] = kiokuCommand(exe, origin)
-	hints := make(map[string][]string)
+	hints := make(map[string][]projectHint)
 	for _, p := range ps {
 		key := projectKey(p)
 		if p.Namespace == config.Namespace && p.Server == config.Server {
-			hints[key] = append(hints[key], prompts.HookCWDHint)
+			hints[key] = append(hints[key], projectHint{text: prompts.HookCWDHint})
 		}
 		if len(words[key]) > 0 {
-			hints[key] = append(hints[key], prompts.HookTriggerHint+" "+strings.Join(words[key], ", "))
+			hints[key] = append(hints[key], projectHint{text: prompts.HookTriggerHint + " " + strings.Join(words[key], ", "), trigger: true})
 		}
 	}
 	header, _ := readHookPrompt(promptDir, "hook-candidates.txt")
@@ -267,13 +267,13 @@ func autoSelect(in sessionHookInput, p projectEntry, words []string, promptDir s
 		tail += "\n" + prompts.HookPullFailed
 	}
 	if !localCopy && s.LastPullResult == sessionPullPending {
-		tail = fmt.Sprintf(prompts.HookPullRunningEntry, filepath.Join(p.Path, "wiki/index.md")) + "\n" + tail
+		tail = renderTemplate(prompts.HookPullRunningEntry, vars) + "\n" + tail
 	} else {
 		if s.LastPullResult == sessionPullPending {
 			tail += "\n" + prompts.HookPullPending
 		}
 		if len(files) == 0 {
-			tail = fmt.Sprintf(prompts.HookMissingEntry, vars["wiki"]) + "\n" + tail
+			tail = renderTemplate(prompts.HookMissingEntry, vars) + "\n" + tail
 		}
 	}
 	return fitEntry(files, tail, contextLimit)

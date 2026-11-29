@@ -118,12 +118,12 @@ func (a *App) sessionSelect(args []string, now time.Time) error {
 		return err
 	}
 	vars := templateVars(exe, a.Config.Server, ns, a.Dir)
-	tail := fmt.Sprintf(prompts.HookSelect, ns, a.Dir, vars["wiki"], ns, vars["kioku_default"])
+	tail := renderTemplate(prompts.HookSelect, vars)
 	if result == sessionPullFailure {
 		tail += "\n" + prompts.HookPullFailed
 	}
 	if len(files) == 0 {
-		tail = fmt.Sprintf(prompts.HookMissingEntry, vars["wiki"]) + "\n" + tail
+		tail = renderTemplate(prompts.HookMissingEntry, vars) + "\n" + tail
 	}
 	_, err = fmt.Fprintln(a.Out, fitEntry(files, tail, contextLimit-1))
 	return err

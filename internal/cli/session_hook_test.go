@@ -77,10 +77,10 @@ func TestPluginSeparatesEnglishModelContextFromLocalizedNotices(t *testing.T) {
 func TestHookModelContextPreservesExactOutput(t *testing.T) {
 	project := projectEntry{Namespace: "org/project", Triggers: []string{"tesla", "車両"}}
 	projects := []projectEntry{project}
-	hints := map[string][]string{projectKey(project): {"cwd .kioku/config", "trigger word(s) 車両"}}
+	hints := map[string][]projectHint{projectKey(project): {{text: "cwd .kioku/config"}, {text: "trigger word(s) 車両", trigger: true}}}
 	const kioku = "'/path to/kioku'"
 	for _, tc := range []struct {
-		hints map[string][]string
+		hints map[string][]projectHint
 		limit int
 		want  string
 	}{

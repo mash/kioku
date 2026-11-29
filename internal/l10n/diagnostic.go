@@ -2,7 +2,6 @@ package l10n
 
 import (
 	"iter"
-	"maps"
 	"regexp"
 	"strings"
 )
@@ -68,46 +67,53 @@ const (
 	ManagedAgentsTimedOut  = "managed agents unavailable; job timed out"
 )
 
-var formDiagnostics = map[string]string{
-	InvalidJSON:          "error.invalid_json",
-	TrailingJSON:         "error.trailing_json",
-	InternalServerError:  "error.internal_server",
-	ViewSettingsChanged:  "error.view_settings_changed",
-	InvalidWikiLanguage:  "error.invalid_wiki_language",
-	ProjectOwnerRequired: "error.project_owner_required",
-	ProjectNotFound:      "error.project_not_found",
+var exactDiagnostics = map[string]struct {
+	key  string
+	form bool
+}{
+	InvalidJSON:          {"error.invalid_json", true},
+	TrailingJSON:         {"error.trailing_json", true},
+	InternalServerError:  {"error.internal_server", true},
+	ViewSettingsChanged:  {"error.view_settings_changed", true},
+	InvalidWikiLanguage:  {"error.invalid_wiki_language", true},
+	ProjectOwnerRequired: {"error.project_owner_required", true},
+	ProjectNotFound:      {"error.project_not_found", true},
+
+	LoginRequired:           {"error.login_required", false},
+	ProjectDeleting:         {"error.project_deleting", false},
+	AgentDenied:             {"error.agent_denied", false},
+	OrganizationNotFound:    {"error.organization_not_found", false},
+	ProjectNameConflict:     {"error.project_name_conflict", false},
+	InvalidGeneration:       {"error.invalid_generation", false},
+	InvalidBudget:           {"error.invalid_budget", false},
+	GenerationQueueFull:     {"error.generation_queue_full", false},
+	GenerationRevoked:       {"error.generation_revoked", false},
+	GenerationChanged:       {"error.generation_changed", false},
+	GenerationLocaleMissing: {"error.generation_locale_missing", false},
+	SystemPromptTooLong:     {"error.system_prompt_too_long", false},
+	InvalidOutput:           {"error.invalid_output", false},
+	ViewDeleted:             {"error.view_deleted", false},
+	ViewPreviousFailed:      {"error.view_previous_failed", false},
+	ViewWikiUnavailable:     {"error.view_wiki_unavailable", false},
+	ViewWikiUnpublished:     {"error.view_wiki_unpublished", false},
+	ViewBudgetInsufficient:  {"error.view_budget_insufficient", false},
+	ViewExecutionFailed:     {"error.view_execution_failed", false},
+	ViewBudgetReached:       {"error.view_budget_reached", false},
+	ViewOutputMissing:       {"error.view_output_missing", false},
+	ViewTimedOut:            {"error.view_timed_out", false},
+	AgentTimedOut:           {"error.agent_timed_out", false},
+	ManagedAgentsTimedOut:   {"error.managed_agents_timed_out", false},
 }
 
 // FormDiagnostics yields the standard diagnostic strings used by Web forms.
 func FormDiagnostics() iter.Seq[string] {
-	return maps.Keys(formDiagnostics)
-}
-
-var exactDiagnostics = map[string]string{
-	LoginRequired:           "error.login_required",
-	ProjectDeleting:         "error.project_deleting",
-	AgentDenied:             "error.agent_denied",
-	OrganizationNotFound:    "error.organization_not_found",
-	ProjectNameConflict:     "error.project_name_conflict",
-	InvalidGeneration:       "error.invalid_generation",
-	InvalidBudget:           "error.invalid_budget",
-	GenerationQueueFull:     "error.generation_queue_full",
-	GenerationRevoked:       "error.generation_revoked",
-	GenerationChanged:       "error.generation_changed",
-	GenerationLocaleMissing: "error.generation_locale_missing",
-	SystemPromptTooLong:     "error.system_prompt_too_long",
-	InvalidOutput:           "error.invalid_output",
-	ViewDeleted:             "error.view_deleted",
-	ViewPreviousFailed:      "error.view_previous_failed",
-	ViewWikiUnavailable:     "error.view_wiki_unavailable",
-	ViewWikiUnpublished:     "error.view_wiki_unpublished",
-	ViewBudgetInsufficient:  "error.view_budget_insufficient",
-	ViewExecutionFailed:     "error.view_execution_failed",
-	ViewBudgetReached:       "error.view_budget_reached",
-	ViewOutputMissing:       "error.view_output_missing",
-	ViewTimedOut:            "error.view_timed_out",
-	AgentTimedOut:           "error.agent_timed_out",
-	ManagedAgentsTimedOut:   "error.managed_agents_timed_out",
+	return func(yield func(string) bool) {
+		for raw, entry := range exactDiagnostics {
+			if entry.form && !yield(raw) {
+				return
+			}
+		}
+	}
 }
 
 type diagnosticFrame struct {
@@ -144,13 +150,6 @@ func (f diagnosticFrame) match(raw string) (string, map[string]any) {
 
 var invalidOutputFrame = newDiagnosticFrame("error.invalid_output_detail", InvalidOutput+": %s", "Detail")
 
-var viewFileFrames = []diagnosticFrame{
-	newDiagnosticFrame("error.view_required_file", ViewRequiredFileFormat, "Path"),
-	newDiagnosticFrame("error.view_utf8", ViewUTF8Format, "Path"),
-	newDiagnosticFrame("error.view_json", ViewJSONFormat, "Path"),
-	newDiagnosticFrame("error.view_name_too_long", ViewNameTooLong),
-}
-
 var viewRules = []diagnosticFrame{
 	newDiagnosticFrame("error.view_archive_invalid", ViewArchiveInvalid),
 	newDiagnosticFrame("error.view_output_too_large", ViewOutputTooLarge),
@@ -171,6 +170,13 @@ var viewRules = []diagnosticFrame{
 	newDiagnosticFrame("error.view_css_function", ViewCSSFunctionFormat, "Function"),
 }
 
+var viewDiagnostics = append([]diagnosticFrame{
+	newDiagnosticFrame("error.view_required_file", ViewRequiredFileFormat, "Path"),
+	newDiagnosticFrame("error.view_utf8", ViewUTF8Format, "Path"),
+	newDiagnosticFrame("error.view_json", ViewJSONFormat, "Path"),
+	newDiagnosticFrame("error.view_name_too_long", ViewNameTooLong),
+}, viewRules...)
+
 var viewStyleContexts = []diagnosticFrame{
 	newDiagnosticFrame("error.view_style_element", strings.TrimSuffix(ViewStyleElementFormat, ": %s")),
 	newDiagnosticFrame("error.view_style_attribute", strings.TrimSuffix(ViewStyleAttributeFormat, ": %s"), "Element"),
@@ -185,13 +191,6 @@ func matchDiagnosticFrames(frames []diagnosticFrame, raw string) (string, map[st
 	return "", nil
 }
 
-func viewDiagnosticKey(raw string) (string, map[string]any) {
-	if key, args := matchDiagnosticFrames(viewFileFrames, raw); key != "" {
-		return key, args
-	}
-	return matchDiagnosticFrames(viewRules, raw)
-}
-
 // Diagnostic renders a known diagnostic or returns the original text.
 func (c *Catalog) Diagnostic(lang, raw string) string {
 	text, _ := c.LocalizedDiagnostic(lang, raw)
@@ -202,17 +201,13 @@ func (c *Catalog) Diagnostic(lang, raw string) string {
 func (c *Catalog) LocalizedDiagnostic(lang, raw string) (string, bool) {
 	reason, detail, ok := strings.Cut(raw, " · "+InvalidOutput+": ")
 	if ok && detail != "" && (reason == ViewExecutionFailed || reason == ViewBudgetReached || reason == ViewTimedOut) {
-		reason = c.renderDiagnostic(lang, exactDiagnostics[reason], nil)
+		reason = c.renderDiagnostic(lang, exactDiagnostics[reason].key, nil)
 		detail, _ = c.viewDiagnosticDetail(lang, detail)
 		args := map[string]any{"Reason": reason, "Detail": detail}
 		return c.MustRender(lang, "error.with_invalid_output", args), true
 	}
 
-	key := exactDiagnostics[raw]
-	if key == "" {
-		key = formDiagnostics[raw]
-	}
-	if key != "" {
+	if key := exactDiagnostics[raw].key; key != "" {
 		return c.renderDiagnostic(lang, key, nil), true
 	}
 	if key, args := invalidOutputFrame.match(raw); key != "" {
@@ -224,7 +219,7 @@ func (c *Catalog) LocalizedDiagnostic(lang, raw string) (string, bool) {
 }
 
 func (c *Catalog) viewDiagnosticDetail(lang, raw string) (string, bool) {
-	if key, args := viewDiagnosticKey(raw); key != "" {
+	if key, args := matchDiagnosticFrames(viewDiagnostics, raw); key != "" {
 		return c.renderDiagnostic(lang, key, args), true
 	}
 	// Only a known View validation rule can be nested inside a file or style diagnostic.

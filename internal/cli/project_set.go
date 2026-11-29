@@ -8,7 +8,7 @@ import (
 func (a *App) setProjectLanguage(args []string) error {
 	const command = "kioku project set --wiki-language TAG"
 	f := a.flags("project set", a.Err)
-	f.Usage = func() { _, _ = fmt.Fprintln(a.Err, a.text("usage", messageArgs{"Command": command})) }
+	f.Usage = func() { _, _ = fmt.Fprintln(a.Err, a.errorText(usageError(command))) }
 	tag := f.String("wiki-language", "", a.text("flag.wiki_language", nil))
 	if err := parseFlags(f, args); err != nil {
 		return err

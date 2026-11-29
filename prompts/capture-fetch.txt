@@ -1,0 +1,4 @@
+Fetch a public HTTPS source. Use Read on the file shown on the first stdout line.
+```sh
+%s capture fetch %s --capture-token %s --dir %s --out %s
+```

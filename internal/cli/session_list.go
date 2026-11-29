@@ -32,14 +32,19 @@ func templateVars(exe, server, ns, p string) map[string]string {
 
 func projectKey(p projectEntry) string { return p.Server + "\x00" + p.Namespace }
 
-func renderProjectList(kioku string, ps []projectEntry, hints map[string][]string, limit int) string {
+type projectHint struct {
+	text    string
+	trigger bool
+}
+
+func renderProjectList(kioku string, ps []projectEntry, hints map[string][]projectHint, limit int) string {
 	var lines []string
 	for _, matched := range []bool{true, false} {
 		for _, p := range ps {
 			hs := hints[projectKey(p)]
 			triggerHit := false
 			for _, hint := range hs {
-				triggerHit = triggerHit || strings.HasPrefix(hint, prompts.HookTriggerHint+" ")
+				triggerHit = triggerHit || hint.trigger
 			}
 			if triggerHit != matched {
 				continue
@@ -56,7 +61,7 @@ func renderProjectList(kioku string, ps []projectEntry, hints map[string][]strin
 			}
 			line += ": " + description
 			for _, hint := range hs {
-				line += " " + fmt.Sprintf(prompts.HookProjectHint, hint)
+				line += " " + fmt.Sprintf(prompts.HookProjectHint, hint.text)
 			}
 			if hints == nil && len(p.Triggers) > 0 {
 				line += " " + fmt.Sprintf(prompts.HookProjectTriggerWords, strings.Join(p.Triggers, ", "))

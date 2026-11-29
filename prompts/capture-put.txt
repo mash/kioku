@@ -1,0 +1,5 @@
+Use Write to save the Markdown at %s.
+put:
+```sh
+%s capture put --capture-token %s --source %s %s
+```

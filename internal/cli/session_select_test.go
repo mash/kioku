@@ -63,9 +63,10 @@ func TestSessionSelect(t *testing.T) {
 	for _, tc := range []struct {
 		name                         string
 		failure, copy, broken, noSID bool
-		badSID                       bool
+		badSID, noEntries            bool
 	}{
 		{name: "E5_success"},
+		{name: "I25_missing_entry", noEntries: true},
 		{name: "E6_failure_with_copy", failure: true, copy: true},
 		{name: "E7_failure_without_copy", failure: true},
 		{name: "E6_broken_credentials_with_copy", copy: true, broken: true},
@@ -83,8 +84,12 @@ func TestSessionSelect(t *testing.T) {
 			if err := a.saveProjectConfig(); err != nil {
 				t.Fatal(err)
 			}
-			(*files)["wiki/index.md"] = "# Index"
-			(*files)["wiki/overview.md"] = "# Overview"
+			if tc.noEntries {
+				delete(*files, "wiki/index.md")
+			} else {
+				(*files)["wiki/index.md"] = "# Index"
+				(*files)["wiki/overview.md"] = "# Overview"
+			}
 			if tc.copy {
 				if err := ensureDirectory(filepath.Join(a.Dir, "wiki")); err != nil {
 					t.Fatal(err)
@@ -127,7 +132,11 @@ func TestSessionSelect(t *testing.T) {
 				t.Fatal(err)
 			}
 			exe, _ := os.Executable()
-			want := "# " + a.Dir + "/wiki/index.md\n# Index\n# " + a.Dir + "/wiki/overview.md\n# Overview\n" +
+			prefix := "# " + a.Dir + "/wiki/index.md\n# Index\n# " + a.Dir + "/wiki/overview.md\n# Overview\n"
+			if tc.noEntries {
+				prefix = "wiki/index.md and overview.md are missing. Search " + a.Dir + "/wiki/ if it exists.\n"
+			}
+			want := prefix +
 				"Kioku: Selected org/project (P=" + a.Dir + "). Any Wiki entry shown above is from " + a.Dir + "/wiki/. Read the relevant pages starting at index.md when it is available.\n" +
 				"Start your reply with one line in the user's language naming org/project, why you selected it, and what you actually read. Report a pending pull, an outdated local copy, or a missing entry as such. Say you loaded the Wiki only after reading the relevant current pages. If the user corrects the selection, run " + kiokuCommand(exe, defaultServer) + " -n <namespace> session select for their project."
 			result := sessionPullSuccess

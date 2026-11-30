@@ -85,6 +85,7 @@ type artifactInput struct {
 	URL      string `json:"url"`
 	OutDir   string `json:"out_dir"`
 	FilePath string `json:"file_path"`
+	Asset    bool   `json:"asset"`
 }
 
 // The native tool also uses implicit publish with a file_path.

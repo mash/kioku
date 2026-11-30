@@ -74,7 +74,7 @@ func toolHookSource(ctx context.Context, in hookToolEvent) string {
 		switch {
 		case arg.Action == "read":
 			raw = arg.URL
-		case arg.isPublish():
+		case arg.isPublish() && !arg.Asset:
 			raw = publishedArtifactURL(in.Response)
 			if raw == "" {
 				return ""
@@ -105,12 +105,24 @@ func toolHookSource(ctx context.Context, in hookToolEvent) string {
 
 var publishResultLine = regexp.MustCompile(`^Published [^\r\n]+ at (https://[^ \t\r\n]+) \(Version [0-9]+, version id [^() \t\r\n]+\)`)
 
+// publishedArtifactURL reads the artifact URL from a successful publish.
+// Claude Code passes hooks the tool's structured result, an object with url,
+// artifact_id and version; other clients may pass the text result line.
 func publishedArtifactURL(response json.RawMessage) string {
 	var line string
 	if json.Unmarshal(response, &line) == nil {
 		if match := publishResultLine.FindStringSubmatch(line); len(match) == 2 && isArtifactURL(match[1]) {
 			return match[1]
 		}
+		return ""
+	}
+	var result struct {
+		URL        string `json:"url"`
+		ArtifactID string `json:"artifact_id"`
+		Version    string `json:"version"`
+	}
+	if json.Unmarshal(response, &result) == nil && result.ArtifactID != "" && result.Version != "" && isArtifactURL(result.URL) {
+		return result.URL
 	}
 	return ""
 }

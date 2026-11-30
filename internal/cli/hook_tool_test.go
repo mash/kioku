@@ -27,6 +27,7 @@ func TestHookToolSources(t *testing.T) {
 	const artifactURL = "https://claude.ai/artifact/test-fixture"
 	const codeArtifact = "https://claude.ai/code/artifact/a897ab72-f9f4-4a60-80af-5be2dffecd79"
 	const page = "https://public.example/document"
+	pubObj := `{"url":"` + artifactURL + `","path":"/tmp/index.html","artifact_id":"1fc4c09f-7980-40c9-8d9e-f03241aa00ec","title":"Test","updated":false,"owned":true,"seq":1,"version":"1796043368-3c6c","contract":"0.0.0"}`
 	pub := fmt.Sprintf(`"Published «Test» at %s (Version 1, version id 1790000000-a1b2)"`, artifactURL)
 	for _, tc := range []struct {
 		name, input, output, want string
@@ -42,7 +43,15 @@ func TestHookToolSources(t *testing.T) {
 		{"Artifact", `{"action":"publish","url":"` + codeArtifact + `"}`, "", ""},
 		{"Artifact", `{"action":"publish","url":"` + codeArtifact + `"}`, `"Error: publish failed"`, ""},
 		{"Artifact", `{"action":"publish"}`, fmt.Sprintf(`"Published Test at %s (Version 2, version id 1790000000-c3d4)"`, codeArtifact), codeArtifact},
+		{"Artifact", `{"file_path":"index.html"}`, pubObj, artifactURL},
+		{"Artifact", `{"action":"publish","file_path":"index.html"}`, pubObj, artifactURL},
+		{"Artifact", `{"action":"publish","url":"https://claude.ai/artifact/same"}`, pubObj, "https://claude.ai/artifact/same"},
 		{"Artifact", `{"action":"publish"}`, `{"success":true,"url":"` + codeArtifact + `"}`, ""},
+		{"Artifact", `{"action":"publish"}`, `{"url":"` + codeArtifact + `","artifact_id":"a","version":""}`, ""},
+		{"Artifact", `{"action":"publish"}`, `{"url":"https://example.com/artifact/x","artifact_id":"a","version":"1"}`, ""},
+		{"Artifact", `{"action":"publish"}`, `{"url":["` + codeArtifact + `"],"artifact_id":"a","version":"1"}`, ""},
+		{"Artifact", `{"action":"publish","url":"` + codeArtifact + `","asset":true,"file_path":"a.png"}`, pubObj, ""},
+		{"Artifact", `{"action":"read","url":"` + codeArtifact + `"}`, pubObj, codeArtifact},
 		{"Artifact", `{"action":"publish"}`, `"Error: publish failed"`, ""},
 		{"Bash", `{"command":"gh issue view 4"}`, "", "https://github.com/example/project/issues/4"},
 		{"Bash", `{"command":"gh pr view -R example/project 4 --json title"}`, "", "https://github.com/example/project/pull/4"},
@@ -80,6 +89,22 @@ func TestHookToolKeepsResponseForArtifactUpdates(t *testing.T) {
 	}
 	if got := toolHookSource(t.Context(), in); got != url || len(in.Response) == 0 {
 		t.Fatal(got, string(in.Response))
+	}
+}
+
+// Claude Code sends the publish result to hooks as an object, not text (#7).
+// The tool_input shape, including internal fields, was captured from a real hook.
+func TestHookToolQueuesPublishObjectResponse(t *testing.T) {
+	const url = "https://claude.ai/artifact/4vXhKx4MbK7jH7fvEyr4qR"
+	event := `{"hook_event_name":"PostToolUse","session_id":"s","cwd":"/x","tool_name":"Artifact",` +
+		`"tool_input":{"file_path":"/tmp/probe.html","__artifactPublishTarget":"` + url + `","__artifactRoomJoinDisclosed":false},` +
+		`"tool_response":{"url":"` + url + `","path":"/tmp/probe.html","artifact_id":"1fc4c09f-7980-40c9-8d9e-f03241aa00ec","title":"Probe","updated":true,"owned":true,"audience":"owner","seq":2,"version":"1796043701-e66a","contract":"0.0.0","liveSubscription":"durable_registered"}}`
+	var in hookToolEvent
+	if err := decodeHookEvent(strings.NewReader(event), &in); err != nil {
+		t.Fatal(err)
+	}
+	if got := toolHookSource(t.Context(), in); got != url {
+		t.Fatalf("toolHookSource = %q, want %q", got, url)
 	}
 }
 

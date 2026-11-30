@@ -27,6 +27,17 @@ func TestHookToolSources(t *testing.T) {
 	const artifactURL = "https://claude.ai/artifact/test-fixture"
 	const codeArtifact = "https://claude.ai/code/artifact/a897ab72-f9f4-4a60-80af-5be2dffecd79"
 	const page = "https://public.example/document"
+	created := func(tool string, kv ...string) string {
+		fields := map[string]string{}
+		for i := 0; i < len(kv); i += 2 {
+			fields[kv[i]] = kv[i+1]
+		}
+		out, err := encodeCaptureJSON(createdToolCall{Response: fields, Tool: tool})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return createdSourcePrefix + string(out)
+	}
 	pubObj := `{"url":"` + artifactURL + `","path":"/tmp/index.html","artifact_id":"1fc4c09f-7980-40c9-8d9e-f03241aa00ec","title":"Test","updated":false,"owned":true,"seq":1,"version":"1796043368-3c6c","contract":"0.0.0"}`
 	pub := fmt.Sprintf(`"Published «Test» at %s (Version 1, version id 1790000000-a1b2)"`, artifactURL)
 	for _, tc := range []struct {
@@ -36,21 +47,27 @@ func TestHookToolSources(t *testing.T) {
 		{"WebFetch", `{"url":"https://user@example.com/a"}`, "", ""},
 		{"Artifact", `{"action":"read","url":"https://claude.ai/artifact/test-fixture","path":"input.html"}`, "", artifactURL},
 		{"Artifact", `{"action":"list","url":"https://claude.ai/artifact/test-fixture"}`, pub, ""},
-		{"Artifact", `{"file_path":"index.html"}`, pub, artifactURL},
-		{"Artifact", `{"action":"publish","file_path":"index.html"}`, pub, artifactURL},
-		{"Artifact", `{"action":"publish","url":"https://claude.ai/artifact/same"}`, pub, "https://claude.ai/artifact/same"},
+		{"Artifact", `{"file_path":"index.html"}`, pub, created("Artifact", "url", artifactURL)},
+		{"Artifact", `{"action":"publish","file_path":"index.html"}`, pub, created("Artifact", "url", artifactURL)},
+		{"Artifact", `{"action":"publish","url":"https://claude.ai/artifact/same"}`, pub, created("Artifact", "url", artifactURL)},
 		{"Artifact", `{"action":"read","url":"` + codeArtifact + `","path":"index.html"}`, "", codeArtifact},
 		{"Artifact", `{"action":"publish","url":"` + codeArtifact + `"}`, "", ""},
 		{"Artifact", `{"action":"publish","url":"` + codeArtifact + `"}`, `"Error: publish failed"`, ""},
-		{"Artifact", `{"action":"publish"}`, fmt.Sprintf(`"Published Test at %s (Version 2, version id 1790000000-c3d4)"`, codeArtifact), codeArtifact},
-		{"Artifact", `{"file_path":"index.html"}`, pubObj, artifactURL},
-		{"Artifact", `{"action":"publish","file_path":"index.html"}`, pubObj, artifactURL},
-		{"Artifact", `{"action":"publish","url":"https://claude.ai/artifact/same"}`, pubObj, "https://claude.ai/artifact/same"},
-		{"Artifact", `{"action":"publish"}`, `{"success":true,"url":"` + codeArtifact + `"}`, ""},
-		{"Artifact", `{"action":"publish"}`, `{"url":"` + codeArtifact + `","artifact_id":"a","version":""}`, ""},
-		{"Artifact", `{"action":"publish"}`, `{"url":"https://example.com/artifact/x","artifact_id":"a","version":"1"}`, ""},
-		{"Artifact", `{"action":"publish"}`, `{"url":["` + codeArtifact + `"],"artifact_id":"a","version":"1"}`, ""},
+		{"Artifact", `{"action":"publish"}`, fmt.Sprintf(`"Published Test at %s (Version 2, version id 1790000000-c3d4)"`, codeArtifact), created("Artifact", "url", codeArtifact)},
+		{"Artifact", `{"file_path":"index.html"}`, pubObj, created("Artifact", "artifact_id", "1fc4c09f-7980-40c9-8d9e-f03241aa00ec", "url", artifactURL)},
+		{"Artifact", `{"action":"publish"}`, `{"success":true,"url":"` + codeArtifact + `"}`, created("Artifact", "url", codeArtifact)},
+		{"Artifact", `{"action":"publish"}`, `{"url":"http://claude.ai/artifact/x","path":"/tmp/a.html","title":"t"}`, ""},
+		{"Artifact", `{"action":"publish"}`, `{"url":["` + codeArtifact + `"]}`, created("Artifact", "url", codeArtifact)},
 		{"Artifact", `{"action":"publish","url":"` + codeArtifact + `","asset":true,"file_path":"a.png"}`, pubObj, ""},
+		{"mcp__claude_ai_Notion__notion-create-pages", `{"pages":[{"properties":{"title":"x"}}]}`,
+			`[{"type":"text","text":"{\"pages\":[{\"id\":\"2b8f\",\"url\":\"https://www.notion.so/2b8f\",\"properties\":{\"title\":\"x\"}}]}"}]`,
+			created("mcp__claude_ai_Notion__notion-create-pages", "id", "2b8f", "url", "https://www.notion.so/2b8f")},
+		{"mcp__Google_Drive__create_file", `{"name":"a"}`, `[{"type":"text","text":"Created file a: https://docs.google.com/document/d/abc/edit."}]`,
+			created("mcp__Google_Drive__create_file", "url", "https://docs.google.com/document/d/abc/edit")},
+		{"mcp__Google_Drive__update_file", `{}`, `[{"type":"text","text":"done"}]`, ""},
+		{"mcp__Google_Drive__trash_file", `{}`, `[{"type":"text","text":"{\"id\":\"abc\"}"}]`, ""},
+		{"mcp__slack__slack_send_message", `{}`, `[{"type":"text","text":"{\"ts\":\"1\",\"permalink\":\"https://x.slack.com/p1\"}"}]`, ""},
+		{"mcp__plugin_kioku_kioku__source_put", `{}`, `[{"type":"text","text":"{\"id\":\"abc\"}"}]`, ""},
 		{"Artifact", `{"action":"read","url":"` + codeArtifact + `"}`, pubObj, codeArtifact},
 		{"Artifact", `{"action":"publish"}`, `"Error: publish failed"`, ""},
 		{"Bash", `{"command":"gh issue view 4"}`, "", "https://github.com/example/project/issues/4"},
@@ -87,7 +104,8 @@ func TestHookToolKeepsResponseForArtifactUpdates(t *testing.T) {
 	if err := decodeHookEvent(strings.NewReader(event), &in); err != nil {
 		t.Fatal(err)
 	}
-	if got := toolHookSource(t.Context(), in); got != url || len(in.Response) == 0 {
+	want := createdSourcePrefix + `{"response":{"url":"` + url + `"},"tool":"Artifact"}`
+	if got := toolHookSource(t.Context(), in); got != want || len(in.Response) == 0 {
 		t.Fatal(got, string(in.Response))
 	}
 }
@@ -103,8 +121,13 @@ func TestHookToolQueuesPublishObjectResponse(t *testing.T) {
 	if err := decodeHookEvent(strings.NewReader(event), &in); err != nil {
 		t.Fatal(err)
 	}
-	if got := toolHookSource(t.Context(), in); got != url {
-		t.Fatalf("toolHookSource = %q, want %q", got, url)
+	want := createdSourcePrefix + `{"response":{"artifact_id":"1fc4c09f-7980-40c9-8d9e-f03241aa00ec","url":"` + url + `"},"tool":"Artifact"}`
+	got := toolHookSource(t.Context(), in)
+	if got != want {
+		t.Fatalf("toolHookSource = %q, want %q", got, want)
+	}
+	if _, err := parseCaptureSource(got); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -199,7 +222,7 @@ func TestHookToolInputLimitDoesNotApplyToResponse(t *testing.T) {
 	}{
 		{"WebFetch", `{"url":"https://example.com"}`, `"` + large + `"`, "https://example.com", false},
 		{"WebFetch", `{"url":"https://example.com","prompt":"` + large + `"}`, `""`, "", true},
-		{"Artifact", `{"action":"publish"}`, `"Published fixture at https://claude.ai/code/artifact/fixture (Version 2, version id 1790000000-c3d4) ` + large + `"`, "https://claude.ai/code/artifact/fixture", false},
+		{"Artifact", `{"action":"publish"}`, `"Published fixture at https://claude.ai/code/artifact/fixture (Version 2, version id 1790000000-c3d4) ` + large + `"`, createdSourcePrefix + `{"response":{"url":"https://claude.ai/code/artifact/fixture"},"tool":"Artifact"}`, false},
 	} {
 		data := `{"tool_response":` + tc.response + `,"hook_event_name":"PostToolUse","tool_input":` + tc.input + `,"tool_name":"` + tc.name + `"}`
 		var event hookToolEvent

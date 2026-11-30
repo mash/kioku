@@ -159,13 +159,13 @@ pull・create・join が成功すると、そのプロジェクトを選択す�
 状態ファイルは0600、ディレクトリは0700、期限は mtime から30日。CLI が書いた後に期限切れを削除する。
 hook が状態を書くのは自動選択時だけ。状態ファイルを送信先や認証・共有権限の正本にしない。
 
-書き込み可能な project の選択中、PostToolUse が対象ツールから取得元を登録する。登録は無出力で、取得元だけを `P/.kioku/queue.tsv` に記録する。日付・取得元・試行・状態・理由の5列、権限0600。queued の再登録は無変更、failed は試行0で末尾に再登録する。取得元には HTTPS URL または `tool:` と呼び出しの JSON を使う。
+書き込み可能な project の選択中、PostToolUse が対象ツールから取得元を登録する。登録は無出力で、取得元だけを `P/.kioku/queue.tsv` に記録する。日付・取得元・試行・状態・理由の5列、権限0600。queued の再登録は無変更、failed は試行0で末尾に再登録する。取得元には HTTPS URL、`tool:` と呼び出しの JSON、または `created:` と書き込み結果の JSON を使う。`created:` は Artifact の publish や MCP の作成・更新ツールの結果から ID と URL だけを残したもので、capture は同じサーバーの読み取りツールで読み直し、書き込みを繰り返さない。
 
 Stop と SessionEnd は選択中の project、5種類の SessionStart は全登録済み project が対象。queued が1件以上で有効なロックが無ければ背景で起動する。Stop と SessionStart は起動失敗と failed だけを通知し、SessionEnd は無出力。実行中の状態は `kioku status` で確認する。
 
 capture は snapshot にある MCP サーバーの読み取り、Artifact の read、作業ディレクトリ内の Read・Write、指定された capture コマンドに限る。受付済みと skipped は queue から削除する。unsaved または結果なしは2回で failed。全行の結果がそろうと CLI がロックと一時ディレクトリを取り除く。そろわなければロックは30分で失効する。起動失敗時は試行を起動前に戻す。
 
-`kioku status` の取得元を `kioku delete` に渡すと受付前の行を消せる。受付後は `capture.log` または `claude logs <id>` の source_url を使って削除する。HTTPS URL は1回で queue とサーバーの両方を対象にし、tool: は queue だけを対象にする。背景 pull の出力は `pull.log`、capture の起動情報・受付 URL・失敗理由は `capture.log` に残る。
+`kioku status` の取得元を `kioku delete` に渡すと受付前の行を消せる。受付後は `capture.log` または `claude logs <id>` の source_url を使って削除する。HTTPS URL は1回で queue とサーバーの両方を対象にし、tool: と created: は queue だけを対象にする。背景 pull の出力は `pull.log`、capture の起動情報・受付 URL・失敗理由は `capture.log` に残る。
 
 sh は JSON の解析を `session hook --event EVENT --prompts DIR` に任せる。CLI の hook は直接通信せず、必要な子だけを起動する。jq と Python は不要。
 不正 JSON・不正 SID・8 MiB超の入力は無出力で終了する。sh は stderr を捨て、失敗してもセッションを止めない。

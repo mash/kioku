@@ -72,7 +72,7 @@ func (a *App) deleteSources(args []string) (err error) {
 	}
 	authorized := false
 	for _, src := range args {
-		if strings.HasPrefix(src, toolSourcePrefix) {
+		if isRecordedCallSource(src) {
 			continue
 		}
 		if !authorized {

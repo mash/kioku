@@ -69,6 +69,13 @@ func encodeCaptureJSON(value any) ([]byte, error) {
 
 // parseCaptureSource returns a nil call for a valid HTTPS identity.
 func parseCaptureSource(raw string) (*captureToolCall, error) {
+	if strings.HasPrefix(raw, createdSourcePrefix) {
+		call, err := parseCreatedSource(raw)
+		if err != nil {
+			return nil, err
+		}
+		return &captureToolCall{Tool: call.Tool}, nil
+	}
 	payload, tool := strings.CutPrefix(raw, toolSourcePrefix)
 	if !tool {
 		return nil, source.ValidateHTTPS(raw)
@@ -110,10 +117,8 @@ func isMCPReadTool(name string) bool {
 	if server == "" || strings.HasPrefix(name, "mcp__plugin_kioku_kioku__") {
 		return false
 	}
-	tool = acronymToolBoundary.ReplaceAllString(tool, "${1}_${2}")
-	tool = camelToolBoundary.ReplaceAllString(tool, "${1}_${2}")
 	read := false
-	for _, word := range strings.FieldsFunc(strings.ToLower(tool), func(r rune) bool { return r == '-' || r == '_' }) {
+	for _, word := range mcpToolWords(tool) {
 		switch word {
 		case "create", "update", "delete", "remove", "send", "post", "write", "put", "add", "set", "edit", "move", "trash", "share", "archive", "publish", "upload", "search", "list":
 			return false
@@ -125,12 +130,13 @@ func isMCPReadTool(name string) bool {
 }
 
 func captureNeedsFetch(src string) bool {
-	return !strings.HasPrefix(src, toolSourcePrefix) && !isArtifactURL(src)
+	return !isRecordedCallSource(src) && !isArtifactURL(src)
 }
 
-// Queue validation guarantees a canonical tool: value before it enters a snapshot.
+// Queue validation guarantees a canonical tool: or created: value before it
+// enters a snapshot. Both keep "tool" as the last field.
 func captureSourceTool(src string) string {
-	if !strings.HasPrefix(src, toolSourcePrefix) {
+	if !isRecordedCallSource(src) {
 		return ""
 	}
 	const key = `,"tool":`

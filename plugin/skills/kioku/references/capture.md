@@ -2,7 +2,7 @@
 
 ## Capture in Claude Code
 
-PostToolUse adds sources from eligible tools to the queue of the selected writable project. It does not store the body in the queue. Eligible calls include WebFetch, successful Artifact reads and publishes, reads of GitHub Issues and PRs, and read-only MCP tools. The parent does not register sources or launch capture manually. Check local state with `kioku status`. If the user wants immediate submission, tell them when capture will next be triggered.
+PostToolUse adds sources from eligible tools to the queue of the selected writable project. It does not store the body in the queue. Eligible calls include WebFetch, successful Artifact reads and publishes, reads of GitHub Issues and PRs, read-only MCP tools, and MCP tools that create or update a resource. A write is recorded as a `created:` source that keeps only the identifiers and URLs from its result; capture reads the resource back with a read tool on the same server and never repeats the write. The parent does not register sources or launch capture manually. Check local state with `kioku status`. If the user wants immediate submission, tell them when capture will next be triggered.
 
 Stop and SessionEnd check the selected project. SessionStart checks all registered projects. If there is at least one queued item and no valid lock, the hook launches capture. Stop and SessionStart report launch failures and failed items. SessionEnd does not notify. The lock is released when all rows have results, or expires after 30 minutes.
 
@@ -165,7 +165,7 @@ Verify the command succeeded, then tell the user Kioku accepted the file.
 The CLI submits multiple files one at a time. If one fails midway, distinguish accepted files from unsaved files.
 
 When asked to remove material, use `kioku -n "$NAMESPACE" delete SOURCE`.
-For `SOURCE`, use the captured source, original HTTPS URL, or complete local key. A tool: source that has not been accepted is only removed from the queue. An HTTPS URL is removed from the queue and a deletion request is sent to the server.
+For `SOURCE`, use the captured source, original HTTPS URL, or complete local key. A tool: or created: source that has not been accepted is only removed from the queue. An HTTPS URL is removed from the queue and a deletion request is sent to the server.
 In the next generation, the server removes the source page and references.
 
 ## Failures and freshness

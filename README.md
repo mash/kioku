@@ -202,7 +202,7 @@ kioku -n "$NAMESPACE" delete https://example.com/the-original-document
 kioku -n "$NAMESPACE" generate --wait
 ```
 
-delete には取得元、原本 HTTPS URL、または完全なローカルキーを指定します。`tool:` の取得元は queue の行だけを、HTTPS URL は queue の行とサーバーの資料を対象にします。サーバーは `remove: true` の項目を保存し、CLI は成功した依頼ごとに `removed <SOURCE_URL>` を表示します。次の生成で対応する source ページと参照を除きます。公開済み Wiki を受付時に消す操作ではありません。
+delete には取得元、原本 HTTPS URL、または完全なローカルキーを指定します。`tool:` と `created:` の取得元は queue の行だけを、HTTPS URL は queue の行とサーバーの資料を対象にします。サーバーは `remove: true` の項目を保存し、CLI は成功した依頼ごとに `removed <SOURCE_URL>` を表示します。次の生成で対応する source ページと参照を除きます。公開済み Wiki を受付時に消す操作ではありません。
 
 待機中の同じ source_url の項目は、新しい put で置き換えます。削除の依頼も待機中の本文を取り消します。実行に固定済みの項目は置き換えず、新しい項目を次の実行に残します。URL は正規化せず完全一致で扱います。
 

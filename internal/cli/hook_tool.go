@@ -71,21 +71,13 @@ func toolHookSource(ctx context.Context, in hookToolEvent) string {
 		if json.Unmarshal(in.Input, &arg) != nil {
 			return ""
 		}
-		switch {
-		case arg.Action == "read":
-			raw = arg.URL
-		case arg.isPublish() && !arg.Asset:
-			raw = publishedArtifactURL(in.Response)
-			if raw == "" {
-				return ""
-			}
-			if arg.URL != "" {
-				raw = arg.URL
-			}
+		if arg.isWrite() {
+			return createdSource(in.Name, in.Response)
 		}
-		if !isArtifactURL(raw) {
+		if arg.Action != "read" || !isArtifactURL(arg.URL) {
 			return ""
 		}
+		raw = arg.URL
 	case "Bash":
 		var arg struct {
 			Command string `json:"command"`
@@ -94,6 +86,9 @@ func toolHookSource(ctx context.Context, in hookToolEvent) string {
 			raw = githubViewSource(ctx, in.Cwd, arg.Command)
 		}
 	default:
+		if isMCPWriteTool(in.Name) {
+			return createdSource(in.Name, in.Response)
+		}
 		got, _ := captureToolSource(in.Name, in.Input)
 		return got
 	}

@@ -78,7 +78,7 @@ func (a *App) capturePut(args []string) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
-	if !strings.HasPrefix(sourceID, toolSourcePrefix) && doc.URL != sourceID {
+	if !isRecordedCallSource(sourceID) && doc.URL != sourceID {
 		return errors.New("put: source_url does not match the HTTPS source in the capture snapshot")
 	}
 	if ack := results[sourceID].PutURL; ack != "" {

@@ -52,13 +52,11 @@ func (e *hookToolEvent) UnmarshalJSON(data []byte) error {
 	if len(e.Input) > maxHookToolInputBytes {
 		return errors.New("tool_input exceeds 8 MiB")
 	}
-	if e.Event == "PostToolUse" && e.Name == "Artifact" {
-		var arg artifactInput
-		if json.Unmarshal(e.Input, &arg) == nil && arg.isPublish() {
-			return json.Unmarshal(data, &struct {
-				Response *json.RawMessage `json:"tool_response"`
-			}{Response: &e.Response})
-		}
+	// Only write tools need the response, to find the resource they created.
+	if e.Event == "PostToolUse" && isWriteToolCall(e.Name, e.Input) {
+		return json.Unmarshal(data, &struct {
+			Response *json.RawMessage `json:"tool_response"`
+		}{Response: &e.Response})
 	}
 	return nil
 }
@@ -88,9 +86,20 @@ type artifactInput struct {
 	Asset    bool   `json:"asset"`
 }
 
-// The native tool also uses implicit publish with a file_path.
-func (a artifactInput) isPublish() bool {
-	return a.Action == "publish" || a.Action == "" && a.FilePath != ""
+const artifactToolName = "Artifact"
+
+// The native tool also uses implicit publish with a file_path. An asset
+// upload is not a page, so it is not read back.
+func (a artifactInput) isWrite() bool {
+	return (a.Action == "publish" || a.Action == "" && a.FilePath != "") && !a.Asset
+}
+
+func isWriteToolCall(name string, input json.RawMessage) bool {
+	if name == artifactToolName {
+		var arg artifactInput
+		return json.Unmarshal(input, &arg) == nil && arg.isWrite()
+	}
+	return isMCPWriteTool(name)
 }
 
 func isArtifactURL(raw string) bool {
@@ -106,7 +115,7 @@ func allowCaptureTool(in hookToolEvent, dir string, rows []queueRow) bool {
 	case "Artifact":
 		var arg artifactInput
 		return json.Unmarshal(in.Input, &arg) == nil && arg.Action == "read" &&
-			arg.FilePath == "" && isArtifactURL(arg.URL) && snapshotRow(rows, arg.URL) >= 0 &&
+			arg.FilePath == "" && isArtifactURL(arg.URL) && snapshotArtifact(rows, arg.URL) &&
 			captureArtifactOutDir(dir, arg.OutDir)
 	case "Read", "Write":
 		var arg struct {
@@ -130,6 +139,20 @@ func allowCaptureTool(in hookToolEvent, dir string, rows []queueRow) bool {
 		}
 		return false
 	}
+}
+
+// snapshotArtifact reports an Artifact URL that the snapshot queued directly
+// or that an Artifact publish recorded in a created: source.
+func snapshotArtifact(rows []queueRow, url string) bool {
+	if snapshotRow(rows, url) >= 0 {
+		return true
+	}
+	for _, row := range rows {
+		if captureSourceTool(row.Source) == artifactToolName && slices.Contains(createdSourceURLs(row.Source), url) {
+			return true
+		}
+	}
+	return false
 }
 
 func captureArtifactOutDir(dir, out string) bool {

@@ -94,6 +94,11 @@ func toolHookSource(ctx context.Context, in hookToolEvent) string {
 			raw = githubViewSource(ctx, in.Cwd, arg.Command)
 		}
 	default:
+		server, _ := mcpToolParts(in.Name)
+		if strings.EqualFold(server, "claude_ai_Kioku") {
+			// The hosted Kioku connector reads documents already stored in Kioku.
+			return ""
+		}
 		got, _ := captureToolSource(in.Name, in.Input)
 		return got
 	}

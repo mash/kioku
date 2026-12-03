@@ -351,8 +351,14 @@ func sessionStartCapture(in sessionHookInput, now time.Time) string {
 		return ""
 	}
 	messages := make([]string, len(catalog.Projects))
+	seen := make(map[[3]string]bool)
 	var launches sync.WaitGroup
 	for i, p := range catalog.Projects {
+		key := [3]string{p.Server, p.Namespace, p.Path}
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
 		launches.Go(func() { messages[i] = projectCaptureNotice(in, p, now) })
 	}
 	launches.Wait()

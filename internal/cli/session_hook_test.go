@@ -122,6 +122,34 @@ func TestHookModelContextPreservesExactOutput(t *testing.T) {
 	}
 }
 
+func TestSessionStartReportsDuplicateProjectOnce(t *testing.T) {
+	home := sessionTestEnv(t)
+	first := projectEntry{Server: defaultServer, Namespace: "org/p", Path: t.TempDir()}
+	duplicate := first
+	duplicate.Description = "An alternate description"
+	other := projectEntry{Server: defaultServer, Namespace: "org/other", Path: t.TempDir()}
+	writeHookFixture(t, filepath.Join(home, ".config/kioku/projects.json"), projectsFile{
+		Projects: []projectEntry{first, duplicate, other},
+	})
+	rows := []queueRow{{"2026-11-29", "https://example.com/source", 2, queueFailed, "fixture"}}
+	for _, project := range []projectEntry{first, other} {
+		a := &App{Dir: project.Path}
+		if err := os.MkdirAll(a.metadataDir(), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(a.queuePath(), formatQueue(rows), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	now := time.Now()
+	in := sessionHookInput{Event: "SessionStart"}
+	want := projectCaptureNotice(in, first, now) + "\n" + projectCaptureNotice(in, other, now)
+	if got := sessionStartCapture(in, now); got != want {
+		t.Errorf("sessionStartCapture = %q, want %q", got, want)
+	}
+}
+
 func TestSessionStartIgnoresBlockedCaptureLog(t *testing.T) {
 	home := projectRunHome(t)
 	a := projectEntryApp(t)

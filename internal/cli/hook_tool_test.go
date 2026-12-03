@@ -55,6 +55,8 @@ func TestHookToolSources(t *testing.T) {
 		{"mcp__claude_ai_Notion__notion-fetch", `{"id":"test","a":{"y":2,"a":1}}`, `"not saved"`, `tool:{"input":{"a":{"a":1,"y":2},"id":"test"},"tool":"mcp__claude_ai_Notion__notion-fetch"}`},
 		{"mcp__slack__slack_send_message", `{"channel":"chat"}`, "", ""},
 		{"mcp__plugin_kioku_kioku__wiki_read", `{}`, "", ""},
+		{"mcp__claude_ai_Kioku__wiki_read", `{"project":"org/project"}`, "", ""},
+		{"mcp__claude_ai_Kioku__view_read", `{"project":"org/project","view":"map"}`, "", ""},
 	} {
 		in := hookToolEvent{Name: tc.name, Cwd: cwd, Input: json.RawMessage(tc.input), Response: json.RawMessage(tc.output)}
 		if got := toolHookSource(t.Context(), in); got != tc.want {

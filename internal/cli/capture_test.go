@@ -362,6 +362,8 @@ func TestCaptureRun(t *testing.T) {
 		if !slices.Contains(args, "--plugin-dir") || !slices.Contains(args, root) ||
 			!slices.Contains(args, "mcp__linear__*") || slices.Contains(args, "mcp__linear__get_issue") ||
 			!strings.Contains(args[len(args)-1], "modifiedTime") ||
+			!strings.Contains(args[len(args)-1], dir+"/artifact-001") ||
+			strings.Contains(args[len(args)-1], "Do not pass out_dir") ||
 			strings.Contains(args[len(args)-1], "capture unlock") {
 			t.Fatal(args)
 		}

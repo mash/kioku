@@ -296,7 +296,7 @@ func TestSessionSelectionPreservesOnlySameProjectPull(t *testing.T) {
 	a.Config.Namespace = "org/other"
 	a.recordSession(sessionPullNone)
 	s = mustSession(t)
-	if s.LastPullResult != sessionPullNone || !s.LastPullAt.IsZero() {
+	if s.Namespace != "org/p" || s.LastPullResult != sessionPullSuccess || !s.LastPullAt.Equal(before) {
 		t.Fatal(s)
 	}
 }

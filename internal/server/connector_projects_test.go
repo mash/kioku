@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/mash/kioku/internal/auth"
-	"github.com/mash/kioku/internal/model"
 	"github.com/mash/kioku/internal/store"
 )
 
@@ -210,7 +209,7 @@ func TestConnectorToolsSeeOnlyGrantedProjects(t *testing.T) {
 	shared := consentProject(t, f, owner, "shared")
 	joinConsentProject(t, f, shared.ID, owner, human)
 	deleting := consentProject(t, f, human, "deleting")
-	if status := f.request("POST", "/api/projects/"+shared.ID+"/put", owner, model.PutRequest{File: &model.FileInput{Name: "secret.md", Content: testSourceContent(testSourceURL("secret.md", "ungranted text"), "ungranted text")}}, nil); status != 202 {
+	if status := postDelta(t, f, owner, shared.ID, "private", "", "one", "ungranted text"); status != 202 {
 		t.Fatal("prepare ungranted source", status)
 	}
 	if err := f.stateStore.Write(context.Background(), func(st *store.Queries) error {
@@ -244,7 +243,7 @@ func TestConnectorToolsSeeOnlyGrantedProjects(t *testing.T) {
 		}{
 			{"wiki_read", map[string]any{"project": namespace}},
 			{"wiki_search", map[string]any{"project": namespace, "query": "ungranted"}},
-			{"source_put", map[string]any{"project": namespace, "name": "record.md", "content": "text"}},
+
 			{"cli_login_code", map[string]any{"project": namespace}},
 		} {
 			if msg := connectorTool(t, f, access, tc.name, tc.args, nil); msg != "project not found" {

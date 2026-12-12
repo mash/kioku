@@ -1,67 +1,30 @@
-# Project storage, inbox and generation
+# Session intake and Wiki generation
 
-`kiokud` is one Go process: HTTP API, one generation worker, and reconciliation/maintenance. Only one server may write a deployment. Its SQLite process lock is local to the host; fence the old server before starting a replacement against the same object storage.
+One kiokud process owns the deployment. Fence the old process before starting a replacement against the same object storage.
 
-## SQLite and project storage
+## Cutover
 
-SQLite stores accounts, encrypted login credentials, organizations, membership, invitations, delegated credentials and project configuration/bucket/root. Project content lives in the selected object storage. The store joins configuration with an in-memory view of that content.
+1. Stop old clients. Drain the old inbox and jobs with the old server. Stop the server and back up SQLite, the encryption key and object storage together.
+2. Run `kiokud -prepare-session-wiki` offline with the deployment's data and storage settings. It refuses pending work, assigns stable source names, updates Wiki links and schedules analysis. Resolve any invalid sources before retrying. Test with an isolated copy first.
+3. Start the new server and update the CLI and plugins together. Verify the source links, pending analysis, generation and pull. On rollback stop the server and restore the matching data and binaries together. Never delete existing project content to perform this upgrade.
 
-```text
-projects/<project-id>/
-  .kioku/inbox/<id>.md       # verbatim submitted body, temporary until consumed/GC
-  wiki/index.md
-  wiki/log.md
-  wiki/source-<slug>.md
-  wiki/*.md
-  .kioku/state.json
-  .kioku/jobs/<job-id>.json
-  .kioku/audit/<event-id>.json
-```
+## Session intake
 
-Content schema 2 stores inbox metadata, job state, scheduling deadlines and current wiki metadata. Each inbox item has an ID, source_url, optional remove flag, submitter and optional run ID. Items with remove true have no body. The server writes submitted bodies before committing the inbox state; a crash in between leaves an unreferenced object for GC. The state contains no provider tokens. Recent job/audit indexes are bounded to 256 entries; unfinished jobs and pending cleanup remain indexed. Archived generation jobs remain queryable through the authorized API.
+Claude Code uses SessionStart, UserPromptSubmit and Stop. Codex uses SessionStart and Stop. Only the parent Stop synchronously checks the cursor and sends new text. The selected project determines access for **all** inputs, including earlier conversation and tool output. Use `kioku session disable` before sensitive work, then start a new session to re-enable or switch projects. It cannot retract accepted input. Filters for credentials, binaries and self-references are best effort.
 
-Updates confined to content do not write SQLite. Changes spanning configuration and content use a configuration-only SQLite redo intent referring to external content transaction objects. Recovery completes that intent before serving. A failed/ambiguous storage commit fails closed until restart; missing or corrupt project state is never replaced by an empty wiki.
+For a signed-in member or a project write credential, GET `/api/projects/{org}/{slug}/sessions/{sid}/cursor` returns `last_message_uuid`. POST `.../sessions/{sid}/append` takes gzipped JSON with `base`, `last_message_uuid`, optional speech `context` and new `events`. The server stores an immutable temporary object and commits its reference, cursor, submitter and schedule together. A repeated tail is a no-op. A stale base returns 409. A session is bound to the same project and user. No MCP tool submits content.
 
-## Put and inbox
-
-POST `/api/projects/{organization}/{project}/put` accepts one file or one removal:
-
-```json
-{"file":{"name":"doc.md","content":"---\nsource_url: https://example.com/doc\nupdated_at: 2026-11-07T18:00:00+09:00\n---\nDocument text"}}
-{"remove":true,"source_url":"https://example.com/doc"}
-```
-
-A file creates an item without the remove flag. A removal creates an item with `remove: true`. Acceptance does not create a job.
-
-Every submitted file must start with YAML frontmatter delimited by complete `---` lines. Empty mappings and duplicate keys are rejected. A file must have `source_url` set to an HTTPS identity, or to `kioku:local` to request a local key. HTTPS submissions and HTTP local submissions must include an RFC 3339 `updated_at` with an explicit offset. HTTPS sources use the origin's update time or the fetch time if update metadata is absent. HTTP local submissions preserve the sent timestamp. MCP local submissions ignore that field and use server receipt time.
-
-The server builds the local key as `kioku:local/<64 lowercase hex>` from the SHA-256 of the exact bytes after the frontmatter. CRLF and LF are distinct. The body cannot be blank and the server replaces the marker before storing the file. Full keys are valid only for removals, which also accept HTTPS identities. The server returns HTTP 202 with `{"source_url":"<local key>"}` for local put and `{}` for HTTPS put or removal. MCP returns the same JSON result.
-
-File provenance comes only from frontmatter. A top-level `source_url` is for removals. Submitted text cannot override the server-owned remove flag. The server does not retrieve URLs or verify the source of the text.
-
-`kioku put PATH...` checks all files before sending HTTPS sources one by one and prints `accepted NAME` for each. `kioku put file:///PATH` sends one local file with its mtime and prints `accepted KEY` without changing the file. The Claude Code PostToolUse hook registers capture sources in the queue. `kioku delete SOURCE` removes the matching queued source and sends a removal if the input is an HTTPS identity or local key. Intake does not start a runner directly.
-
-`GET /api/projects` includes inbox_count and an inbox list (source_url and remove true only for removals) in each project entry. The list includes pinned items. Empty inboxes return 0 and []. `kioku status` prints these fields plus the local queue and capture state. If the server is unreachable, it still prints local state and `server_error`. Pull and the MCP Wiki tools read published Wiki pages.
-
-Each put request is at most 1 MiB including JSON overhead (413 on excess). Each project has at most 200 inbox items, including pinned items (429 on excess). A new put replaces waiting items with the same exact source_url, including a removal canceling a submitted body. Pinned items stay in their current run; new submissions wait for a later run. Replaced/consumed bodies are unreferenced and GC may delete them. No source history or intake journal is retained outside the published wiki.
-
-## One current wiki
-
-Generation atomically pins all eligible waiting items to one run before reading bodies. The input tar contains JOB.md, WIKI.md, inbox/<id>.md with server-owned outer YAML and submitted bodies (local markers already replaced by their keys), and the entire existing wiki/. JOB.md contains the job ID and project namespace. Exec also receives the input and output URLs in JOB.md. WIKI.md contains the Wiki View's saved prompt verbatim, or the default Wiki prompt when none is saved. The runner follows it when choosing, splitting and structuring pages and wiki/index.md; conflicting system rules take precedence. Instructions and output rules are in the system prompt. The outer YAML contains source_url, submitter and remove true only for removals. The runner copies updated_at from the submitted file frontmatter inside the item body into the source page YAML frontmatter and uses source times to date facts. Nested frontmatter remains source content; only the outer YAML controls the remove flag. No provider tokens enter this tar. Expanded input, including WIKI.md, is limited to 256 MiB.
-
-The runner uses the remove flag to process submitted bodies and removal requests, edits source pages and organizes other pages according to WIKI.md, and returns the complete wiki/*.md set. Existing sources are identified by exact frontmatter source_url and keep their filenames. New slug collisions use -2, -3, etc. The index omits source pages; log.md records changes, newest first, up to 100 entries. The prompt requires these content rules and forbids tokens and signed URL secrets in log.md.
-
-At output PUT, the server checks archive paths/types, duplicates, UTF-8, index.md, compressed/expanded size and source invariants: (a) source_url is a nonempty YAML string, (b) source URLs are unique, (c) removed URLs are absent, (d) old sources survive unless removed, (e) every item without remove true has a source page. A 400 response contains a problems list and permits repair/re-upload. No per-page byte limit or page-count limit remains. Finalization checks the accepted output hash, reads its pages without repeating the validator and derives maps from their links. It does not synthesize or rewrite source pages.
-
-There is one current Wiki tree. Publication replaces it atomically in one catalog transaction. File hashes avoid unchanged writes and omitted files are deleted. Publication rechecks membership and the requesting agent's validity. Inbox items are consumed only in the successful final state update; new items arriving during the run stay waiting. Failure releases pinned items, except when a newer waiting item has already superseded the same URL.
-
-The Wiki limit is 64 MiB and measures published Wiki bytes in `Revision.StoredBytes`. Publication may exceed it. While over limit, file puts return 413, removal puts remain allowed, and generation pins only removals. Without removals, the Wiki stage makes no model call. Compressed and expanded Wiki output archives each have a hard limit of 128 MiB (400).
+The Stop hook allows about 10 seconds, 32 MiB compressed and 256 MiB expanded. Failed sends are silent. A later Stop reads from the last acknowledged ID. A permanently oversized delta blocks subsequent uploads. Missing transcript data, unavailable persisted results and a final turn without a Stop can be lost. There is no local retry queue.
 
 ## Scheduling and freshness
 
-The debounce period of 10 seconds restarts at each saved put. When it ends and no job is queued or running, kiokud queues an automatic generation for waiting inbox items. kiokud does not retry a failed automatic generation.
+Each accepted delta resets the project's automatic generation time to 12 hours later. Continuous work can postpone it indefinitely. `kioku generate --wait` starts immediately and pulls on success. `--rewrite` regenerates analysis while preserving sources. Check `kioku status` for pending input and analysis. Input received during generation waits for the next run.
 
-`kioku generate` requests a run; `generate --wait` waits and pulls. An empty inbox completes unchanged without starting a model. Missing runner configuration fails a generation job, including an empty one. `job wait ID` pulls a completed generation; Run `kioku generate --wait` again after a failure. The new job pins the items waiting when it starts. There is no full/incremental mode, fingerprint, source version or intake dependency list. Status reports inbox items and wiki_updated_at.
+1. Pin waiting deltas and group by session. Each extraction gets `JOB.md`, `session.jsonl` and its existing session source, if any. `KIOKU_EXTRACTION_MODEL` defaults to `claude-haiku-4-5`. The agent returns only changed sources. A valid empty archive consumes the input. Source publication and release of those input references commit together. Unreferenced objects are garbage collected separately. Provider cleanup can lag.
+2. Session facts use `source-session-{hash}.md`. Documents use `source-{slug}-{hash}.md` with the first 16 hex digits of SHA-256 of their exact URL or local key. Equal update timestamps do not create new pages. A more recent fetch wins, including partial text. Successful sources are immediately readable. Failed sessions wait for a later generation. After three failures the server drops that input without rewinding the cursor.
+3. Analysis reads the published Wiki, `changed-sources.txt` and `WIKI.md`. It returns index, overview, log and analysis pages. On failure the previous analysis and Views remain visible. Successful extractions need no replay. Automatic generation skips analysis and Views when nothing changed.
+
+Expanded agent inputs are limited to 256 MiB. Output archives have separate 128 MiB compressed and expanded limits. Above 64 MiB of published Wiki, new session intake stops and pending session inputs are discarded. Published pages remain readable. A source tree above the limit requires operator attention.
 
 ## Generation runner type
 
@@ -71,11 +34,11 @@ Generation uses the operator's runner configuration. Personal generation keys re
 
 Each attempt persists its ID, pinned inbox, phase, budget and deadline before it creates external resources. Managed attempts also persist their provider, transport, and resource IDs. Exec persists its job token identity. Recovery uses the saved provider and attempt metadata.
 
-Project generation gives the Wiki the full requested budget first, then generates the project's other Views in creation order: oldest `created_at` first, ties by `view_id` in string order. Views without `created_at` follow those with it, in slug order. Web and MCP lists use the same order; the Wiki View uses the project's creation time and comes first. After each attempt the server subtracts its reported cost from the remaining budget. If the runner cannot report a settled cost, that attempt leaves the remaining allowance unchanged.
+Extraction, analysis and Views share the requested budget (default $10) in that order. Each settled cost reduces the remaining amount. Unknown cost does not reduce it, so this is not a hard spending cap. Below $0.50 no new stage starts. Unstarted extractions remain pending. Views run oldest first, with ties by ID.
 
 The Wiki and each other View run in separate runner sessions under one project generation job. Each non-Wiki View session receives the complete Wiki and its saved prompt in `VIEW.md`. It returns a gzip-compressed tar archive with `index.html` at the root and optional images and CSS under `assets/`, plus optional `summary.md` and `data.json`. Kioku validates those files before writing the View ZIP.
 
-The Wiki View has reserved slug `wiki` and default title `Wiki`. Owners can edit its title and prompt through the View settings and API. Saving settings does not regenerate the Wiki; the prompt applies when a later generation builds the Wiki runner's input archive. An empty inbox does not start the Wiki runner or read its prompt. POST `/api/projects/{organization}/{project}/views` rejects explicit slug `wiki` with 409 and `view slug is already in use`, even without saved Wiki settings. Omitting the slug with title `Wiki` assigns `view-<hash>`. DELETE of the Wiki View returns 409 and `the wiki view cannot be deleted` after authorization checks.
+The Wiki View has reserved slug `wiki` and default title `Wiki`. Owners can edit its title and prompt through the View settings and API. Saving settings does not regenerate the Wiki; the prompt applies when a later generation builds the Wiki runner's input archive. The saved prompt applies only to analysis. POST `/api/projects/{organization}/{project}/views` rejects explicit slug `wiki` with 409 and `view slug is already in use`, even without saved Wiki settings. Omitting the slug with title `Wiki` assigns `view-<hash>`. DELETE of the Wiki View returns 409 and `the wiki view cannot be deleted` after authorization checks.
 
 GET and PATCH responses for the Wiki View derive `status` from the published Wiki: `completed` when a Wiki exists; otherwise `pending`. Only `completed` responses include `generated_at`, using `wiki_updated_at`. `wiki_updated_since_run` is null; `error`, `job_id` and `wiki_snapshot_id` are omitted. The Wiki View outputs `wiki/*.md` and has no bundle. MCP `view_list` includes it first and returns no prompts for any View. `view_read` with `view:"wiki"` returns the tool error `the wiki view has no bundle; read it with wiki_read or wiki_search`. Its Web page shows status, update time and a link to the Wiki body instead of an HTML preview.
 
@@ -89,7 +52,7 @@ The default Wiki prompt is UTF-8 text with a leading BOM removed, no frontmatter
 
 Startup logs record `file` and `sha256` for all four files, including `wiki-agent.default-prompt.md`, without exposing content. The system prompt uses deployment variables only; per-job variables are confined to the user template. `JOB.md` is not customizable. MCP descriptions and optional `instructions` are served to clients, not to the generation agent; no `listChanged` notification is sent.
 
-All Wiki runners receive this fixed paragraph immediately after the rendered system:
+Analysis runners receive this fixed paragraph immediately after the rendered system:
 
 > WIKI.md in the input holds the project owner's instructions for organizing this wiki. Follow them when you choose, split and structure pages and wiki/index.md. When they conflict with the rules above, follow the rules above.
 
@@ -132,7 +95,7 @@ For a missing run handle, `Inspect` searches by job and attempt metadata and sav
 
 Completed/failed jobs retain a cleanup marker and remain in the hot index until resource cleanup and tar removal finish. A late-discovered running run is stopped before cleanup. Each generation has a new job and attempt ID. Discovery matches both IDs, so a previous generation cannot supply its run or cost. Stop confirmation and publication can take until the next pass (up to 30 seconds).
 
-Project deletion interrupts active sessions, records known usage, revokes credentials and removes temporary archives before deleting job records. If reconciliation has not confirmed stop/cleanup, deletion returns 503 and preserves the data needed to retry. URL removal instead queues an item with remove true and does not cancel a running generation. New puts remain independent of a running agent. 20 bounds queued jobs per project; the separate inbox limit is 200.
+Project deletion interrupts active sessions, records known usage, revokes credentials and removes temporary archives before deleting job records. If reconciliation has not confirmed stop/cleanup, deletion returns 503 and preserves the data needed to retry. New session input remains separate from the running generation.
 
 Finishing a generation and recording its provider cost use the control/content redo protocol; page writes may already be visible before completion. Hourly maintenance prunes expired sessions, invites and old history, and removes unreferenced inbox bodies. The server validates returned archives and never executes their contents.
 
@@ -206,9 +169,3 @@ kiokud has no backup command. Continuous replication of `catalog.sqlite`, such a
 Credential provisioning and restore drills are operator work outside this repository. Keep the application encryption key and backup recovery credentials separately. If `KIOKU_ENCRYPTION_KEY` is unset, the server creates `DATA/encryption.key` (0600) once and reuses it; this file is not included in SQLite backups and must be backed up and restored separately. An explicit environment key takes precedence and is not copied to disk. Restore SQLite with the same S3 endpoint/access and stored project bucket mapping; the newest project content/checkpoints load from S3, not the older backup. Old working cache files can be discarded. In local-development mode without S3, `DATA/objects/` is the durable content store and must be preserved separately. Account recovery still has the configuration backup's recovery point.
 
 SQLite backups do not restore old wiki page contents. Published source pages and any independent object-store backup policy are separate. There is no cross-project content snapshot or page-history restore promise.
-
-## Legacy project content
-
-Content schema 1 cannot be served by this version. The operator must stop kiokud and manually delete old project content before starting the new version. Upgrade the server, CLI and plugin together, then ask users to put their sources again.
-
-See [implementation decisions and test coverage](INBOX_IMPLEMENTATION.md) for the explicit interpretations and remaining live verification.

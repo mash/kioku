@@ -1,6 +1,6 @@
 tools:
   cli_login_code:
-    description: "Get a one-time code for `kioku agent login CODE`. The code expires in 60 seconds and works once. Run the returned command right away in the selected project directory with KIOKU_SERVER set. Never echo or store the code elsewhere."
+    description: "Default role is write for session uploads. For reference only request read. Get a one-time code for `kioku agent login CODE`. The code expires in 60 seconds and works once. Run the returned command right away in the selected project directory with KIOKU_SERVER set. Never echo or store the code elsewhere."
     properties:
       project:
         description: "organization/project"
@@ -13,13 +13,6 @@ tools:
     properties:
       query:
         description: "1-200 bytes after trimming whitespace"
-  source_put:
-    description: "Submit Markdown with source_url and updated_at frontmatter, or remove=true with source_url. Limit: 1 MiB. Generation runs later."
-    properties:
-      content:
-        description: "Markdown with top YAML frontmatter. For HTTPS documents, include source_url and updated_at (RFC 3339 with an explicit offset). For local documents, use source_url: kioku:local. The server uses receipt time for updated_at and returns the assigned key."
-      source_url:
-        description: "HTTPS URL or kioku:local/… key to remove; only with remove=true."
   view_list:
     description: "List the Views of a Kioku project shared with this connector. Use a View's slug with view_read. The View with slug wiki is the project Wiki; read its pages with wiki_read and wiki_search."
   view_read:

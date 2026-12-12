@@ -36,6 +36,7 @@ func main() {
 	}
 }
 func run() error {
+	prepareSessions := flag.Bool("prepare-session-wiki", false, "rename existing sources and update Wiki links, then exit")
 	addr := flag.String("addr", env("KIOKU_ADDR", "127.0.0.1:8080"), "listen address")
 	storage := flag.String("storage", env("KIOKU_STORAGE", string(blob.BackendLocal)), "object storage backend: local or s3")
 	dir := flag.String("data", env("KIOKU_DATA", "./data"), "persistent metadata directory")
@@ -117,12 +118,16 @@ func run() error {
 		Prompts:                    rendered,
 		TrustedProxy:               trustedNetwork,
 		AnthropicWebhookSigningKey: os.Getenv("ANTHROPIC_WEBHOOK_SIGNING_KEY"),
-		GenerateDebounce:           10 * time.Second,
+		ExtractionModel:            os.Getenv("KIOKU_EXTRACTION_MODEL"),
+		GenerateDebounce:           12 * time.Hour,
 		BaseURL:                    base,
 		Providers:                  providers,
 		SignupAllowlist:            signupAllowlist,
 		MetricsToken:               os.Getenv("KIOKU_METRICS_TOKEN"),
 	}, stateStore, objects, cipher)
+	if *prepareSessions {
+		return app.PrepareSessionWiki(ctx)
+	}
 	set, err := runners.Load(runners.Config{
 		Prompts:         rendered,
 		Type:            selection,

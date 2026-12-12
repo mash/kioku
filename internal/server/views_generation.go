@@ -14,10 +14,13 @@ import (
 var viewRunnerSystem = prompts.ViewSystem + "\n\n" + viewoutput.Rules()
 
 func viewRunnerMessage(input, output string, offline bool) string {
+	return stageRunnerMessage(input, output, offline, "VIEW.md and the Wiki")
+}
+func stageRunnerMessage(input, output string, offline bool, contents string) string {
 	if offline {
-		return fmt.Sprintf("Read VIEW.md and the Wiki from the mounted archive at %s. Create the output directory if needed and write the finished archive at %s before stopping.", input, output)
+		return fmt.Sprintf("Read %s from the mounted archive at %s. Create the output directory if needed and write the finished archive at %s before stopping.", contents, input, output)
 	}
-	return fmt.Sprintf("Use GET %s to download the job archive. Use PUT %s with Content-Type: application/gzip to submit the finished archive. Send Authorization: Bearer $KIOKU_JOB_TOKEN and Kioku-Client-Version: %s on both requests. Read the Wiki and VIEW.md from the input. On output validation HTTP 400, correct the reported issues and submit again. Finish after HTTP 200.", input, output, buildinfo.Version)
+	return fmt.Sprintf("Use GET %s to download the job archive. Use PUT %s with Content-Type: application/gzip to submit the finished archive. Send Authorization: Bearer $KIOKU_JOB_TOKEN and Kioku-Client-Version: %s on both requests. Read %s from the input. On output validation HTTP 400, correct the reported issues and submit again. Finish after HTTP 200.", input, output, buildinfo.Version, contents)
 }
 
 func remainingViewBudget(budget int64, cost *int64) int64 {

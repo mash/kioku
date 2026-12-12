@@ -11,7 +11,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/mash/kioku/internal/auth"
-	"github.com/mash/kioku/internal/model"
 	"github.com/mash/kioku/internal/store"
 )
 
@@ -79,10 +78,7 @@ func TestConnectorWikiReadAndSearch(t *testing.T) {
 	}
 	content := "MixedCaseNeedle\n" + strings.Repeat("界", 12000) + "\n" + strings.Repeat("FloodNeedle\n", 55) + "ẞ" + strings.Repeat("x", 300) + "DeepNeedle" + "Ⱥ" + strings.Repeat("y", 300)
 	base := "/api/projects/" + project.ID
-	if code := f.request("POST", base+"/put", human, model.PutRequest{File: &model.FileInput{Name: "evidence.md", Content: testSourceContent(testSourceURL("evidence.md", content), content)}}, nil); code != 202 {
-		t.Fatal("put source", code)
-	}
-	put := waitingInboxItem(t, f, project.ID, testSourceURL("evidence.md", content))
+	put := putFile(t, f, human, project.ID, "evidence.md", content)
 	f.wait(project.ID, human, f.generate(project.ID, human, false).ID)
 	snapshot := f.readWiki(base, human)
 	var projects struct {
@@ -167,7 +163,7 @@ func TestConnectorWikiArgumentsAndMembership(t *testing.T) {
 	outsider := f.login("outsider@example.com")
 	outsiderProject := securityProject(t, f, outsider)
 	otherAccess := connectorAccessToken(t, f, outsider, outsiderProject.ID)
-	for _, name := range []string{"wiki_read", "wiki_search", "source_put"} {
+	for _, name := range []string{"wiki_read", "wiki_search"} {
 		for _, namespace := range []string{project.Namespace, "unknown/project"} {
 			args := map[string]any{"project": namespace}
 			if name == "wiki_search" {
@@ -222,144 +218,6 @@ func TestConnectorWikiArgumentsAndMembership(t *testing.T) {
 	})
 	if msg := connectorTool(t, f, access, "projects_list", nil, &projects); msg != "" || len(projects.Projects) != 0 {
 		t.Fatal("deleting project listed", msg, projects)
-	}
-}
-
-func TestConnectorSourcePutForOwnerAndMember(t *testing.T) {
-	t.Parallel()
-	for _, role := range []string{"owner", "member"} {
-		t.Run(role, func(t *testing.T) {
-			f := setupWithWorker(t, true)
-			human := f.login("owner@example.com")
-			project := securityProject(t, f, human)
-			base := "/api/projects/" + project.ID
-			if code := f.request("POST", base+"/put", human, model.PutRequest{File: &model.FileInput{Name: "initial.md", Content: testSourceContent(testSourceURL("initial.md", "Initial evidence"), "Initial evidence")}}, nil); code != 202 {
-				t.Fatal("initial put", code)
-			}
-			f.wait(project.ID, human, f.generate(project.ID, human, false).ID)
-			caller := human
-			if role == "member" {
-				caller = f.login("member@example.com")
-				var invite struct {
-					URL string `json:"url"`
-				}
-				if code := f.request("POST", base+"/invites", human, map[string]string{"email": "member@example.com"}, &invite); code != 201 {
-					t.Fatal("invite", code)
-				}
-				if code := f.request("POST", "/api/join", caller, map[string]string{"token": invite.URL}, nil); code != 200 {
-					t.Fatal("join", code)
-				}
-			}
-			access := connectorAccessToken(t, f, caller, project.ID)
-			var projects struct {
-				Projects []struct{ Namespace, Role string } `json:"projects"`
-			}
-			if msg := connectorTool(t, f, access, "projects_list", nil, &projects); msg != "" || len(projects.Projects) != 1 || projects.Projects[0].Role != role || projects.Projects[0].Namespace != project.Namespace {
-				t.Fatal("project role", msg, projects)
-			}
-			var read connectorReadResult
-			if msg := connectorTool(t, f, access, "wiki_read", map[string]any{"project": project.Namespace}, &read); msg != "" || read.Content == "" {
-				t.Fatal("member read", msg)
-			}
-			var before fixtureProject
-			var jobsBefore int
-			if err := f.stateStore.Read(context.Background(), func(st *store.Queries) error {
-				before = fixtureProjectsGet(t, st, project.ID)
-				jobsBefore = len(fixtureJobsList(t, st, project.ID))
-				return nil
-			}); err != nil {
-				t.Fatal(err)
-			}
-			var result map[string]any
-			content := testSourceContent("https://example.com/record", "A new shared record")
-			args := map[string]any{"project": project.Namespace, "name": "record.md", "content": content}
-			if msg := connectorTool(t, f, access, "source_put", args, &result); msg != "" || len(result) != 0 {
-				t.Fatal(msg, result)
-			}
-			item := waitingInboxItem(t, f, project.ID, "https://example.com/record")
-			if item.Remove {
-				t.Fatal("stored status", item)
-			}
-			var submitter string
-			if err := f.stateStore.Read(context.Background(), func(st *store.Queries) error {
-				submitter = fixtureInboxGet(t, st, item.ID).Submitter
-				if fixtureProjectsGet(t, st, project.ID).Revision != before.Revision || len(fixtureJobsList(t, st, project.ID)) != jobsBefore || submitter != fixtureSessionsGet(t, st, auth.Hash(caller)).UserID {
-					t.Error("inbox acceptance changed generation or submitter")
-				}
-				return nil
-			}); err != nil {
-				t.Fatal(err)
-			}
-			var audit []model.Audit
-			if code := f.request("GET", base+"/audit", human, nil, &audit); code != 200 {
-				t.Fatal("audit", code)
-			}
-			count := 0
-			for _, record := range audit {
-				if record.Detail == "mcp source_put" {
-					count++
-					if record.ProjectID != "" || record.UserID != submitter || record.Action != "POST" {
-						t.Fatal("audit metadata", record)
-					}
-				}
-			}
-			if count != 1 {
-				t.Fatal("audit count", count)
-			}
-		})
-	}
-}
-
-func TestConnectorSourcePutValidation(t *testing.T) {
-	t.Parallel()
-	f := setupWithWorker(t, false)
-	human := f.login("owner@example.com")
-	project := securityProject(t, f, human)
-	access := connectorAccessToken(t, f, human, project.ID)
-	for _, tc := range []struct {
-		args    map[string]any
-		message string
-	}{
-		{map[string]any{"project": project.Namespace, "url": "https://example.com"}, "unknown tool or invalid arguments"},
-		{map[string]any{"project": project.Namespace, "name": "record.pdf", "content": "text"}, "unsupported file extension; use text, Markdown, HTML or code"},
-		{map[string]any{"project": project.Namespace, "name": "record.md"}, "unknown tool or invalid arguments"},
-		{map[string]any{"project": project.Namespace, "name": "record.md", "content": "Evidence"}, "frontmatter missing or invalid: require a top YAML mapping with unique keys"},
-		{map[string]any{"project": project.Namespace, "name": "record.md", "content": ""}, "source is empty"},
-		{map[string]any{"project": project.Namespace, "name": "record.md", "content": "text", "url": "https://example.com"}, "unknown tool or invalid arguments"},
-	} {
-		if msg := connectorTool(t, f, access, "source_put", tc.args, nil); msg != tc.message {
-			t.Fatal("source validation", msg)
-		}
-	}
-	if err := f.stateStore.Read(context.Background(), func(st *store.Queries) error {
-		if len(fixtureJobsList(t, st, project.ID)) != 0 || len(fixtureInboxList(t, st, project.ID)) != 0 || len(fixtureAuditList(t, st, project.ID)) != 0 {
-			t.Error("rejected source changed state")
-		}
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestSourcePutSetsDeadline(t *testing.T) {
-	t.Parallel()
-	f, human, p, _ := managedFixture(t)
-	f.s.Config.GenerateDebounce = 10 * time.Second
-	access := connectorAccessToken(t, f, human, p.ID)
-	for _, args := range []map[string]any{
-		{"project": p.Namespace, "name": "record.md", "content": testSourceContent("https://example.com/record", "Body")},
-		{"project": p.Namespace, "source_url": "https://example.com/record", "remove": true},
-	} {
-		before := time.Now().UTC().Truncate(time.Millisecond)
-		var result map[string]any
-		if msg := connectorTool(t, f, access, "source_put", args, &result); msg != "" || len(result) != 0 {
-			t.Fatal(msg, result)
-		}
-		st := f
-		deadline := fixtureProjectsGet(t, st, p.ID).NextGenerateAt
-		if deadline.Before(before.Add(10*time.Second)) || deadline.After(time.Now().UTC().Add(10*time.Second)) || len(fixtureJobsList(t, st, p.ID)) != 0 {
-			t.Fatal(deadline, fixtureJobsList(t, st, p.ID))
-		}
 	}
 }
 

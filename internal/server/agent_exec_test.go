@@ -46,7 +46,7 @@ func TestExecRunnerHelper(t *testing.T) {
 		}
 	default:
 		rendered, err := prompts.Load(prompts.Variables{ClientVersion: MinimumClientVersion, MaxOutputBytes: 128 << 20}, MCPToolNames())
-		if err != nil || in.Prompt != rendered.System()+wikiLanguage {
+		if err != nil || in.Prompt != rendered.System()+wikiLanguage && in.Prompt != rendered.System()+wikiLanguage+"\n\n"+prompts.WikiRewrite {
 			os.Exit(96)
 		}
 	}

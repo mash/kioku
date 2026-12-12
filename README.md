@@ -1,13 +1,15 @@
 # Kioku
 
-Kioku turns a team's source documents into a shared project wiki. The user's Claude fetches each source and sends Markdown following the [capture rules](plugin/skills/kioku/references/capture.md). The server stores the text as an inbox item and runs an agent to update the wiki. Published source pages keep the evidence; successful publication consumes the inbox items. Members pull the wiki to a local directory, or read it in the browser and through the Claude connector. For HTTPS sources, the client asserts provenance. For local files without an original URL, the server derives a key from the body alone.
+Kioku builds a shared project Wiki from Claude Code and Codex session text. The parent Stop hook uploads filtered changes to the selected project. After 12 hours without new input, Kioku extracts sources per session, analyzes changed sources together, then refreshes HTML Views. Members can pull the Wiki or read it through the browser or MCP.
+
+**Sharing** applies to the whole project. The first upload includes the available conversation and tool text. Before opening sensitive material, run `kioku session disable`. It stops future uploads in this session. It cannot revoke previous receipts.
 
 The repository has three parts:
 
 | Part | Path | Role |
 | --- | --- | --- |
 | Server `kiokud` | `cmd/kiokud`, `internal/` | Stores inbox items, runs wiki generation, serves the web viewer, the API and the MCP connector |
-| CLI `kioku` | `cmd/kioku`, `internal/cli` | Logs in, puts sources, selects a project directory and pulls its wiki |
+| CLI `kioku` | `cmd/kioku`, `internal/cli` | Logs in, uploads session changes, selects a project directory and pulls its wiki |
 | Claude plugin | [`plugin/`](plugin/README.md) | Skill and hooks for Claude Code, Claude Desktop, Cowork and claude.ai chat |
 
 Prompts are kept in [`prompts/`](prompts/): the wiki agent definition, generation
@@ -68,16 +70,16 @@ MIT. See [LICENSE](LICENSE).
 
 # 詳細
 
-チームが原資料を投入し、クラウドで Wiki を生成・共有する Go 製の CLI とサーバーです。
+Claude Code と Codex の会話・ツール結果をプロジェクトごとに整理します。
 
-```text
-メンバーの inbox / Google Docs / GitHub / 公開Artifacts・Sites
-                      ↓ put（1要求につき1項目）
-   inbox → 1回のエージェント実行（取得・編集）→ Wiki
-                      ↓ 変更ファイルを順次更新
-   プロジェクト専用領域（inbox・Wiki・ジョブ） + 管理用SQLite
-                      ↓ pull
-   <作業ディレクトリ>/wiki/
+```mermaid
+flowchart LR
+  A[親の Stop] --> B[差分を同期送信]
+  B -->|最終受理から12時間後または手動| C[セッションごとに抽出]
+  C --> D[原資料を公開]
+  D -->|未分析の変更あり| E[まとめて分析]
+  E --> F[Wiki 公開]
+  F --> G[View 更新]
 ```
 
 ## ローカル起動
@@ -110,38 +112,7 @@ export KIOKU_SERVER=http://127.0.0.1:8080
 ./bin/kioku -n "$NAMESPACE" project share invite bob@example.com
 ```
 
-原資料は、ユーザーの Claude が本文を取得して投入します。GitHub、Google Docs、公開 Web などは本文と原本 URL を渡します。公開 URL の無い Markdown も送れます。Kioku は資料取得用の資格情報を保持しません。具体例は[原資料](#原資料)を参照してください。
-
-例えば、GitHub にある Kioku の README を取り込み、Wiki を生成して開くには:
-
-```bash
-source_commit=$(gh api 'repos/mash/kioku/commits?path=README.md&per_page=1' --jq '.[0].sha')
-source_updated_at=$(gh api "repos/mash/kioku/commits/$source_commit" --jq '.commit.committer.date')
-{
-  printf '%s\n' '---' "source_url: https://github.com/mash/kioku/blob/$source_commit/README.md" "updated_at: $source_updated_at" '---'
-  gh api "repos/mash/kioku/contents/README.md?ref=$source_commit" -H "Accept: application/vnd.github.raw+json"
-} > /tmp/kioku-readme.md
-./bin/kioku -n "$NAMESPACE" put /tmp/kioku-readme.md
-./bin/kioku -n "$NAMESPACE" generate --wait
-./bin/kioku -n "$NAMESPACE" status
-./bin/kioku -n "$NAMESPACE" pull
-./bin/kioku -n "$NAMESPACE" open
-```
-
-プロジェクトのメンバーは、公開した source ページと Wiki を閲覧できます。投入時の追加フラグや個別の共有設定はありません。サーバーは投入した内容を設定したLLM事業者にも送信します。
-
-```bash
-kioku -n "$NAMESPACE" put ./payment-api-design.md  # Artifactから抽出し、capture.md の規則で準備した設計書
-kioku -n "$NAMESPACE" generate --wait         # Generate now and pull the wiki
-kioku -n "$NAMESPACE" job status <job-id>
-kioku -n "$NAMESPACE" job wait <job-id>
-kioku project join <invite-url>
-kioku project list
-kioku -n "$NAMESPACE" pull
-kioku -n "$NAMESPACE" project share remove bob@example.com
-```
-
-フラグは位置引数の前、グローバルフラグはコマンドの前に指定します。招待は7日間有効・一度限りです。メール指定の招待を受ける際は、そのログインセッションのGoogle／GitHubに現在の確認済みメールを問い合わせて照合します。古いセッションに本人確認情報がない場合や認可が期限切れの場合は、再ログインが必要です。メール送信はせず、招待URLを出力します。
+ログイン後、プラグインのあるセッション内で `kioku -n "$NAMESPACE" session select` を実行します。親の応答が終わると Stop が差分を送ります。受理状況は `kioku -n "$NAMESPACE" status` で、受理済みの入力の即時処理は `kioku -n "$NAMESPACE" generate --wait` で確認できます。
 
 ## Google / GitHubの設定
 
@@ -176,35 +147,12 @@ kioku whoami
 
 Google と GitHub は Kioku へのログインに使います。Google のスコープは `openid email profile`、GitHub は `read:user user:email` です。ログインは同じ端末のブラウザと loopback、state、PKCE を使います。サーバーはログイン用の資格情報を保持し、アカウント操作時の本人確認に使います。
 
-## 原資料
+## セッション収集
 
-### プロジェクトの資料アクセス方針
-
-ユーザーの Claude が自身のコネクターや CLI で資料を取得し、本文を送ります。Kioku は受け取った本文をプロジェクトのメンバーへ共有します。`source_url` はクライアントが申告する原本 URL かサーバーが作るローカルキーです。サーバーは本文がその URL から来たことや、投稿者の原本への閲覧権限を検証しません。[資料アクセス方針](docs/ACCOUNT_ADMIN.md#project-source-authorization-policy)を参照してください。
-
-### 1. 資料を送る
-
-| 入力 | 動作 |
-| --- | --- |
-| `kioku -n "$NAMESPACE" put PATH...` | ファイルやディレクトリを送る。各ファイルの YAML frontmatter にHTTPS の `source_url` と `updated_at` が必要。受付は `accepted NAME`。 |
-| `kioku -n "$NAMESPACE" put file:///tmp/notes.md` | 原本 URL のない Markdown 1 件を送る。送信用の `updated_at` にはファイルの更新時刻を使う。原本は変更しない。受付は `accepted KEY`。 |
-
-資料の共有範囲と[原資料の取得・検証規則](plugin/skills/kioku/references/capture.md)を確認してください。
-ローカルキーは `kioku:local/<64桁のSHA-256>` です。frontmatter を除く本文のバイト列だけから作り、改行は変換しません。本文が変わると別のキーになります。
-HTTP の成功は 202 です。ローカル資料の put だけ `{"source_url":"<ローカルキー>"}` を返し、HTTPS 資料と削除は `{}` を返します。MCP の `source_put` も同じ結果を返します。MCP でローカル資料を送る場合、frontmatter に `source_url: kioku:local` を書きます。サーバーは受信時刻を `updated_at` に使います。
-サーバーは URL を取得し直しません。利用者の frontmatter に `remove: true` があっても削除フラグは変わりません。最後の受付から約10秒後の自動生成を待つか、`generate --wait` で生成・公開・pull を待ちます。
-複数のパスを送る場合、CLI は先に全ファイルを検証してから1件ずつ送ります。途中の失敗は `accepted NAME` で受付済みと区別します。`put file:` の受付を確認できなければ、本文を変えずに同じコマンドで再試行できます。HTTPS URL の直接指定は受け付けません。
-
-### 2. 原資料を取り除く
-
-```bash
-kioku -n "$NAMESPACE" delete https://example.com/the-original-document
-kioku -n "$NAMESPACE" generate --wait
-```
-
-delete には取得元、原本 HTTPS URL、または完全なローカルキーを指定します。`tool:` の取得元は queue の行だけを、HTTPS URL は queue の行とサーバーの資料を対象にします。サーバーは `remove: true` の項目を保存し、CLI は成功した依頼ごとに `removed <SOURCE_URL>` を表示します。次の生成で対応する source ページと参照を除きます。公開済み Wiki を受付時に消す操作ではありません。
-
-待機中の同じ source_url の項目は、新しい put で置き換えます。削除の依頼も待機中の本文を取り消します。実行に固定済みの項目は置き換えず、新しい項目を次の実行に残します。URL は正規化せず完全一致で扱います。
+- 共有範囲は選択したプロジェクトの設定に従います。最初の Stop は利用できる履歴を先頭まで遡ります。機密ファイルと既知の秘密値は除外しますが、すべての機密情報を検出できる保証はありません。送らない作業は先に `kioku session disable` を実行してください。送信先の変更と送信再開には新しいセッションが必要です。
+- Claude Code は SessionStart、UserPromptSubmit、Stop を使用します。Codex ローカルは SessionStart、Stop を使用します。必要な権限は書き込みです。MCP 単独では一覧・参照・検索と CLI 認証を利用できます。
+- 送信を待つのは最大約10秒です。失敗時は次の Stop でサーバーの受理位置から再試行します。Stop が発生しなかった場合や、履歴に残らなかった本文は回収できません。クラウドの動作確認手順は [CLOUD_AGENTS.md](docs/CLOUD_AGENTS.md) にあります。
+- 最後の受理から12時間後に生成します。更新が続くと延長されます。`status` の `inbox_count` は未処理の差分数、`source_revision` は原資料の更新番号、`analysis_pending` は分析への未反映を示します。
 
 ## Wiki
 
@@ -219,7 +167,7 @@ export KIOKU_MA_AGENT_VERSION=0
 export ANTHROPIC_WEBHOOK_SIGNING_KEY=...
 ```
 
-kiokud は待機中の inbox を実行に固定し、`JOB.md`、`WIKI.md`、`inbox/<id>.md`、既存の `wiki/` 全体を入力 tar に入れます。`WIKI.md` には保存済みの Wiki の prompt、未保存なら既定の Wiki の prompt が入り、入力の容量上限にも数えます。`JOB.md` には job ID とプロジェクトの namespace が入ります。自前の exec runner には、入力と出力の URL も渡します。managed runner は添付の入力ファイルを読み、ローカルに出力ファイルを書きます。Runner が本文と削除の依頼を処理して Wiki を編集し、全ページを返します。inbox が空なら Wiki は前回の公開結果を使います。Runner 未設定の生成は失敗します。
+抽出モデルは `KIOKU_EXTRACTION_MODEL` で指定します。既定は `claude-haiku-4-5` です。分析と View は既存の生成モデルを使用します。
 
 Wiki は slug `wiki` の削除できない View です。プロジェクト画面の右サイドバーには Wiki を先頭に View が作成順で並びます。オーナーは「＋」でほかの View を作り、Wiki を含む各 View の設定でタイトルとプロンプトを変更できます。Wiki の設定を保存するだけでは再生成せず、次に Wiki の runner が動く生成から使います。
 
@@ -227,21 +175,9 @@ HTML の View の出力規則は [Kioku スキルの参照文書](plugin/skills/
 
 Wiki を先に生成し、完全な Wiki があれば、同じジョブでほかの View を作成順に生成します。各 View は独立した runner セッションで Wiki と保存済みプロンプトを読み、検査に通った結果で前回の表示を上書きします。生成中のタイトル・プロンプトの編集ではスキップせず、各 View の入力アーカイブを作った時点の設定で公開します。View が失敗すると後の View はスキップします。[生成と予算](docs/WORKERS.md#generation-runner-type)
 
-Runner は HTTPS・ローカルを問わず新しい原資料を `wiki/source-<slug>.md` に残し、frontmatter の `source_url` で既存ページを見つけて同じファイルを更新します。`WIKI.md` に従ってページを整理し、事実の記述から source ページを引用します。既定の prompt は概念・エンティティ・分析・概要ページと種類ごとの目録を作ります。`wiki/index.md` には source ページを載せません。整理の指示が system の規則と矛盾するときは system を優先します。`wiki/log.md` は変更を新しい順に100項目まで記録します。ログにトークンや署名付き URL の秘密を書かないことはプロンプトの規則で、サーバーの検査ではありません。
+原資料は `source-{url-slug}-{hash}.md`、セッションの決定・要件・意図は発言者を明記した `source-session-{hash}.md` に保存します。ファイル名に日付は付けません。分析は `analysis-*.md` と `index.md`、`overview.md`、`log.md` だけを置き換えます。分析に失敗しても公開済みの原資料は残ります。
 
-出力は完全な `wiki/*.md` 集合です。サーバーは受け取り時に形式と source_url の対応を検査し、問題があれば400と一覧を返します。公開時は受理済み tar のハッシュを確認し、Markdown をそのまま公開します。原資料ページをサーバーが後から付け足す処理はありません。
-
-公開に成功した実行の項目だけを inbox から消します。失敗した実行の項目は待機に戻します。新しい put が同じ URL の待機項目を作っていた場合は、失敗した古い項目を戻さず新しい項目を優先します。
-
-| 制限 | 動作 |
-| --- | --- |
-| put 1要求の JSON 全体1 MiB | 超過は413。1要求に1項目だけ受け付ける |
-| プロジェクトの inbox 200項目 | 固定中も数える。追加で超える場合は429 |
-| 公開 Wiki 64 MiB | 公開後の合計で判定。超過中の本文の put は413、削除の依頼は受付可能 |
-| 出力 tar の圧縮後・展開後それぞれ128 MiB | 受け取り時に400。ページ数・1ページの固定上限はない |
-| 入力 tar の展開後256 MiB | 超過した実行は失敗し、項目を残す |
-
-公開は Wiki の上限を超えても成功します。超過中の生成は削除の依頼だけを固定し、本文を待機に残します。削除の依頼がなければ実行しません。`kioku -n "$NAMESPACE" project usage` で公開容量と inbox 件数を確認します。公開容量の `Revision.StoredBytes` は派生した maps も含みます。入力の全資料が256 MiBに収まらない場合は、不要な待機資料を取り消すなどして入力を減らす必要があります。
+1回の送信は gzip 後32 MiB、展開後256 MiB までです。公開 Wiki が64 MiBを超えると未処理入力を破棄し、新規入力を停止します。公開したファイルは自動で削除しません。[運用と切り替え](docs/WORKERS.md)も参照してください。
 
 ## Codex / Claude Code用スキル
 
@@ -256,7 +192,7 @@ KIOKU_DATA/
   objects/projects/    # KIOKU_STORAGE=local の場合のみ
 ```
 
-inbox・Wiki・ジョブ・生成進捗はプロジェクトの保存先に置きます。SQLiteには本文、ファイル一覧、生成チェックポイントを保存しません。プロジェクト専用SQLiteは不要になりました。
+SQLite に受理位置、生成予定、ジョブ、ファイル参照を保持します。差分と Wiki の本文はオブジェクトストレージに置きます。
 
 ```bash
 export KIOKU_STORAGE=s3
@@ -273,23 +209,17 @@ export S3_SECRET_ACCESS_KEY=...
 
 ```text
 <project-bucket>/projects/<project-id>/
-  .kioku/inbox/<id>.md                 # 送信した本文。公開後に回収
-  wiki/index.md
-  wiki/*.md
-  wiki/source-<slug>.md
-  wiki/log.md
-  .kioku/state.json                    # inbox・現在ファイル・進捗
-  .kioku/jobs/<job-id>.json
-  .kioku/audit/<event-id>.json
+  .kioku/inbox/<id>.json       # 抽出までの一時入力
+  .kioku/jobs/                 # 実行用アーカイブ
+  .kioku/wiki/                 # ハッシュで識別した公開本文
+  .kioku/views/                # 公開 View
 ```
 
-Wikiは一組だけを保持し、公開時に 1 つのトランザクションで丸ごと置き換えます。閲覧中に新旧ページは混在しません。実行に固定した inbox を記録し、失敗時の再実行を可能にします。pull は公開済みの Wiki Markdown を取得します。生成前の受付状態は `kioku -n "$NAMESPACE" status` の `inbox_count` と `inbox`（`source_url` と、削除の依頼だけに付ける `remove: true`）で確認します。既存の `GET /api/projects` がプロジェクトごとに返す値を表示します。`status` は手元の `queue` と `capture` も、サーバーに届かない場合を含めて表示します。
-
-S3使用時は本文のローカルキャッシュを作成しません。SQLite用の永続ディスクは引き続き必要です。S3への保存が成功してからputを受理済みにし、変更のないファイルはアップロードしません。再起動時はS3から状態を読み込みます。カタログのプロセスロックは単一VPSを前提としており、別VPSとの同時書き込みや自動フェイルオーバーには対応しません。
+SQLite と本文は一緒にバックアップします。処理済みの本文は参照を解除し、未参照のオブジェクトを定期回収します。
 
 ## 旧データ・バックアップ
 
-旧 content schema 1 を検出すると起動を拒否します。旧プロジェクト内容は、運用者がサーバーを停止して手作業で削除する必要があります。更新後は利用者へ put し直しを依頼してください。
+旧環境の未処理入力と実行中ジョブを解消し、停止してから、複製上で `kiokud -prepare-session-wiki` を試してください。既存の原資料本文を維持し、名前と参照を変更して初回の分析対象にします。手順は [運用ガイド](docs/WORKERS.md) にあります。
 
 カタログ（`catalog.sqlite`）は Litestream などで継続的に複製します。手元で一回だけ写しを取るときは、稼働中でも `sqlite3 /var/lib/kioku/catalog.sqlite "VACUUM INTO '/var/backups/kioku/catalog.sqlite'"` を使えます。本文はS3に残り、過去のSQLiteを復元しても新しいプロジェクトデータを巻き戻しません。暗号化キーとS3接続設定は別途復元してください。自動生成した `encryption.key` もSQLiteの写しには含まれないため、別途保管・復元が必要です。
 
@@ -300,11 +230,10 @@ S3使用時は本文のローカルキャッシュを作成しません。SQLite
 ```bash
 kioku -n "$NAMESPACE" project usage
 kioku -n "$NAMESPACE" project audit                  # owner のみ
-kioku -n "$NAMESPACE" delete https://example.com/doc  # 資料の削除を inbox に投入
 kioku -n "$NAMESPACE" project delete --yes           # owner: プロジェクトを削除
 ```
 
-資料の削除は次の生成で反映します。プロジェクト削除は実行・資格情報の片付けを待ち、途中失敗時にも同じコマンドで再実行できます。取得済みのローカルコピーや外部バックアップは遠隔消去できません。
+プロジェクト削除は実行・資格情報の片付けを待ち、途中失敗時にも同じコマンドで再実行できます。取得済みのローカルコピーや外部バックアップは遠隔消去できません。
 
 kiokud は1時間ごとに未参照の本文を含むオブジェクトを回収し、期限切れのセッションと招待を消し、完了／失敗ジョブを30日、監査履歴を90日で整理します。オブジェクトストアの旧バージョンは、プロバイダー側でも保持・削除を設定します。
 
@@ -334,7 +263,7 @@ go build ./...
 
 `golangci-lint` は CI と同じ `v2.15.0` を使い、設定はリポジトリ直下の `.golangci.yml` にあります。
 
-CLI/API/MCP の inbox 受付、単一実行、出力の source_url 検査、公開・再起動・再試行、容量制限・GC、ジョブトークンの秘密の非露出、認証・権限・バックアップ、Markdown／SVG の安全性をテストします。通常の Go テストではブラウザーは不要です。画面試験は専用の CI ジョブで実行します。
+差分の受理、認可、抽出と分析の境界、再起動、容量制限、GC と公開を検証します。
 
 Google／GitHub のログインと Managed Agents はモック、S3 は TLS テストサーバーで検証します。実サービスのログインと生成は、各アプリの登録と資格情報を設定して手順書の実セッションで検証してください。ローカルテストは実サービスの検証を含みません。
 
@@ -371,12 +300,10 @@ The web path is `/acme/platform`. `-n ORG/PROJECT` selects the projects.json pat
 
 - [Releases](docs/RELEASES.md): one version for the server, the CLI and the plugin; a version bump in `plugin.json` makes the release; macOS/Linux amd64/arm64 archives and checksums.
 - [Project-scoped cloud agents](docs/CLOUD_AGENTS.md): expiring read/write credentials, origin pinning, revocation, and the separate VM/container sandbox boundary.
-- [Claude connector](docs/CLOUD_AGENTS.md#claude-connector): select the Kioku projects to share at consent, then read and search their wikis and save sources through MCP tools in claude.ai chat. For CLI access, exchange a one-time login code, then run `kioku -n "$NAMESPACE" pull`.
+- [Claude connector](docs/CLOUD_AGENTS.md#claude-connector): select the Kioku projects to share at consent, then read and search their wikis through MCP tools in claude.ai chat. For CLI access, exchange a one-time login code, then run `kioku -n "$NAMESPACE" pull`.
 - [Account administration](docs/ACCOUNT_ADMIN.md): session revocation, provider management, safe ownership handoff and account deletion.
 - [Generation worker architecture](docs/WORKERS.md): durable queue, one generation worker, and independent cleanup maintenance.
 
-
-`kioku -n "$NAMESPACE" put FILE...` saves inbox items without fetching or generating. kiokud generates a project when no put arrives for 10 seconds; each put restarts this period. kiokud does not retry a failed automatic generation; the next put or `generate --wait` runs it. `kioku -n "$NAMESPACE" generate --wait` waits for publication and pulls the wiki. Inspect `kioku -n "$NAMESPACE" status` for inbox items and `wiki_updated_at`. There is one wiki; publication replaces it atomically, so readers never see a partial update.
 
 CLI API requests send `Kioku-Client-Version`. The server rejects missing or older versions with 426; this release requires 0.1.0. Browser sessions and MCP are exempt. Upgrade the server, CLI and plugin together. Development builds marked `dev` bypass the version gate. No compatibility aliases are provided.
 
@@ -401,8 +328,6 @@ CLI が認証を `~/.config/kioku/auth/<server-hash>.json` に接続先別で保
 
 ### ローカル配置と取得
 
-Claude Code 以外では、スキルは `mktemp -d` を単独の Bash 呼び出しで実行し、出力した絶対パスをそのまま使います。シェル変数や `$(...)` は使いません。一時ディレクトリに原資料の Markdown を書き、`kioku -n "$NAMESPACE" put FILE` に実際のファイルパスを指定して送信します。
-
 - `wiki/`: 保存先直下の読み取り専用ミラー。取得時にローカル編集を上書きし、サーバーの一覧から消えた生成ファイルを削除します。
 - `.kioku/`: config、ファイル更新ロック。config は server と namespace のみを保存し、Git で共有できます。
 
@@ -414,7 +339,7 @@ Claude Code 以外では、スキルは `mktemp -d` を単独の Bash 呼び出�
 
 ### プラグインの運用
 
-Claude Code のプラグインは [plugin/](plugin/README.md) にあります。SessionStart フックは、プラグインと同じバージョンの CLI を取得します。v8 では hook が会話セッションごとに対象を自動選択し、手元の Wiki の入口を読み、背景で pull します。PostToolUse が取得元を queue に記録し、Stop・SessionEnd・SessionStart が capture セッションを起動します。詳細は [plugin/README](plugin/README.md) を参照してください。
+[Claude プラグイン](plugin/README.md) と [Codex プラグイン](codex-plugin/README.md) のフックを確認してください。
 
 旧コマンドは削除し、互換エイリアス・旧設定へのフォールバックは提供しません。
 
@@ -496,4 +421,4 @@ MA がセッション作成を4xxで拒否すると `session create rejected sta
 
 ## Codex plugin
 
-[Codex plugin](codex-plugin/README.md) bundles the skill, session-start hook, and matching CLI. Release archives can be installed from a local marketplace without adding Kioku to PATH.
+[Codex plugin](codex-plugin/README.md) bundles the skill, SessionStart and Stop hooks, and matching CLI. Release archives can be installed from a local marketplace without adding Kioku to PATH.

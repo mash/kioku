@@ -1,6 +1,6 @@
-# Read the Wiki and submit source material with MCP (Model Context Protocol)
+# Read the Wiki with MCP (Model Context Protocol)
 
-In remote mode, use only the MCP connection at `https://kioku.magicians.ee` for Kioku reads and writes.
+In remote mode, use only the MCP connection at `https://kioku.magicians.ee` for Kioku reads.
 The user's own Claude session reads source material through available connectors or the supplied text.
 Do not ask the human for tokens or read credential files.
 Do not work around errors by switching projects or accounts.
@@ -17,7 +17,7 @@ Do not work around errors by switching projects or accounts.
 Do not read or write project material before making a selection.
 Keep the selection in the conversation and summary. Do not create CLI state files or projects.json in remote mode.
 Do not record receipt status locally. Check it on the server.
-Only Claude Code local mode keeps the selection and the last pull's time and result in a state file.
+Only CLI mode keeps the selection and the last pull's time and result in a state file.
 You may use temporary files for retrieval, extraction, and size measurement. Delete them afterward.
 
 ## Read the Wiki
@@ -36,32 +36,9 @@ If the file changes again, stop and report what you read and how it changed.
 - `wiki file not found`: Start again at `wiki/index.md`.
 - `project has no wiki yet`: Tell the user there is no published Wiki for the project.
 
-## Submit source material
+## Reference only
 
-Read the original and complete pre-submission checks using the common rules in [capture.md](capture.md).
-Follow capture.md for sharing scope and what to submit. Do not use the queue. Use only `source_put` to submit to Kioku.
-
-1. Pass `project: NAMESPACE`, `name`, and `content` to `source_put`.
-   Use a `.md` filename as `name` and the content validated under capture.md as `content`.
-   For a source with an original URL, write `source_url` and `updated_at` as described in [capture.md](capture.md).
-   For material without an original URL, write `source_url: kioku:local`. The server uses the receive time for `updated_at`.
-2. A successful `source_put` confirms acceptance. The result for an HTTPS source is `{}`. For local material, show the user the entire key from the result's `source_url` and say it can be used for deletion.
-   On timeout or an unknown result, do not retry. Tell the user that you could not confirm acceptance.
-   On `isError`, report the message and that the material was not saved. Do not submit to another project.
-3. To remove material, pass only `project`, `remove: true`, and `source_url`.
-   For `source_url`, use the original HTTPS URL or the full local key. Do not mix submission and deletion. Verify that `source_put` succeeded and tell the user Kioku accepted the deletion request.
-
-`source_put` accepts files or deletion requests without starting generation. Wait for the next generation.
-If the original changes, Claude rereads the content and submits it again.
-
-## Review progress
-
-Follow [progress.md](progress.md) and use `wiki_read` and `wiki_search` to read recorded progress and evidence.
-Read the original progress document and confirm sharing permission. If it has an original URL, verify it, then submit through `source_put`.
-Do not submit conversation summaries or work events as separate material.
-
-Do not claim the Wiki was generated based on acceptance alone.
-In remote mode, give `https://kioku.magicians.ee/<namespace>` as the viewer.
+MCP exposes project discovery, Wiki and View reads, search and CLI login. No transcript is sent over MCP. Report the pages actually read and any limitations.
 
 ## Limits
 

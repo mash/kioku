@@ -55,7 +55,7 @@ func (o *storageOperations) advanceViews(ctx context.Context, id string) error {
 			return err
 		}
 		g := initial.Data.ViewGeneration
-		if initial.Status != "running" || g == nil || g.Next < 0 || g.Next >= len(initial.Data.Views) {
+		if initial.Status != "running" || g == nil || g.Next < 0 || !g.Extracting && g.Next >= len(initial.Data.Views) {
 			return nil
 		}
 		child, err := q.GenerationChild(initial.ID)
@@ -101,6 +101,9 @@ func (o *storageOperations) advanceViews(ctx context.Context, id string) error {
 		}
 		if p.Status != "running" || g == nil {
 			return nil
+		}
+		if g.Extracting {
+			return o.advanceExtractions(q, &p)
 		}
 		if p.Data.Run != nil {
 			if !p.CleanupComplete {

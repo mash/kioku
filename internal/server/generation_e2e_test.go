@@ -83,9 +83,8 @@ func TestE2EClaudeFileGeneration(t *testing.T) {
 			ns := e.project(token, "file-generation")
 			base := "/api/projects/" + ns
 			e.expect(e.call("DELETE", base+"/views/project-map", token, nil), 204, nil)
-			e.expect(e.call("POST", base+"/put", token, model.PutRequest{Remove: true, SourceURL: "https://example.com/source"}), 202, nil)
 			var queued model.Job
-			e.expect(e.call("POST", base+"/generate", token, nil), 202, &queued)
+			e.expect(e.call("POST", base+"/generate", token, map[string]bool{"rewrite": true}), 202, &queued)
 			tick := func() { sessions.Range(func(id, _ any) bool { e.claudeWebhook(id.(string)); return true }) }
 			job := e.waitJob(token, ns, queued.ID, tick)
 			want := "completed"
@@ -131,9 +130,8 @@ func TestE2EExecGeneration(t *testing.T) {
 			token := e.login("owner")
 			ns := e.project(token, "exec-generation")
 			base := "/api/projects/" + ns
-			e.expect(e.call("POST", base+"/put", token, model.PutRequest{Remove: true, SourceURL: "https://example.com/source"}), 202, nil)
 			var queued model.Job
-			e.expect(e.call("POST", base+"/generate", token, nil), 202, &queued)
+			e.expect(e.call("POST", base+"/generate", token, map[string]bool{"rewrite": true}), 202, &queued)
 			job := e.waitJob(token, ns, queued.ID, nil)
 			want := "completed"
 			if mode == "failure" {

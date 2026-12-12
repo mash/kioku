@@ -235,7 +235,7 @@ func TestEmptyDeltaWithoutPublishedWikiSkipsViews(t *testing.T) {
 func TestRewriteRunsOnEmptyInboxAndPublishesBeforeViewsForBothRunners(t *testing.T) {
 	t.Parallel()
 	for _, files := range []bool{false, true} {
-		for _, scenario := range []string{"empty-first", "empty-existing", "put-remove"} {
+		for _, scenario := range []string{"empty-first", "empty-existing", "second-source"} {
 			t.Run(fmt.Sprintf("files=%t/%s", files, scenario), func(t *testing.T) {
 				f, token, p := orgProject(t)
 				tag := "en-GB"
@@ -251,24 +251,16 @@ func TestRewriteRunsOnEmptyInboxAndPublishesBeforeViewsForBothRunners(t *testing
 				var oldRevision string
 				var inboxCount int
 				if scenario != "empty-first" {
-					oldItem := putFile(t, f, token, p.ID, "legacy.md", "原資料")
+					putFile(t, f, token, p.ID, "legacy.md", "原資料")
 					old := postLocalizedGeneration(t, f, token, p, nil)
 					startLocalizedGeneration(t, f, old.ID)
-					src := "---\nsource_url: " + oldItem.SourceURL + "\n---\n原資料"
-					completeLocalizedRun(t, f, old.ID, runs[old.ID], map[string]string{"wiki/index.md": "# 以前", "wiki/log.md": "# 過去の記録\n", "wiki/source-legacy.md": src}, 50)
+					completeLocalizedRun(t, f, old.ID, runs[old.ID], map[string]string{"wiki/index.md": "# 以前", "wiki/log.md": "# 過去の記録\n"}, 50)
 					child := nextLocalizedView(t, f, old.ID)
 					completeLocalizedRun(t, f, child, runs[child], map[string]string{"index.html": "<h1>Old view</h1>"}, 50)
 					fixtureCheck(t, f.s.storage.advanceViews(t.Context(), old.ID))
 					oldRevision = storedJob(t, f, old.ID).Revision
-					if scenario == "empty-existing" {
-						pages["wiki/source-legacy.md"] = src
-					} else {
-						if code := f.request("POST", "/api/projects/"+p.Namespace+"/put", token, model.PutRequest{SourceURL: oldItem.SourceURL, Remove: true}, nil); code != 202 {
-							t.Fatal(code)
-						}
-						item := putFile(t, f, token, p.ID, "new.md", "新しい原資料")
-						pages["wiki/source-new.md"] = "---\nsource_url: " + item.SourceURL + "\n---\n新しい原資料"
-						inboxCount = 2
+					if scenario == "second-source" {
+						putFile(t, f, token, p.ID, "new.md", "新しい原資料")
 					}
 					pages["wiki/log.md"] += "# 過去の記録\n"
 				}
@@ -292,7 +284,7 @@ func TestRewriteRunsOnEmptyInboxAndPublishesBeforeViewsForBothRunners(t *testing
 				if actualInbox != inboxCount {
 					t.Fatalf("got %d inbox entries, want %d", actualInbox, inboxCount)
 				}
-				wantPrompt := "For each source, rewrite the related concept, entity, analysis and overview pages. Group entries in wiki/index.md by page type.\n"
+				wantPrompt := prompts.DefaultWikiPrompt()
 				if scenario != "empty-first" {
 					wantPrompt = "英語ではなく日本語で書いてください。"
 				}
@@ -308,7 +300,7 @@ func TestRewriteRunsOnEmptyInboxAndPublishesBeforeViewsForBothRunners(t *testing
 				if !strings.HasPrefix(run.spec.System, base+"\n\n") || run.spec.FirstMessage != first || !slices.Equal(beforeHashes, f.s.Config.Prompts.Sources()) {
 					t.Fatal("job instructions changed base, first message, or startup hashes")
 				}
-				for _, want := range []string{"en-GB (British English)", "even if WIKI.md requests another language", "Rewrite every non-source page", "paths, links, IDs, code and quotations", "Do not translate", "100 entries"} {
+				for _, want := range []string{"en-GB (British English)", "even if WIKI.md requests another language", "Reorganize the complete analysis", "all sources", "Preserve citations"} {
 					if !strings.Contains(run.spec.System, want) {
 						t.Errorf("system missing %q", want)
 					}
@@ -325,8 +317,8 @@ func TestRewriteRunsOnEmptyInboxAndPublishesBeforeViewsForBothRunners(t *testing
 						t.Fatalf("View did not receive published %s: %q", path, childInput[path])
 					}
 				}
-				if scenario == "put-remove" && childInput["wiki/source-legacy.md"] != "" {
-					t.Fatal("View still receives deleted source")
+				if scenario == "second-source" && (childInput["wiki/source-legacy.md"] == "" || childInput["wiki/source-new.md"] == "") {
+					t.Fatal("View lost a published source")
 				}
 				completeLocalizedRun(t, f, child, runs[child], map[string]string{"index.html": "<h1>View</h1>"}, 50)
 				fixtureCheck(t, f.s.storage.advanceViews(t.Context(), j.ID))
@@ -440,8 +432,8 @@ func TestWriteAgentRewriteFailureKeepsInboxAndPublishedResults(t *testing.T) {
 	item := putFile(t, f, token, p.ID, "source.md", "Evidence")
 	j := postLocalizedGeneration(t, f, token, p, map[string]bool{"rewrite": true})
 	startLocalizedGeneration(t, f, j.ID)
-	if got := fixtureInboxGet(t, f, item.ID); got.RunID != j.ID {
-		t.Fatal(got)
+	if !fixtureSourcePending(t, f, p.ID, item.ID) {
+		t.Fatal("source missing")
 	}
 	run := runs[j.ID]
 	run.status.State, run.status.Failed, run.status.Reason = runner.StateStopped, true, "外部の理由 /tmp/provider.log"
@@ -450,10 +442,10 @@ func TestWriteAgentRewriteFailureKeepsInboxAndPublishedResults(t *testing.T) {
 	got := storedJob(t, f, j.ID)
 	v, err := f.s.viewBySlugLocked(t.Context(), p.ID, "project-map")
 	fixtureCheck(t, err)
-	inboxRun := fixtureInboxGet(t, f, item.ID).RunID
+	pending := fixtureSourcePending(t, f, p.ID, item.ID)
 	revision := fixtureProjectsGet(t, f, p.ID).Revision
-	if got.Status != "failed" || got.WikiStatus != "failed" || got.Error != run.status.Reason || len(got.Views) != 0 || len(runs) != 3 || inboxRun != "" || revision != old || v.JobID != prev.ID || v.WikiSnapshotID != old {
-		t.Fatalf("failure state: %+v, runs=%d, inbox run=%q, Wiki=%q want %q, View=%+v", got, len(runs), inboxRun, revision, old, v)
+	if got.Status != "failed" || got.WikiStatus != "failed" || got.Error != run.status.Reason || len(got.Views) != 0 || len(runs) != 3 || !pending || revision != old || v.JobID != prev.ID || v.WikiSnapshotID != old {
+		t.Fatalf("failure state: %+v, runs=%d, analysis pending=%t, Wiki=%q want %q, View=%+v", got, len(runs), pending, revision, old, v)
 	}
 }
 
@@ -593,15 +585,8 @@ func TestQueuedGenerationsKeepTheirOwnTagsAcrossSettingsChanges(t *testing.T) {
 					t.Fatal("system used a different tag")
 				}
 				out := map[string]string{"wiki/index.md": "# Generated"}
-				for path, text := range input {
-					if strings.HasPrefix(path, "wiki/source-") {
-						out[path] = text
-					}
-				}
-				for path, text := range input {
-					if strings.HasPrefix(path, "inbox/") && mode == "automatic" {
-						out["wiki/source-auto.md"] = text
-					}
+				if input["session.jsonl"] != "" {
+					t.Fatal("raw input leaked to analysis")
 				}
 				completeLocalizedRun(t, f, tc.id, run, out, 50)
 				child := nextLocalizedView(t, f, tc.id)
@@ -624,7 +609,7 @@ func TestDeltaRunsWithFrozenTagWithoutRewritingUnchangedPages(t *testing.T) {
 			old := postLocalizedGeneration(t, f, token, p, map[string]bool{"rewrite": true})
 			startLocalizedGeneration(t, f, old.ID)
 			const unchanged = "# 更新していない原稿"
-			completeLocalizedRun(t, f, old.ID, runs[old.ID], map[string]string{"wiki/index.md": "# 目次", "wiki/concept-keep.md": unchanged}, 50)
+			completeLocalizedRun(t, f, old.ID, runs[old.ID], map[string]string{"wiki/index.md": "# 目次", "wiki/analysis-keep.md": unchanged}, 50)
 			child := nextLocalizedView(t, f, old.ID)
 			completeLocalizedRun(t, f, child, runs[child], map[string]string{"index.html": "<h1>View</h1>"}, 50)
 			fixtureCheck(t, f.s.storage.advanceViews(t.Context(), old.ID))
@@ -644,10 +629,13 @@ func TestDeltaRunsWithFrozenTagWithoutRewritingUnchangedPages(t *testing.T) {
 			startLocalizedGeneration(t, f, id)
 			row, run := generationRow(t, f, id), runs[id]
 			input := localizedInput(t, f, row, run, "en-GB")
-			if row.Data.Rewrite || row.Data.Automatic != automatic || input["wiki/concept-keep.md"] != unchanged || !strings.Contains(run.spec.System, "Write the Wiki in en-GB (British English)") || strings.Contains(run.spec.System, "Rewrite every non-source page") {
+			if row.Data.Rewrite || row.Data.Automatic != automatic || input["wiki/analysis-keep.md"] != unchanged || !strings.Contains(run.spec.System, "Write the Wiki in en-GB (British English)") || strings.Contains(run.spec.System, "Rewrite every non-source page") {
 				t.Fatal("Delta got the wrong input or instructions")
 			}
-			result := map[string]string{"wiki/index.md": "# Updated index", "wiki/concept-keep.md": unchanged, "wiki/source-delta.md": input["inbox/"+item.ID+".md"]}
+			if !strings.Contains(input["changed-sources.txt"], sourcePage(item.ID)) {
+				t.Fatal(input)
+			}
+			result := map[string]string{"wiki/index.md": "# Updated index", "wiki/analysis-keep.md": unchanged}
 			completeLocalizedRun(t, f, id, run, result, 50)
 			child = nextLocalizedView(t, f, id)
 			for name, want := range result {
@@ -669,11 +657,10 @@ func TestPartialViewFailureKeepsPublishedWikiAndOnlyEligibleOldResults(t *testin
 			createTestView(t, f, token, p, "third", "Third")
 			slugs := []string{"project-map", "second", "third"}
 			orderLocalizedViews(t, f, p, slugs...)
-			item := putFile(t, f, token, p.ID, "seed.md", "Evidence")
+			putFile(t, f, token, p.ID, "seed.md", "Evidence")
 			old := postLocalizedGeneration(t, f, token, p, nil)
 			startLocalizedGeneration(t, f, old.ID)
-			source := "---\nsource_url: " + item.SourceURL + "\n---\nEvidence"
-			completeLocalizedRun(t, f, old.ID, runs[old.ID], map[string]string{"wiki/index.md": "# Original", "wiki/source-seed.md": source}, 50)
+			completeLocalizedRun(t, f, old.ID, runs[old.ID], map[string]string{"wiki/index.md": "# Original"}, 50)
 			for range slugs {
 				id := nextLocalizedView(t, f, old.ID)
 				completeLocalizedRun(t, f, id, runs[id], map[string]string{"index.html": "<h1>Old view</h1>"}, 50)
@@ -681,11 +668,7 @@ func TestPartialViewFailureKeepsPublishedWikiAndOnlyEligibleOldResults(t *testin
 			fixtureCheck(t, f.s.storage.advanceViews(t.Context(), old.ID))
 			result := map[string]string{"wiki/index.md": "# New"}
 			if remove {
-				if code := f.request("POST", "/api/projects/"+p.Namespace+"/put", token, model.PutRequest{SourceURL: item.SourceURL, Remove: true}, nil); code != 202 {
-					t.Fatal(code)
-				}
-			} else {
-				result["wiki/source-seed.md"] = source
+				putFile(t, f, token, p.ID, "seed.md", "Updated")
 			}
 			j := postLocalizedGeneration(t, f, token, p, map[string]bool{"rewrite": true})
 			startLocalizedGeneration(t, f, j.ID)
@@ -693,7 +676,7 @@ func TestPartialViewFailureKeepsPublishedWikiAndOnlyEligibleOldResults(t *testin
 			for _, slug := range slugs {
 				v, err := f.s.viewBySlugLocked(t.Context(), p.ID, slug)
 				fixtureCheck(t, err)
-				if remove && v.JobID != "" || !remove && v.JobID != old.ID {
+				if v.JobID != old.ID {
 					t.Fatalf("%s unexpected previous result: %+v", slug, v)
 				}
 			}
@@ -714,8 +697,6 @@ func TestPartialViewFailureKeepsPublishedWikiAndOnlyEligibleOldResults(t *testin
 				want := old.ID
 				if slug == "project-map" {
 					want = j.ID
-				} else if remove {
-					want = ""
 				}
 				if v.JobID != want {
 					t.Fatalf("%s result = %q, want %q", slug, v.JobID, want)
@@ -745,10 +726,10 @@ func TestDuplicateAndReorderedRunEventsDoNotRepublishOrChargeTwice(t *testing.T)
 	runs := useLanguageTestRunner(f, false)
 	j := postLocalizedGeneration(t, f, token, p, map[string]int{"budget_cents": 150})
 	// Start a real Wiki attempt rather than having an empty Delta.
-	item := putFile(t, f, token, p.ID, "source.md", "Evidence")
+	putFile(t, f, token, p.ID, "source.md", "Evidence")
 	startLocalizedGeneration(t, f, j.ID)
 	wikiJob := storedJob(t, f, j.ID)
-	archive := outputArchive(t, map[string]string{"wiki/index.md": "# Wiki", "wiki/source-a.md": "---\nsource_url: " + item.SourceURL + "\n---\nEvidence"})
+	archive := outputArchive(t, map[string]string{"wiki/index.md": "# Wiki"})
 	for range 2 {
 		if code, body := agentRequest(t, f, wikiJob, string(runs[j.ID].spec.Token), "PUT", "output", archive); code != 200 {
 			t.Fatalf("%d %s", code, body)

@@ -24,6 +24,12 @@ func (r *Runner) Start(ctx context.Context, spec runner.RunSpec) (runner.RunRef,
 	if err = r.files.CheckOfflineEnvironment(ctx, r.environmentID); err != nil {
 		return runner.RunRef{}, err
 	}
+	model := r.model
+	if spec.ModelID != "" {
+		model.ID = spec.ModelID
+		model.Effort = ""
+		model.Speed = ""
+	}
 	system := spec.System
 	if system == "" {
 		system = r.system
@@ -37,7 +43,7 @@ func (r *Runner) Start(ctx context.Context, spec runner.RunSpec) (runner.RunRef,
 				return "", err
 			}
 			return r.files.CreateSession(ctx, SessionInput{
-				System: system, Model: r.model, MAAgentID: r.agentID, MAAgentVersion: version,
+				System: system, Model: model, MAAgentID: r.agentID, MAAgentVersion: version,
 				EnvironmentID: r.environmentID, InputFileID: id, BudgetCents: spec.BudgetCents,
 				Title: "Kioku wiki " + spec.Key.JobID, FirstMessage: spec.FirstMessage,
 				Metadata: map[string]string{"kioku_job_id": spec.Key.JobID},

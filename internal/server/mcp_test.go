@@ -63,9 +63,7 @@ func TestConnectorLoginEndToEnd(t *testing.T) {
 	f := setupWithWorker(t, false)
 	human := f.login("owner@example.com")
 	project := securityProject(t, f, human)
-	if status := f.request("POST", "/api/projects/"+project.ID+"/put", human, model.PutRequest{File: &model.FileInput{Name: "evidence.md", Content: testSourceContent(testSourceURL("evidence.md", "Connector test source"), "Connector test source")}}, nil); status != 202 {
-		t.Fatal("prepare snapshot", status)
-	}
+	putFile(t, f, human, project.ID, "evidence.md", "Connector test source")
 	runGeneration(t, f, human, project.ID)
 	access := connectorAccessToken(t, f, human, project.ID)
 	raw := connectorRPC(t, f, access, "initialize", map[string]any{"protocolVersion": "2025-06-18", "capabilities": map[string]any{}, "clientInfo": map[string]string{"name": "test", "version": "1"}})
@@ -83,7 +81,7 @@ func TestConnectorLoginEndToEnd(t *testing.T) {
 			Description string `json:"description"`
 		} `json:"tools"`
 	}
-	wantTools := []string{"cli_login_code", "projects_list", "wiki_read", "wiki_search", "source_put", "view_list", "view_read"}
+	wantTools := []string{"cli_login_code", "projects_list", "wiki_read", "wiki_search", "view_list", "view_read"}
 	if err := json.Unmarshal(connectorRPC(t, f, access, "tools/list", map[string]any{}), &list); err != nil || len(list.Tools) != len(wantTools) {
 		t.Fatal("tool list", err, list)
 	}
@@ -107,7 +105,7 @@ func TestConnectorLoginEndToEnd(t *testing.T) {
 	if status := f.request("POST", "/api/agent/login", "", map[string]string{"code": code, "name": "test-host"}, &issued); status != 200 {
 		t.Fatal("code exchange", status)
 	}
-	if issued.ID == "" || issued.Token == "" || issued.Namespace != project.Namespace || issued.Role != "read" || time.Until(issued.Expires) < 23*time.Hour || time.Until(issued.Expires) > 24*time.Hour {
+	if issued.ID == "" || issued.Token == "" || issued.Namespace != project.Namespace || issued.Role != "write" || time.Until(issued.Expires) < 23*time.Hour || time.Until(issued.Expires) > 24*time.Hour {
 		t.Fatal("incorrect credential metadata")
 	}
 	var snapshot model.SyncManifest

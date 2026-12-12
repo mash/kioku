@@ -494,7 +494,7 @@ func TestFailedInputNeverCreatesRunOrUsage(t *testing.T) {
 	t.Parallel()
 	o, b := storageFixture(t)
 	sqlWrite(t, o.db, func(q *store.Queries) error {
-		if e := q.PutJob(store.JobRow{ID: "j", ProjectID: "p", Kind: "generate", Status: "queued", Data: store.JobData{UserID: "u"}}); e != nil {
+		if e := q.PutJob(store.JobRow{ID: "j", ProjectID: "p", Kind: "generate", Status: "queued", Data: store.JobData{UserID: "u", Extracted: true, Rewrite: true}}); e != nil {
 			return e
 		}
 		return q.PutInbox(store.InboxRow{ID: "i", ProjectID: "p", SourceURL: "s"})

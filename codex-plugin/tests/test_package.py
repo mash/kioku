@@ -84,33 +84,30 @@ class PackageTests(unittest.TestCase):
                 self.assertNotIn(forbidden, text)
             self.assertNotIn('Claude', text.replace('Claude Code', '').replace('Claude Chat', ''))
         text = (plugin / 'skills/kioku/SKILL.md').read_text()
-        self.assertIn('original HTTPS URL', text)
+        self.assertIn('kioku session disable', text)
         self.assertIn('426', text)
         self.assertIn('checksum', text)
-        self.assertIn('local mode outside Claude Code', text)
-        self.assertIn('Remote mode does not use the queue.', text)
-        self.assertIn('put file:///PATH', text)
+        self.assertIn('12 hours', text)
+        self.assertNotIn('put file:///PATH', text)
         self.assertNotIn('queue add', text)
         self.assertNotIn('--plugin-root', text)
         self.assertNotIn('--date', text)
         self.assertNotIn('--now', text)
         self.assertIn('[views.md](references/views.md)', text)
         selection = (plugin / 'skills/kioku/references/selection.md').read_text()
-        self.assertIn('In Claude Code, pull all other projects first', selection)
+        self.assertIn('Pull the selected project first', selection)
         self.assertIn('--description "Description"', selection)
         for guide in (text, selection):
             self.assertIn('project create --description "$DESCRIPTION" --wiki-language "$WIKI_LANGUAGE"', guide)
             self.assertIn("the user's conversation language as a BCP 47 tag (e.g. `ja` or `en-GB`)", guide)
-        capture = (plugin / 'skills/kioku/references/capture.md').read_text()
-        self.assertIn('In a Claude Code capture session', capture)
-        self.assertIn('put file:///PATH', capture)
-        self.assertIn('The first stdout line is the actual path.', capture)
-        self.assertIn('`title:` on one line', capture)
+        self.assertIn('session select', selection)
+        self.assertNotIn('source_put', text)
         feedback = (plugin / 'skills/kioku/references/feedback.md').read_text()
         self.assertIn("[Feedback] Wiki link was missing", feedback)
         remote = (plugin / 'skills/kioku/references/remote.md').read_text()
         self.assertNotIn('1000', remote)
-        self.assertIn('source_url: kioku:local', remote)
+        self.assertIn('No transcript is sent over MCP', remote)
+        self.assertNotIn('source_put', remote)
 
     def test_binary_changed_after_verification_is_rejected(self):
         original = pkg.check_binary
@@ -163,9 +160,9 @@ class PackageTests(unittest.TestCase):
                 hooks = request(3, 'hooks/list', {'cwds': [str(self.root)]})['data'][0]
                 self.assertFalse(hooks['errors'])
                 selected = [h for h in hooks['hooks'] if h.get('pluginId') == 'kioku@kioku']
-                self.assertEqual(len(selected), 1)
-                self.assertEqual(selected[0]['eventName'], 'sessionStart')
-                self.assertEqual(selected[0]['trustStatus'], 'untrusted')
+                self.assertCountEqual([h['eventName'] for h in selected], ['sessionStart', 'stop'])
+                for hook in selected:
+                    self.assertEqual(hook['trustStatus'], 'untrusted')
             finally:
                 server.terminate()
                 server.wait(timeout=10)
@@ -291,7 +288,7 @@ class PackageTests(unittest.TestCase):
                     self.assertNotIn('cwd=', result.stdout)
                     self.assertNotRegex(result.stdout, r'[\u3040-\u30ff\u3400-\u9fff]')
         config = json.loads((plugin / 'hooks/hooks.json').read_text())
-        self.assertEqual(list(config['hooks']), ['SessionStart'])
+        self.assertEqual(list(config['hooks']), ['SessionStart', 'Stop'])
         (plugin / 'bin/kioku').unlink()
         for locale in ('en_US.UTF-8', 'ja_JP.UTF-8'):
             result = subprocess.run(hook, env=dict(os.environ, LC_ALL=locale),

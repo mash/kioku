@@ -302,14 +302,13 @@ func TestProjectSharingPutAndIsolation(t *testing.T) {
 	if code := f.request("POST", base+"/invites", bob, map[string]string{}, nil); code != 403 {
 		t.Fatalf("member cannot invite: %d", code)
 	}
-	req := model.PutRequest{File: &model.FileInput{Name: "decisions.md", Content: testSourceContent(testSourceURL("decisions.md", "# Decision\nWe use Go and S3."), "# Decision\nWe use Go and S3.")}}
-	if code := f.request("POST", base+"/put", eve, req, nil); code != 404 {
-		t.Fatalf("nonmember put: %d", code)
-	}
-	if code := f.request("POST", base+"/put", bob, req, nil); code != 202 {
+	if code := postDelta(t, f, eve, p.ID, "chat", "", "one", "decision"); code != 404 {
 		t.Fatal(code)
 	}
-	first := waitingInboxItem(t, f, p.ID, testSourceURL("decisions.md", "# Decision\nWe use Go and S3."))
+	if code := f.request("GET", base+"/sessions/chat/cursor", bob, nil, nil); code != 200 {
+		t.Fatal(code)
+	}
+	first := putFile(t, f, bob, p.ID, "decisions.md", "We use Go and S3.")
 	f.wait(p.ID, bob, f.generate(p.ID, bob, false).ID)
 	wiki := f.readWiki(base, alice)
 	if !strings.Contains(wiki[sourcePage(first.ID)], "Go and S3") {
@@ -336,13 +335,13 @@ func TestProjectSharingPutAndIsolation(t *testing.T) {
 	if code := f.request("DELETE", base+"/members/alice@example.com", alice, nil, nil); code != 400 {
 		t.Fatalf("owner removal: %d", code)
 	}
-	if code := f.request("POST", base+"/put", alice, req, nil); code != 202 {
+	if code := postDelta(t, f, bob, p.ID, "chat", "", "one", "decision"); code != 404 {
 		t.Fatal(code)
 	}
-	second := waitingInboxItem(t, f, p.ID, first.SourceURL)
+	second := putFile(t, f, alice, p.ID, "decisions.md", "Updated: Go and S3.")
 	f.wait(p.ID, alice, f.generate(p.ID, alice, true).ID)
-	if second.ID == first.ID {
-		t.Fatal("put reused an inbox ID")
+	if second.ID != first.ID {
+		t.Fatal("unstable source path")
 	}
 	if !strings.Contains(f.readWiki(base, alice)[sourcePage(first.ID)], "Go and S3") {
 		t.Fatal("updated source not in wiki")

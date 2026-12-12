@@ -7,7 +7,6 @@ import (
 	"slices"
 	"sort"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"github.com/mash/kioku/internal/l10n"
@@ -129,25 +128,6 @@ func (s *Server) mcpCall(ctx context.Context, key string, raw json.RawMessage) (
 			offset = *args.Offset
 		}
 		return s.mcpViewRead(ctx, key, *args.Project, *args.View, *args.Path, offset)
-	case "source_put":
-		var args struct {
-			Project   *string `json:"project"`
-			Name      *string `json:"name"`
-			Content   *string `json:"content"`
-			SourceURL string  `json:"source_url,omitempty"`
-			Remove    bool    `json:"remove"`
-		}
-		if !decodeMCPArguments(params.Arguments, &args) || args.Project == nil {
-			return nil, invalid
-		}
-		req := model.PutRequest{Remove: args.Remove, SourceURL: args.SourceURL}
-		if args.Name != nil || args.Content != nil {
-			if args.Name == nil || args.Content == nil {
-				return nil, invalid
-			}
-			req.File = &model.FileInput{Name: *args.Name, Content: *args.Content}
-		}
-		return s.mcpSourcePut(ctx, key, *args.Project, req)
 	default:
 		return nil, invalid
 	}
@@ -389,28 +369,4 @@ func (s *Server) mcpWikiSearch(ctx context.Context, key, namespace, query string
 		}
 	}
 	return map[string]any{"project": namespace, "query": query, "results": results, "truncated": truncated}, nil
-}
-
-func (s *Server) mcpSourcePut(ctx context.Context, key, namespace string, req model.PutRequest) (any, error) {
-	var project model.Project
-	var uid string
-	if err := s.Store.Read(ctx, func(q *store.Queries) error {
-		var err error
-		project, uid, err = connectorProject(q, key, namespace)
-		return err
-	}); err != nil {
-		return nil, err
-	}
-	return s.acceptInbox(ctx, project.ID, uid, req, time.Now().UTC(), mutationHook{check: func(q *store.Queries) error {
-		p, user, err := connectorProject(q, key, namespace)
-		if err != nil {
-			return err
-		}
-		if p.ID != project.ID || user != uid {
-			return fail(404, l10n.ProjectNotFound)
-		}
-		return nil
-	}, audit: func(q *store.Queries) error {
-		return recordAudit(q, uid, project.ID, "POST", "mcp source_put")
-	}})
 }

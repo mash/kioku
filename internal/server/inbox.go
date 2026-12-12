@@ -1,81 +1,140 @@
 package server
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
+	"regexp"
 	"time"
 
-	"github.com/mash/kioku/internal/auth"
-	"github.com/mash/kioku/internal/model"
-	"github.com/mash/kioku/internal/source"
 	"github.com/mash/kioku/internal/store"
+	"github.com/mash/kioku/internal/transcript"
 )
 
-const maxPutBytes = 1 << 20
-const maxInboxItems = 200
+const cursorRoute = "GET /api/projects/{org}/{slug}/sessions/{sid}/cursor"
+const appendRoute = "POST /api/projects/{org}/{slug}/sessions/{sid}/append"
 
-func (s *Server) put(w http.ResponseWriter, r *http.Request, uid string) error {
-	pid := r.PathValue("project")
-	r.Body = http.MaxBytesReader(w, r.Body, maxPutBytes)
-	body, err := io.ReadAll(r.Body)
-	if err != nil {
-		var large *http.MaxBytesError
-		if errors.As(err, &large) {
-			return fail(413, "put exceeds 1 MiB")
+var conversationID = regexp.MustCompile("^[A-Za-z0-9_-]{1,160}$")
+
+func (s *Server) transcript(w http.ResponseWriter, r *http.Request, uid string) error {
+	pid, sid := r.PathValue("project"), r.PathValue("sid")
+	if !conversationID.MatchString(sid) {
+		return fail(400, "invalid session identifier")
+	}
+	ctx := r.Context()
+	var cursor transcript.Cursor
+	check := func(q *store.Queries) error {
+		if err := s.checkMutation(q, r, uid, pid); err != nil {
+			return err
 		}
-		return fail(400, "could not read put")
+		p, err := sqlMember(q, pid, uid)
+		if err != nil {
+			return err
+		}
+		project, user, last, err := q.TranscriptCursor(sid)
+		if err == nil && (project != pid || user != uid) {
+			return fail(403, "session unavailable")
+		}
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		cursor.Last = last
+		size, err := wikiCapacity(q, p)
+		if err != nil {
+			return err
+		}
+		if size > s.Config.MaxWikiBytes {
+			return fail(413, "wiki capacity exceeded")
+		}
+		return nil
 	}
-	var req model.PutRequest
-	if !decodeMCPArguments(body, &req) {
-		return fail(400, "invalid put request")
+	if err := s.Store.Read(ctx, check); err != nil {
+		return err
 	}
-	result, err := s.acceptInbox(r.Context(), pid, uid, req, time.Time{})
+	if r.Method == "GET" {
+		jsonOut(w, 200, cursor)
+		return nil
+	}
+	if r.Header.Get("Content-Encoding") != "gzip" {
+		return fail(415, "gzip required")
+	}
+	gz, err := gzip.NewReader(http.MaxBytesReader(w, r.Body, transcript.MaxCompressed))
+	if err != nil {
+		return fail(400, "invalid compressed delta")
+	}
+	defer func() { _ = gz.Close() }()
+	raw, err := io.ReadAll(io.LimitReader(gz, transcript.MaxExpanded+1))
+	if err != nil || len(raw) > transcript.MaxExpanded {
+		return fail(413, "invalid or oversized session delta")
+	}
+	var d transcript.Delta
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&d) != nil || decoder.Decode(new(any)) != io.EOF || !d.Valid() {
+		return fail(400, "invalid session delta")
+	}
+	o := s.storage
+	unlock, err := o.lock(ctx, pid)
 	if err != nil {
 		return err
 	}
-	jsonOut(w, http.StatusAccepted, result)
+	defer unlock()
+	if err = s.Store.Read(ctx, check); err != nil {
+		return err
+	}
+	if cursor.Last == d.Last {
+		jsonOut(w, 200, cursor)
+		return nil
+	}
+	if cursor.Last != d.Base {
+		return fail(409, "cursor changed")
+	}
+	id := o.id()
+	item := store.InboxRow{ID: id, ProjectID: pid, SourceURL: id, Created: o.now().UnixMilli(), Data: store.InboxData{Submitter: uid, SessionID: sid}}
+	if err = o.saveDelta(ctx, item, raw, d.Last, s.requestHook(ctx, pid), func(q *store.Queries) error {
+		if err := check(q); err != nil {
+			return err
+		}
+		if cursor.Last != d.Base {
+			return fail(409, "cursor changed")
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	jsonOut(w, http.StatusAccepted, transcript.Cursor{Last: d.Last})
 	return nil
 }
-
-func (s *Server) acceptInbox(ctx context.Context, pid, uid string, req model.PutRequest, receivedAt time.Time, hooks ...mutationHook) (model.PutResponse, error) {
-	created := receivedAt
-	if created.IsZero() {
-		created = time.Now().UTC()
+func (o *storageOperations) saveDelta(ctx context.Context, item store.InboxRow, raw []byte, last string, hook mutationHook, check func(*store.Queries) error) error {
+	pid := item.ProjectID
+	if err := o.objects.Put(ctx, sqlInboxKey(item), raw); err != nil {
+		return err
 	}
-	item := model.InboxItem{ID: auth.Token()[:20], ProjectID: pid, Submitter: uid, Created: created}
-	encoded, err := json.Marshal(req)
-	if err != nil {
-		return model.PutResponse{}, err
-	}
-	if len(encoded) > maxPutBytes {
-		return model.PutResponse{}, fail(413, "put exceeds 1 MiB")
-	}
-	var body string
-	var response model.PutResponse
-	switch {
-	case req.File != nil && !req.Remove && req.SourceURL == "":
-		doc, content, err := source.InboxFile(req.File.Name, req.File.Content, receivedAt)
+	return hook.write(ctx, o.db, func(q *store.Queries) error {
+		if err := check(q); err != nil {
+			return err
+		}
+		if err := q.SaveTranscriptCursor(item.Data.SessionID, pid, item.Data.Submitter, last); err != nil {
+			return err
+		}
+		if err := q.PutInbox(item); err != nil {
+			return err
+		}
+		p, err := q.Project(pid)
 		if err != nil {
-			return model.PutResponse{}, fail(400, err.Error())
+			return err
 		}
-		item.SourceURL, body = doc.URL, content
-		if source.IsLocalKey(doc.URL) {
-			response.SourceURL = doc.URL
+		wait := o.config.GenerateDebounce
+		if wait <= 0 {
+			wait = 12 * time.Hour
 		}
-	case req.File == nil && req.Remove && req.SourceURL != "":
-		if err := source.ValidateSourceURL(req.SourceURL); err != nil {
-			return model.PutResponse{}, fail(400, err.Error())
-		}
-		item.SourceURL, item.Remove = req.SourceURL, true
-	default:
-		return model.PutResponse{}, fail(400, "provide one file, or remove: true with source_url; put source_url and updated_at in the file frontmatter; the source_url argument is only for remove")
-	}
-	hooks = append(hooks, s.requestHook(ctx, pid))
-	if err := s.storage.putInbox(ctx, store.InboxRow{ID: item.ID, ProjectID: pid, SourceURL: item.SourceURL, Remove: item.Remove, Created: item.Created.UnixMilli(), Data: store.InboxData{Submitter: uid}}, []byte(body), hooks...); err != nil {
-		return model.PutResponse{}, err
-	}
-	return response, nil
+		due := o.now().Add(wait).UnixMilli()
+		p.NextGenerateAt = &due
+		return q.PutProject(p)
+	})
 }

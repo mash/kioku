@@ -468,7 +468,7 @@ func TestE2EAgentScopeSingleUseAndRevocation(t *testing.T) {
 	for _, route := range []struct{ method, path string }{
 		{"POST", "/api/projects"}, {"GET", "/api/orgs"}, {"POST", "/api/account/revoke-all"},
 		{"POST", "/api/projects/" + project + "/invites"}, {"DELETE", "/api/projects/" + project},
-		{"POST", "/api/projects/" + project + "/put"},
+		{"POST", "/api/projects/" + project + "/sessions/chat/append"},
 		{"GET", "/api/projects/" + project + "/jobs/unknown/agent/input"},
 	} {
 		e.expect(e.call(route.method, route.path, issued.Token, nil), 403, nil)

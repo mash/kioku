@@ -59,7 +59,7 @@ func TestRestoringSQLiteSelectsBackupContentReferences(t *testing.T) {
 	base := "/api/projects/" + p.ID
 	putFile(t, f, token, p.ID, "first.md", "First source")
 	var projects []fixtureProjectEntry
-	if c := f.request("GET", "/api/projects", token, nil, &projects); c != 200 || len(projects) != 2 || !projects[0].General || projects[1].InboxCount != 1 {
+	if c := f.request("GET", "/api/projects", token, nil, &projects); c != 200 || len(projects) != 2 || !projects[0].General || projects[1].InboxCount != 0 {
 		t.Fatal(c, projects)
 	}
 	runGeneration(t, f, token, p.ID)
@@ -119,7 +119,7 @@ func TestInterruptedImmutableWikiCanBeRetried(t *testing.T) {
 	if p := fixtureProjectsGet(t, f, p.ID); p.Revision != "" {
 		t.Fatal(p)
 	}
-	if len(f.readWiki("/api/projects/"+p.ID, token)) != 0 {
+	if got := f.readWiki("/api/projects/"+p.ID, token); len(got) != 1 || !strings.Contains(got["wiki/source-note.md"], "Durable input") {
 		t.Fatal("partially uploaded Wiki became visible")
 	}
 	objects.fail = false

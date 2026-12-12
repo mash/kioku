@@ -1,4 +1,7 @@
 {
+  "wiki.analysis_pending": "原資料の更新は公開済みです。分析への反映はまだです。",
+  "jobs.extracting": "抽出中",
+  "jobs.extraction_failures": "抽出失敗",
   "cli.expired": "CLI ログインの期限が切れました。kioku login をもう一度実行してください。",
   "cli.expired_title": "CLI ログインの期限切れ",
   "consent.allow": "許可",
@@ -9,7 +12,7 @@
   "consent.heading": "Kioku コネクターを許可",
   "consent.no_match": "該当するプロジェクトはありません。",
   "consent.none": "共有できるプロジェクトがありません。Kioku プロジェクトを作成または参加してから、もう一度接続してください。",
-  "consent.permissions": "選択したプロジェクトの Wiki の読み取りと検索、原資料の追加、kioku CLI ログインコードの発行をこの送信先に任せられる場合だけ許可してください。",
+  "consent.permissions": "選択したプロジェクトの Wiki の読み取りと検索、kioku CLI ログインコードの発行をこの送信先に任せられる場合だけ許可してください。既定のコードには、会話とツールの入出力を送信できる書き込み権限があります。",
   "consent.search": "プロジェクトを検索",
   "consent.select_all": "すべて選択",
   "consent.select_one": "プロジェクトを1件以上選択",

@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -14,6 +16,8 @@ import (
 	"github.com/mash/kioku/internal/model"
 	"github.com/mash/kioku/internal/runner"
 	"github.com/mash/kioku/internal/store"
+	"github.com/mash/kioku/internal/transcript"
+	"github.com/mash/kioku/internal/wiki"
 	"github.com/mash/kioku/prompts"
 )
 
@@ -45,6 +49,9 @@ func (s *Server) startAgentJob(ctx context.Context, job store.JobRow, deferred .
 				return err
 			}
 			spec.Namespace = org.Slug + "/" + in.Project.Slug
+			if in.Job.Kind == "extract" {
+				return nil
+			}
 			if in.View != nil {
 				prompt := store.ValueString(in.View.Data.Prompt)
 				spec.ViewPrompt = &prompt
@@ -67,19 +74,49 @@ func (s *Server) startAgentJob(ctx context.Context, job store.JobRow, deferred .
 			base := s.Config.BaseURL + "/api/projects/" + spec.Namespace + "/jobs/" + in.Job.ID + "/agent/"
 			spec.InputURL, spec.OutputURL = base+"input", base+"output"
 		}
-		for _, item := range in.Inbox {
-			input := agentgen.InboxText{Item: inboxProjection(item)}
-			if !item.Remove {
-				body, err := s.Blobs.Get(ctx, sqlInboxKey(item))
+		var changed strings.Builder
+		var sessionPath string
+		if in.Job.Kind == "extract" {
+			sid := in.Job.Data.ViewTask.SessionID
+			sessionPath = wiki.Origin{Session: sid}.Path()
+			var b strings.Builder
+			enc := json.NewEncoder(&b)
+			for i, item := range in.Inbox {
+				if item.Data.SessionID != sid {
+					return nil, errors.New("mismatched session")
+				}
+				raw, err := s.Blobs.Get(ctx, sqlInboxKey(item))
 				if err != nil {
 					return nil, err
 				}
-				input.Text = string(body)
+				if len(raw)+b.Len() > transcript.MaxExpanded {
+					return nil, agentgen.ErrInputTooLarge
+				}
+				var d transcript.Delta
+				if json.Unmarshal(raw, &d) != nil || !d.Valid() {
+					return nil, errors.New("invalid session data")
+				}
+				if i == 0 {
+					if err = enc.Encode(map[string]any{"session_id": sid, "source_path": sessionPath, "context": d.Context, "submitter": item.Data.Submitter}); err != nil {
+						return nil, err
+					}
+				}
+				for _, event := range d.Events {
+					if err = enc.Encode(event); err != nil {
+						return nil, err
+					}
+				}
 			}
-			spec.Inbox = append(spec.Inbox, input)
+			spec.Session = b.String()
 		}
 		spec.Wiki = map[string]string{}
 		for _, f := range in.Wiki {
+			if sessionPath != "" && f.Path != sessionPath {
+				continue
+			}
+			if wiki.IsSource(f.Path) && (in.Job.Data.Rewrite || f.Data.SourceRevision > in.Project.Data.AnalyzedRevision) {
+				changed.WriteString(f.Path + "\n")
+			}
 			if !agentgen.AgentPage(f.Path) {
 				continue
 			}
@@ -92,6 +129,7 @@ func (s *Server) startAgentJob(ctx context.Context, job store.JobRow, deferred .
 			}
 			spec.Wiki[f.Path] = string(body)
 		}
+		spec.Changed = changed.String()
 		var buf bytes.Buffer
 		if err := agentgen.BuildInput(spec, &buf); err != nil {
 			return nil, err
@@ -135,7 +173,11 @@ func (s *Server) startAgentJob(ctx context.Context, job store.JobRow, deferred .
 		runSpec.FirstMessage = s.Config.Prompts.User(vars)
 	}
 	language := l10n.EnglishLanguageLabel(spec.Language)
-	if job.ParentID != nil {
+	if job.Kind == "extract" {
+		runSpec.ModelID = s.Config.ExtractionModel
+		runSpec.System = prompts.ExtractSystem + "\nWrite session facts in " + language + ". Preserve the original language of documents."
+		runSpec.FirstMessage = stageRunnerMessage(vars.InputURL, vars.OutputURL, offline, "session.jsonl")
+	} else if job.ParentID != nil {
 		runSpec.System = viewRunnerSystem + prompts.ViewLanguage(language)
 		runSpec.FirstMessage = viewRunnerMessage(vars.InputURL, vars.OutputURL, offline)
 	} else {

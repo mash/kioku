@@ -19,10 +19,13 @@ func (a *App) waitGeneration(j model.Job, retryCommand string) error {
 	defer ticker.Stop()
 	for {
 		if j.Status == "completed" {
+			if j.ExtractionFailures > 0 {
+				_, _ = fmt.Fprintf(a.Out, "Extraction failed for %d session(s).\n", j.ExtractionFailures)
+			}
 			if j.WikiStatus == "unavailable" {
 				return a.print(j)
 			}
-			if j.Unchanged {
+			if j.Unchanged && j.ExtractionFailures == 0 {
 				_, _ = fmt.Fprintln(a.Out, "No waiting inbox items; wiki is up to date.")
 			}
 			if j.Unchanged && j.Revision == "" {

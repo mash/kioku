@@ -53,20 +53,21 @@ Global flags (before command): -n ORG/PROJECT; -C DIRECTORY; --server ORIGIN
   org transfer --yes ORG EMAIL_OR_ID    Transfer organization ownership
   org add-owner --yes ORG EMAIL_OR_ID   Add an organization co-owner
   project share remove EMAIL_OR_ID
-  delete SOURCE...                    Remove queued sources or request removal by HTTPS URL or local key
-  put PATH...                         Send files or directories with HTTPS provenance
-  put file:///PATH                    Send a local file without changing the original
+  session disable                    Stop uploads for the rest of this session
   view list|show|set         Inspect and update View settings
   generate [--rewrite] [--wait]         Generate Wiki (--rewrite rewrites all non-source pages; --wait also pulls)
   pull [--description TEXT]           Bind on first pull; fetch one project
-  status | open                     Status includes the local queue and capture
+  status | open                     Show project and Wiki status
   project usage | project audit
   project delete --yes                         Delete project and cloud objects
   job status|wait JOB_ID
 
-put accepts one inbox item per request. The server generates a project 10 seconds after its last put by default.
+Stop sends filtered session changes. Generation starts 12 hours after the last upload.
 Use generate --wait to generate immediately and pull the completed wiki.
-All project members can read submitted sources and generated content.
+Stop uploads filtered session text to the selected project, including prior history
+on first use. Sharing follows project settings. Run session disable to stop future
+uploads. Start a new session to switch projects. Generation waits 12 hours after
+the last accepted change. Exceeding 64 MiB of Wiki content discards pending input.
 The selected directory's .kioku/config selects server and namespace; no parent search.
 Namespace directory selection resolves server from --server, KIOKU_SERVER, then the default.
 The CLI maintains ~/.config/kioku/projects.json; --description updates its entry.
@@ -76,7 +77,7 @@ Default server: https://kioku.magicians.ee
 wiki/ lives in the selected directory; transfer metadata lives in .kioku/.
 Credentials are stored per server in ~/.config/kioku/auth.
 Connector agent credentials are stored per project in ~/.config/kioku/agents.
-With CLAUDE_CODE_SESSION_ID, successful pull/create/join remember selection in
+With CLAUDE_CODE_SESSION_ID or CODEX_THREAD_ID, successful pull/create/join remember selection in
 ${XDG_STATE_HOME:-~/.local/state}/kioku/sessions/SID.json; no source acceptance ledger.
 State keeps server, namespace, mode, path, and optional last_pull_at/last_pull_result.
 Hooks write selection only on trigger auto-selection; background pull only updates

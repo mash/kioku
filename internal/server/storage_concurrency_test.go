@@ -77,7 +77,7 @@ func TestConcurrentPutReadPublishAndGC(t *testing.T) {
 	}
 	if err := o.db.Read(t.Context(), func(q *store.Queries) error {
 		items, err := q.ProjectInbox("p")
-		if len(items) != 1 || items[0].ID != "i-19" {
+		if len(items) != 20 {
 			t.Fatal(items)
 		}
 		return err

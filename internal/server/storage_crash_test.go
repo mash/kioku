@@ -163,6 +163,8 @@ func seedCrashStorage(t *testing.T, root, stage string) {
 		}
 		if j.Kind == "generate" {
 			j.Data.WikiLanguage = wikiLanguage
+			j.Data.Extracted = true
+			j.Data.Rewrite = true
 		}
 		return q.PutJob(j)
 	})
@@ -366,7 +368,7 @@ func assertCrashCheckpoint(t *testing.T, db *store.Database, stage string, j sto
 			if err != nil {
 				return err
 			}
-			if (j.Data.Run != nil) != after || (i.RunID != nil) != after {
+			if (j.Data.Run != nil) != after || i.RunID != nil {
 				t.Fatal("Run and assignment were not atomic", j, i)
 			}
 		case "output":

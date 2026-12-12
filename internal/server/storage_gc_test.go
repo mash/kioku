@@ -82,10 +82,10 @@ func TestProjectLockProtectsInputSelectionAndRead(t *testing.T) {
 	t.Parallel()
 	o, b := storageFixture(t)
 	sqlWrite(t, o.db, func(q *store.Queries) error {
-		if e := q.PutJob(store.JobRow{ID: "j", ProjectID: "p", Status: "queued", Kind: "generate", Data: store.JobData{UserID: "u"}}); e != nil {
+		if e := q.PutJob(store.JobRow{ID: "j", ProjectID: "p", Status: "queued", Kind: "generate", Data: store.JobData{UserID: "u", Rewrite: true}}); e != nil {
 			return e
 		}
-		return q.PutInbox(store.InboxRow{ID: "i", ProjectID: "p", SourceURL: "s", Data: store.InboxData{Submitter: "u"}})
+		return nil
 	})
 	selected, release := make(chan struct{}), make(chan struct{})
 	done := make(chan error, 1)

@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"syscall"
 	"time"
 	"unicode/utf8"
@@ -19,17 +18,18 @@ import (
 )
 
 type sessionHookInput struct {
-	SessionID string          `json:"session_id"`
-	Event     string          `json:"hook_event_name"`
-	Source    string          `json:"source"`
-	Cwd       string          `json:"cwd"`
-	Prompt    string          `json:"prompt"`
-	AgentID   json.RawMessage `json:"agent_id"`
+	Transcript string          `json:"transcript_path"`
+	SessionID  string          `json:"session_id"`
+	Event      string          `json:"hook_event_name"`
+	Source     string          `json:"source"`
+	Cwd        string          `json:"cwd"`
+	Prompt     string          `json:"prompt"`
+	AgentID    json.RawMessage `json:"agent_id"`
 }
 
 func allowedHookEvent(event string) bool {
 	switch event {
-	case "SessionStart", "UserPromptSubmit", "Stop", "SessionEnd":
+	case "SessionStart", "UserPromptSubmit", "Stop":
 		return true
 	default:
 		return false
@@ -38,9 +38,6 @@ func allowedHookEvent(event string) bool {
 
 // Parse hook JSON in the CLI so sh needs neither jq nor a language runtime.
 func (a *App) sessionHook(args []string, input io.Reader) error {
-	if os.Getenv(captureModeEnv) == "1" {
-		return nil
-	}
 	f := newFlagSet("session hook", a.Err)
 	event := f.String("event", "", "hook event (defaults to the input event)")
 	promptDir := f.String("prompts", "", "plugin prompt directory")
@@ -67,14 +64,16 @@ func (a *App) sessionHook(args []string, input io.Reader) error {
 	now := time.Now().UTC()
 
 	if in.Event == "SessionStart" {
+		restoreSelection(in, now)
 		return a.sessionStartHook(in, path, *promptDir, now)
 	}
 	if err != nil {
 		return nil
 	}
 	s, _ := readSession(path, now)
-	if in.Event == "Stop" || in.Event == "SessionEnd" {
-		return writeHookOutput(a.Out, in.Event, "", stopHook(in, s, now))
+	if in.Event == "Stop" {
+		_ = uploadDelta(in, s)
+		return nil
 	}
 	return writeHookOutput(a.Out, in.Event, promptHook(in, s, *promptDir, now), "")
 }
@@ -89,9 +88,7 @@ func (a *App) sessionStartHook(in sessionHookInput, path, promptDir string, now 
 			additionalContext = sessionContext(s)
 		}
 	}
-	if path != "" {
-		message = sessionStartCapture(in, now)
-	}
+
 	if additionalContext == "" {
 		data, err := os.ReadFile(filepath.Join(promptDir, contextPrompt))
 		if message == "" {
@@ -151,7 +148,7 @@ func promptTurnContext(promptDir string, s *sessionState) string {
 }
 
 func promptHook(in sessionHookInput, s *sessionState, promptDir string, now time.Time) string {
-	if s != nil {
+	if s != nil && s.Namespace != "" {
 		return promptTurnContext(promptDir, s)
 	}
 	var ps []projectEntry
@@ -333,135 +330,13 @@ func startBackgroundPull(in sessionHookInput, p projectEntry, exe string) error 
 	return startProcess(c, 0)
 }
 
-func stopHook(in sessionHookInput, s *sessionState, now time.Time) string {
-	if s == nil || s.Mode != "local" || !filepath.IsAbs(in.Cwd) {
-		return ""
-	}
-	p := projectEntry{Server: s.Server, Namespace: s.Namespace, Path: s.Path}
-	return projectCaptureNotice(in, p, now)
-}
-
-func sessionStartCapture(in sessionHookInput, now time.Time) string {
-	authDir, err := defaultAuthDir()
-	if err != nil {
-		return ""
-	}
-	catalog, err := readProjects((&App{AuthDir: authDir}).projectsPath())
-	if err != nil {
-		return ""
-	}
-	messages := make([]string, len(catalog.Projects))
-	seen := make(map[[3]string]bool)
-	var launches sync.WaitGroup
-	for i, p := range catalog.Projects {
-		key := [3]string{p.Server, p.Namespace, p.Path}
-		if seen[key] {
-			continue
-		}
-		seen[key] = true
-		launches.Go(func() { messages[i] = projectCaptureNotice(in, p, now) })
-	}
-	launches.Wait()
-	return strings.Join(slices.DeleteFunc(messages, func(s string) bool { return s == "" }), "\n")
-}
-
-func projectCaptureNotice(in sessionHookInput, p projectEntry, now time.Time) string {
-	a := &App{Dir: p.Path}
-	queued, failed, err := readHookQueueCounts(a.queuePath())
-	if err != nil {
-		return ""
-	}
-	if in.Event == "SessionEnd" {
-		if queued != 0 && a.captureIdle(now) {
-			if err := startHookCapture(captureCwd(in, p), p, 0); err != nil {
-				_ = a.recordCaptureLaunchError(err, false)
-			}
-		}
-		return ""
-	}
-	var messages []string
-	// Only a hook that can notify the user acknowledges a pending failure.
-	// Keep its reason available to status after the notification.
-	launchFailed := a.acknowledgeCaptureLaunchError(0)
-	if queued != 0 && a.captureIdle(now) {
-		// Observe the detached launcher briefly, without cancelling it.
-		wait := 750 * time.Millisecond
-		if in.Event == "SessionStart" {
-			wait = 8 * time.Second
-			if d, err := time.ParseDuration(os.Getenv("KIOKU_SESSION_START_CAPTURE_WAIT")); err == nil && d > 0 && d < wait {
-				wait = d
-			}
-		}
-		if err := startHookCapture(captureCwd(in, p), p, wait); err != nil {
-			launchFailed = true
-			var exited *exec.ExitError
-			if errors.As(err, &exited) {
-				a.acknowledgeCaptureLaunchError(exited.Pid())
-			} else {
-				// The child could not run to record its own error.
-				_ = a.recordCaptureLaunchError(err, true)
-			}
-		}
-		if _, currentFailed, err := readHookQueueCounts(a.queuePath()); err == nil {
-			failed = currentFailed
-		}
-	}
-	if launchFailed {
-		messages = append(messages, fmt.Sprintf("Kioku: Could not start capture for %s. Check kioku -C %s status and capture.log", p.Namespace, shellQuote(p.Path)))
-	}
-	if failed != 0 {
-		messages = append(messages, fmt.Sprintf("Kioku: %d source(s) were not accepted for %s. Run kioku -C %s status for details", failed, p.Namespace, shellQuote(p.Path)))
-	}
-	return strings.Join(messages, "\n")
-}
-
-func (a *App) captureIdle(now time.Time) bool {
-	lock, err := readCaptureLock(a.captureLockPath())
-	return err == nil && !lockBusy(lock, now)
-}
-
-func captureCwd(in sessionHookInput, p projectEntry) string {
-	if filepath.IsAbs(in.Cwd) {
-		return in.Cwd
-	}
-	return p.Path
-}
-
-func startHookCapture(cwd string, p projectEntry, wait time.Duration) error {
-	exe, err := os.Executable()
-	if err != nil {
+func decodeHookEvent(input io.Reader, event any) error {
+	d := json.NewDecoder(input)
+	if err := d.Decode(event); err != nil {
 		return err
 	}
-	var args []string
-	if p.Server != defaultServer {
-		args = append(args, "--server", p.Server)
+	if err := d.Decode(new(any)); err != io.EOF {
+		return errors.New("expected one hook event")
 	}
-	args = append(args, "-C", p.Path, "-n", p.Namespace, "capture", "run")
-	a := &App{Dir: p.Path}
-	log, err := a.openCaptureLog()
-	if err != nil {
-		return err
-	}
-	defer func() { _ = log.Close() }()
-	bound, err := a.readProjectConfig()
-	if err != nil {
-		return err
-	}
-	if bound.Server != p.Server || bound.Namespace != p.Namespace {
-		return errors.New("capture run: project selection conflicts with .kioku/config")
-	}
-	c := exec.Command(exe, args...)
-	c.Dir = cwd
-	c.Env = processEnv("KIOKU_SERVER", "CLAUDE_CODE_SESSION_ID", "KIOKU_SESSION_PULL")
-	c.Stdout, c.Stderr = log, log
-	return startProcess(c, wait)
-}
-
-func readHookQueueCounts(path string) (queued, failed int, err error) {
-	rows, err := readQueue(path, false)
-	if err != nil {
-		return 0, 0, err
-	}
-	queued, failed = queueCounts(rows)
-	return queued, failed, nil
+	return nil
 }

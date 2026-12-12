@@ -155,18 +155,8 @@ func TestViewEditDeleteAndSourceRemovalFenceResults(t *testing.T) {
 	}
 	// A settings edit does not invalidate an already running job.
 	fixtureCheck(t, f.s.storage.publishView(ctx, child, &viewBundle{files: map[string][]byte{"index.html": []byte("late")}}))
-	actor := storedJob(t, f, child).UserID
-	fixtureCheck(t, f.stateStore.Write(ctx, func(q *store.Queries) error {
-		j := store.JobRow{ID: "remove-source", ProjectID: p.ID, Status: "running", Kind: "generate", Phase: store.NullableString("finalizing"), Data: store.JobData{UserID: actor, Run: &store.RunData{BudgetCents: 100}}}
-		if err := q.PutJob(j); err != nil {
-			return err
-		}
-		return q.PutInbox(store.InboxRow{ID: "remove", ProjectID: p.ID, SourceURL: "https://example.com/source", Remove: true, RunID: &j.ID})
-	}))
-	_, err = f.s.storage.publishWiki(ctx, "remove-source", map[string]string{"wiki/index.md": "updated"})
-	fixtureCheck(t, err)
-	if _, err := readFixtureViewBundle(ctx, f.s, p.ID, v.Slug); err == nil {
-		t.Fatal("obsolete bundle visible")
+	if _, err := readFixtureViewBundle(ctx, f.s, p.ID, v.Slug); err != nil {
+		t.Fatal("published view lost", err)
 	}
 	if code := f.request("DELETE", "/api/projects/"+p.ID+"/views/"+v.Slug, token, nil, nil); code != 204 {
 		t.Fatal(code)

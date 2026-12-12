@@ -15,8 +15,7 @@ Follow the same failure procedure for membership errors. Do not change the proje
 1. Verify that the tool's server matches SERVER. If the CLI reports a binding mismatch, stop. Do not overwrite the configuration or switch accounts to work around it.
 2. Run `kioku -n "$NAMESPACE" whoami`. Reuse the immediately preceding result if you just ran the same command. Run it again after logout. Check the exit code and the **`agent_id`** in the JSON. If the identity is human, use the existing credentials. Skip the code exchange and go to step 5. If the human asks for connector login, get their consent to log out as described in [selection.md](selection.md), then restart this procedure. If the project is configured and a valid agent identity is confirmed, use the existing credential.
 3. If `whoami` fails with an authentication error, obtain a code.
-   Pass `project: NAMESPACE` to `cli_login_code`. The default role is `read`.
-   Specify `write` only if the request includes submitting material, deleting it, or generating.
+   Pass `project: NAMESPACE` to `cli_login_code`. The default role is `write` for session uploads. For reference-only use explicitly pass `role: read`.
    Do not elevate a read credential for automatic recording.
 4. **Immediately** pass the tool's code as `CODE` in the CLI command below. It is valid for 60 seconds and can only be used once. Do not do other research between these steps.
 

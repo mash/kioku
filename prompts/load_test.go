@@ -29,24 +29,6 @@ func loadFiles(t *testing.T, files map[string]string) (*Rendered, error) {
 	return LoadWith(files, testVars, nil)
 }
 func TestDefaultsAndCopiedFiles(t *testing.T) {
-	t.Run("capture_run_template", func(t *testing.T) {
-		for _, variable := range []string{"kioku", "namespace", "server", "p", "tmp", "instructions"} {
-			if !strings.Contains(CaptureRun, "{{"+variable+"}}") {
-				t.Fatal("missing variable", variable)
-			}
-		}
-		vars := map[string]string{"kioku": "/bin/kioku", "namespace": "org/a", "server": "https://kioku.test", "p": "/work/a", "tmp": "/work/a/.kioku/capture-tmp/token", "instructions": "/work/a/.kioku/capture-tmp/token/instructions.md"}
-		rendered := CaptureRun
-		for key, value := range vars {
-			rendered = strings.ReplaceAll(rendered, "{{"+key+"}}", value)
-		}
-		if strings.Contains(rendered, "{{") {
-			t.Fatal("unexpanded capture variable", rendered)
-		}
-		if strings.Contains(CaptureRun, "capture unlock") {
-			t.Fatal("obsolete capture unlock")
-		}
-	})
 
 	want := defaultPrompts(t)
 	files := map[string]string{}
@@ -433,7 +415,7 @@ func TestModelValuesArePlainStrings(t *testing.T) {
 }
 
 func TestWikiDefaultPrompt(t *testing.T) {
-	const embedded = "For each source, rewrite the related concept, entity, analysis and overview pages. Group entries in wiki/index.md by page type.\n"
+	const embedded = "Write concise analyses for people, topics and projects when useful. Index the sources and analyses in index.md, describe the current situation in overview.md and append a short change record to log.md. Keep stable analysis filenames. Distinguish reported facts, confirmed decisions and inference. Cite supporting pages.\n"
 	for _, tc := range []struct{ name, input, want string }{
 		{"default", "", embedded},
 		{"replaced", " 決定と論点を分けて書く。\n", " 決定と論点を分けて書く。\n"},

@@ -290,7 +290,7 @@ func TestProjectLanguagePatchUsesOwnerScopeAndSameOrigin(t *testing.T) {
 	var listed []map[string]any
 	fixtureCheck(t, json.Unmarshal(w.Body.Bytes(), &listed))
 	if len(listed) != 1 || listed[0]["namespace"] != p.Namespace || listed[0]["wiki_language"] != "en" ||
-		listed[0]["inbox_count"] != float64(0) || !reflect.DeepEqual(listed[0]["inbox"], []any{}) || len(listed[0]) != 10 {
+		listed[0]["inbox_count"] != float64(0) || listed[0]["inbox"] != nil || len(listed[0]) != 9 {
 		t.Fatal(listed)
 	}
 	fixtureCheck(t, f.stateStore.Write(t.Context(), func(q *store.Queries) error {

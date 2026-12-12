@@ -20,14 +20,9 @@ func TestQuotaRetentionDeletionAuditAndMetrics(t *testing.T) {
 	var p fixtureProject
 	f.request("POST", "/api/projects", token, map[string]string{"name": "Operations"}, &p)
 	base := "/api/projects/" + p.ID
-	var job fixtureJob
-	input := model.PutRequest{File: &model.FileInput{Name: "one.md", Content: testSourceContent(testSourceURL("one.md", "One source"), "One source")}}
-	if c := f.request("POST", base+"/put", token, input, &job); c != 202 {
-		t.Fatal(c)
-	}
+	putFile(t, f, token, p.ID, "one.md", "One source")
 	f.wait(p.ID, token, f.generate(p.ID, token, false).ID)
-	var second fixtureJob
-	f.request("POST", base+"/put", token, input, &second)
+	putFile(t, f, token, p.ID, "one.md", "One source")
 	f.wait(p.ID, token, f.generate(p.ID, token, true).ID)
 	var wikiBytes int64
 	for _, page := range f.readWiki(base, token) {
@@ -40,8 +35,7 @@ func TestQuotaRetentionDeletionAuditAndMetrics(t *testing.T) {
 		t.Fatal("published Wiki usage", c, usage.WikiBytes, wikiBytes)
 	}
 	f.s.Config.MaxWikiBytes = 1
-	input.File.Name = "two.md"
-	if c := f.request("POST", base+"/put", token, input, nil); c != 413 {
+	if c := postDelta(t, f, token, p.ID, "chat", "", "one", "input"); c != 413 {
 		t.Fatalf("quota: %d", c)
 	}
 	if err := f.s.Blobs.Put(context.Background(), blob.Key("projects/"+p.ID+"/orphan"), []byte("orphan")); err != nil {
@@ -66,7 +60,7 @@ func TestQuotaRetentionDeletionAuditAndMetrics(t *testing.T) {
 		t.Fatal("retention", revisions)
 	}
 	var audits []model.Audit
-	if c := f.request("GET", base+"/audit", token, nil, &audits); c != 200 || len(audits) < 3 {
+	if c := f.request("GET", base+"/audit", token, nil, &audits); c != 200 || len(audits) < 2 {
 		t.Fatal("missing audit", c, len(audits))
 	}
 	if c := f.request("GET", "/metrics", token, nil, nil); c != 401 {
@@ -75,18 +69,9 @@ func TestQuotaRetentionDeletionAuditAndMetrics(t *testing.T) {
 	if c := f.request("GET", "/metrics", "metrics-secret", nil, nil); c != 200 {
 		t.Fatal(c)
 	}
-	var deletion fixtureJob
-	if c := f.request("POST", base+"/put", token, model.PutRequest{Remove: true, SourceURL: testSourceURL("one.md", "One source")}, &deletion); c != 202 {
-		t.Fatal(c)
-	}
 	f.s.Config.MaxWikiBytes = 64 << 20
-	var regenerate fixtureJob
-	f.request("POST", base+"/generate", token, nil, &regenerate)
-	f.wait(p.ID, token, regenerate.ID)
-	for _, v := range f.readWiki(base, token) {
-		if strings.Contains(v, "One source") {
-			t.Fatal("deleted source retained in wiki")
-		}
+	if code := postDelta(t, f, token, p.ID, "chat", "", "one", "input"); code != 202 {
+		t.Fatal(code)
 	}
 	if c := f.request("DELETE", base, token, nil, nil); c != 200 {
 		t.Fatal(c)

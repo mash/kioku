@@ -491,27 +491,6 @@ func fixtureInboxList(t testing.TB, source any, pids ...string) map[string]model
 	}
 	return out
 }
-func fixtureInboxPut(t testing.TB, q *store.Queries, id string, v model.InboxItem) {
-	created := int64(0)
-	if !v.Created.IsZero() {
-		created = v.Created.UnixMilli()
-	}
-	fixtureCheck(t, q.PutInbox(store.InboxRow{ID: id, ProjectID: v.ProjectID, SourceURL: v.SourceURL, Remove: v.Remove, RunID: store.NullableString(v.RunID), Created: created, Data: store.InboxData{Submitter: v.Submitter}}))
-}
-func fixtureRevisionsGet(t testing.TB, source any, pid, id string) fixtureRevision {
-	if f, ok := source.(*fixture); ok {
-		var value fixtureRevision
-		fixtureCheck(t, f.stateStore.Read(context.Background(), func(tx *store.Queries) error { value = fixtureRevisionsGet(t, tx, pid, id); return nil }))
-		return value
-	}
-	q := source.(*store.Queries)
-	for _, r := range fixtureRevisionsList(t, q, pid) {
-		if r.ID == id {
-			return r
-		}
-	}
-	return fixtureRevision{}
-}
 func fixtureRevisionsList(t testing.TB, source any, pids ...string) map[string]fixtureRevision {
 	if f, ok := source.(*fixture); ok {
 		var value map[string]fixtureRevision
@@ -534,23 +513,6 @@ func fixtureRevisionsList(t testing.TB, source any, pids ...string) map[string]f
 			v.StoredBytes += row.Data.Bytes
 		}
 		out[r.Revision] = v
-	}
-	return out
-}
-func fixtureAuditList(t testing.TB, source any, pids ...string) map[string]model.Audit {
-	if f, ok := source.(*fixture); ok {
-		var value map[string]model.Audit
-		fixtureCheck(t, f.stateStore.Read(context.Background(), func(tx *store.Queries) error { value = fixtureAuditList(t, tx, pids...); return nil }))
-		return value
-	}
-	q := source.(*store.Queries)
-	out := map[string]model.Audit{}
-	for _, pid := range pids {
-		rows, err := q.ProjectAudit(pid)
-		fixtureCheck(t, err)
-		for _, r := range rows {
-			out[r.ID] = model.Audit{ID: r.ID, ProjectID: pid, UserID: r.Data.UserID, Action: r.Data.Action, Detail: r.Data.Detail, Created: storageDate(r.Created)}
-		}
 	}
 	return out
 }
@@ -818,8 +780,7 @@ func fixtureJobPrefix(j fixtureJob) string {
 type fixtureProjectEntry struct {
 	General bool `json:"general,omitempty"`
 	fixtureProject
-	InboxCount int                `json:"inbox_count"`
-	Inbox      []model.InboxEntry `json:"inbox"`
+	InboxCount int `json:"inbox_count"`
 }
 
 // fixtureRevisionsPut arranges only SQL references; bodies must be PUT first.
@@ -929,16 +890,6 @@ func readSQLChildID(t *testing.T, o *storageOperations, parent string) string {
 	var id string
 	fixtureCheck(t, o.db.Read(t.Context(), func(q *store.Queries) error { id = fixtureChildID(t, q, parent); return nil }))
 	return id
-}
-
-func fixtureOversizedWiki(t testing.TB, f *fixture, q *store.Queries, pid, revision string) {
-	t.Helper()
-	f.s.Config.MaxWikiBytes = 32 << 10
-	body := []byte(strings.Repeat("x", int(f.s.Config.MaxWikiBytes)+1))
-	hash := model.HashContent(body)
-	key := model.WikiContentKey(pid, hash)
-	fixtureCheck(t, f.s.Blobs.Put(context.Background(), key, body))
-	fixtureRevisionsPut(t, q, revision, fixtureRevision{ID: revision, ProjectID: pid, Files: map[string]blob.Key{"wiki/index.md": key}, FileHashes: map[string]string{"wiki/index.md": string(hash)}, FileBytes: map[string]int64{"wiki/index.md": int64(len(body))}})
 }
 
 func fixtureInboxKey(i model.InboxItem) blob.Key {

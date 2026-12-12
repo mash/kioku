@@ -49,7 +49,11 @@ func sqlJobKey(j store.JobRow, name string) blob.Key {
 	return blob.Key("projects/" + j.ProjectID + "/.kioku/jobs/" + j.ID + "/" + name)
 }
 func sqlInboxKey(i store.InboxRow) blob.Key {
-	return blob.Key("projects/" + i.ProjectID + "/.kioku/inbox/" + i.ID + ".md")
+	suffix := ".md"
+	if i.Data.SessionID != "" {
+		suffix = ".json"
+	}
+	return blob.Key("projects/" + i.ProjectID + "/.kioku/inbox/" + i.ID + suffix)
 }
 func wikiBytes(files []store.WikiFileRow) (int64, error) {
 	var total int64
@@ -68,74 +72,6 @@ func wikiCapacity(q *store.Queries, p store.ProjectRow) (int64, error) {
 		return 0, err
 	}
 	return wikiBytes(files)
-}
-func (o *storageOperations) putInbox(ctx context.Context, item store.InboxRow, body []byte, commit ...mutationHook) error {
-	unlock, err := o.lock(ctx, item.ProjectID)
-	if err != nil {
-		return err
-	}
-	defer unlock()
-	check := func(q *store.Queries) error {
-		for _, hook := range commit {
-			if hook.check != nil {
-				if err := hook.check(q); err != nil {
-					return err
-				}
-			}
-		}
-		p, err := sqlMember(q, item.ProjectID, item.Data.Submitter)
-		if err != nil {
-			return err
-		}
-		size, err := wikiCapacity(q, p)
-		if err != nil {
-			return err
-		}
-		if !item.Remove && size > o.config.MaxWikiBytes {
-			return fail(413, "published wiki exceeds the Wiki limit; remove sources first")
-		}
-		count, err := q.InboxCountExceptReplacement(item.ProjectID, item.SourceURL)
-		if err != nil {
-			return err
-		}
-		if count >= maxInboxItems {
-			return fail(429, "project inbox is full")
-		}
-		return nil
-	}
-	if !item.Remove {
-		if err = o.db.Read(ctx, check); err != nil {
-			return err
-		}
-		if err = o.objects.Put(ctx, sqlInboxKey(item), body); err != nil {
-			return err
-		}
-	}
-	return o.db.Write(ctx, func(q *store.Queries) error {
-		if err := check(q); err != nil {
-			return err
-		}
-		if err := q.ReplaceInbox(item); err != nil {
-			return err
-		}
-		p, err := q.Project(item.ProjectID)
-		if err != nil {
-			return err
-		}
-		due := o.now().Add(o.config.GenerateDebounce).UnixMilli()
-		p.NextGenerateAt = &due
-		if err := q.PutProject(p); err != nil {
-			return err
-		}
-		for _, hook := range commit {
-			if hook.audit != nil {
-				if err := hook.audit(q); err != nil {
-					return err
-				}
-			}
-		}
-		return nil
-	})
 }
 func sqlJobAuthorization(q *store.Queries, j store.JobRow, now int64) error {
 	if _, err := sqlMember(q, j.ProjectID, j.Data.UserID); err != nil {
@@ -184,6 +120,12 @@ func checkJobParent(q *store.Queries, j store.JobRow) (store.JobRow, error) {
 		parent, err := q.Job(*j.ParentID)
 		if err != nil {
 			return j, err
+		}
+		if j.Kind == "extract" {
+			if parent.Status != "running" || parent.ProjectID != j.ProjectID || parent.Data.ViewGeneration == nil || !parent.Data.ViewGeneration.Extracting || j.Data.ViewTask == nil || j.Data.ViewTask.SessionID == "" {
+				return j, fail(409, l10n.GenerationChanged)
+			}
+			return j, nil
 		}
 		if j.Data.ViewTask == nil || parent.Status != "running" || parent.ProjectID != j.ProjectID || parent.GenerationSnapshot == nil || !equalOptional(p.WikiRevision, parent.GenerationSnapshot) {
 			return j, fail(409, l10n.GenerationChanged)

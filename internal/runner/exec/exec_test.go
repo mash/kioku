@@ -756,3 +756,24 @@ func TestExecStartLogsUnderlyingErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestCleanupDuringCloseWaitsForExit(t *testing.T) {
+	r := New(Config{}, nil)
+	defer r.cancel()
+	key := runner.AttemptKey{JobID: "job"}
+	c := &child{key: key, done: make(chan struct{})}
+	r.children[key.JobID] = c
+	r.closing = true
+	r.signal = func(int, syscall.Signal) error {
+		t.Fatal("cleanup signaled a process during Close's grace period")
+		return nil
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := r.Cleanup(ctx, runner.Attempt{Key: key}); !errors.Is(err, runner.ErrTemporary) {
+		t.Fatal(err)
+	}
+	if r.children[key.JobID] != c {
+		t.Fatal("removed running child")
+	}
+}

@@ -112,6 +112,11 @@ func OpenDatabase(path string, create bool) (*Database, error) {
 			return fail(err)
 		}
 	}
+	if !create {
+		if _, err = w.Exec(strings.Replace(cursorDDL, "CREATE TABLE ", "CREATE TABLE IF NOT EXISTS ", 1)); err != nil {
+			return fail(err)
+		}
+	}
 	if err = d.validateCatalog(); err != nil {
 		return fail(err)
 	}

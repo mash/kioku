@@ -2,6 +2,7 @@
 <style>{{template "project.css"}}</style>
 <div class="project-columns">
   <section aria-label="{{msg $lang "wiki.name"}}">
+    {{if .Project.AnalysisPending}}<p>{{msg $lang "wiki.analysis_pending"}}</p>{{end}}
     {{if not .Published}}<p>{{msg $lang "wiki.empty"}}</p>{{end}}
     {{if .Body}}<article class="wiki-body"{{if .RawPage}} lang=""{{end}}>{{.Markdown}}</article>{{end}}
     {{if .Files}}<details><summary>{{msg $lang "wiki.source_files"}}</summary>

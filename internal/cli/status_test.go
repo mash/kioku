@@ -10,15 +10,14 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"reflect"
 	"testing"
 
 	"github.com/mash/kioku/internal/model"
 )
 
 func TestStatusReadsInboxFromProjectListing(t *testing.T) {
-	for _, items := range [][]model.InboxEntry{{}, {{SourceURL: "https://example.com/a"}, {SourceURL: "https://example.com/b", Remove: true}}} {
-		t.Run(fmt.Sprint(len(items)), func(t *testing.T) {
+	for _, count := range []int{0, 2} {
+		t.Run(fmt.Sprint(count), func(t *testing.T) {
 			requests := 0
 			ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				requests++
@@ -28,8 +27,8 @@ func TestStatusReadsInboxFromProjectListing(t *testing.T) {
 					return
 				}
 				_ = json.NewEncoder(w).Encode([]model.ProjectEntry{
-					{Project: model.Project{ID: "other"}, InboxCount: 1, Inbox: []model.InboxEntry{{SourceURL: "https://example.com/other"}}},
-					{Project: model.Project{Namespace: "org/selected", Revision: "current"}, InboxCount: len(items), Inbox: items},
+					{Project: model.Project{ID: "other"}, InboxCount: 1},
+					{Project: model.Project{Namespace: "org/selected", Revision: "current", AnalysisPending: true, SourceRevision: 3}, InboxCount: count},
 				})
 			}))
 			defer ts.Close()
@@ -48,20 +47,20 @@ func TestStatusReadsInboxFromProjectListing(t *testing.T) {
 			if err := json.Unmarshal(out.Bytes(), &fields); err != nil {
 				t.Fatal(err)
 			}
-			for _, key := range []string{"local_revision", "local_sync_incomplete", "next_generate_at", "generate_interval_seconds"} {
+			for _, key := range []string{"local_revision", "local_sync_incomplete", "inbox", "generate_interval_seconds"} {
 				if _, ok := fields[key]; ok {
 					t.Fatalf("obsolete status field %s", key)
 				}
 			}
 			var result struct {
-				InboxCount int                `json:"inbox_count"`
-				Inbox      []model.InboxEntry `json:"inbox"`
-				Revision   string             `json:"remote_revision"`
+				InboxCount int `json:"inbox_count"`
+
+				Revision string `json:"remote_revision"`
 			}
 			if err := json.Unmarshal(out.Bytes(), &result); err != nil {
 				t.Fatal(err)
 			}
-			if requests != 1 || result.InboxCount != len(items) || !reflect.DeepEqual(result.Inbox, items) || result.Revision != "current" {
+			if requests != 1 || result.InboxCount != count || fields["analysis_pending"] != true || fields["source_revision"] != float64(3) || result.Revision != "current" {
 				t.Fatal(requests, out.String())
 			}
 		})

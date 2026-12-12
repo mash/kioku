@@ -1,1 +1,0 @@
-Keep the Kioku selection in the summary. Include the namespace, server, mode, local storage path P, and the time and result of the last pull. If selection and retrieval are complete, note that there is no need to select or pull again. Do not report a failed pull as successful. Preserve the selection and retrieval result in remote mode too. If no project is selected, say so.

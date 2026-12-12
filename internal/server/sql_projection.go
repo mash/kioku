@@ -33,7 +33,7 @@ func projectProjection(q *store.Queries, row store.ProjectRow) (model.Project, e
 	return projectValue(row, org.Slug, members), nil
 }
 func projectValue(row store.ProjectRow, orgSlug string, members map[string]string) model.Project {
-	return model.Project{ID: row.ID, OrgID: row.OrgID, Slug: row.Slug, Namespace: orgSlug + "/" + row.Slug, Name: row.Data.Name, Members: members, Created: storageDate(row.Created), Deleting: row.Deleting, Revision: store.ValueString(row.WikiRevision), WikiUpdatedAt: optionalDate(row.Data.WikiUpdatedAt), WikiLanguage: row.Data.WikiLanguage}
+	return model.Project{SourceRevision: row.Data.SourceRevision, AnalysisPending: row.Data.SourceRevision > row.Data.AnalyzedRevision, NextGenerateAt: optionalDate(row.NextGenerateAt), ID: row.ID, OrgID: row.OrgID, Slug: row.Slug, Namespace: orgSlug + "/" + row.Slug, Name: row.Data.Name, Members: members, Created: storageDate(row.Created), Deleting: row.Deleting, Revision: store.ValueString(row.WikiRevision), WikiUpdatedAt: optionalDate(row.Data.WikiUpdatedAt), WikiLanguage: row.Data.WikiLanguage}
 }
 func projectProjections(q *store.Queries, rows []store.ProjectRow) ([]model.Project, error) {
 	out := make([]model.Project, 0, len(rows))
@@ -83,7 +83,7 @@ func jobProjections(rows []store.JobRow) []model.Job {
 	return out
 }
 func jobValue(row store.JobRow) model.Job {
-	j := model.Job{ID: row.ID, ProjectID: row.ProjectID, Kind: row.Kind, Status: row.Status, Created: storageDate(row.Created), UserID: row.Data.UserID, AgentID: store.ValueString(row.Data.AgentID), AgentBudgetCents: row.Data.AgentBudgetCents, Automatic: row.Data.Automatic, Error: store.ValueString(row.Data.Error), Revision: store.ValueString(row.Data.Revision), WikiStatus: store.ValueString(row.Data.WikiStatus), Unchanged: row.Data.Unchanged, Views: []model.ViewJobResult{}}
+	j := model.Job{ExtractionFailures: row.Data.ExtractionFailures, Extracting: row.Data.ViewGeneration != nil && row.Data.ViewGeneration.Extracting, ID: row.ID, ProjectID: row.ProjectID, Kind: row.Kind, Status: row.Status, Created: storageDate(row.Created), UserID: row.Data.UserID, AgentID: store.ValueString(row.Data.AgentID), AgentBudgetCents: row.Data.AgentBudgetCents, Automatic: row.Data.Automatic, Error: store.ValueString(row.Data.Error), Revision: store.ValueString(row.Data.Revision), WikiStatus: store.ValueString(row.Data.WikiStatus), Unchanged: row.Data.Unchanged, Views: []model.ViewJobResult{}}
 	for _, v := range row.Data.Views {
 		j.Views = append(j.Views, model.ViewJobResult{ViewID: v.ViewID, Slug: v.Slug, Status: v.Status, Error: store.ValueString(v.Error)})
 	}

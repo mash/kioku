@@ -1,1 +1,1 @@
-Kioku: {{namespace}} (Wiki: {{wiki}}, entry: index.md). Search here with grep when investigating. PostToolUse adds sources from eligible tool calls to the queue. A queue entry does not mean the server accepted the source.
+Kioku: {{namespace}} (Wiki: {{wiki}}, entry: index.md). Search relevant pages here. Stop uploads filtered session text to this project. Run kioku session disable before handling material that must stay local.

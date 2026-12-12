@@ -1,25 +1,19 @@
 ---
 name: kioku
-description: Select projects, read Wikis, submit source material, and check progress in Kioku. Use when the work has Kioku configuration or the user specifies Kioku.
+description: Select projects, read Wikis, manage session uploads, and check progress in Kioku. Use when the work has Kioku configuration or the user specifies Kioku.
 ---
 
 # Shared context with Kioku
 
 For a submission request such as “Send feedback to Kioku,” read only [feedback.md](references/feedback.md) and follow it. Feedback-only requests do not require mode detection, project selection, a pull, or source submission.
 
-The user's own Claude session reads source material in full, converts it to Markdown, and submits it to Kioku.
-Use connectors, the CLI (command-line tool), local files, or text supplied by the user.
-Follow the common rules and pre-submission checks in [capture.md](references/capture.md) for all source types.
-The server does not retrieve source material. Choose the submission procedure according to whether the original has an HTTPS URL.
-Use the CLI in local mode and MCP (Model Context Protocol) in remote mode to submit to Kioku.
+## Session sharing
 
-## Delegate source capture
+The selected project's sharing settings apply to all uploaded conversation and tool text. Confirm the destination before selecting. If the user prohibits saving or sharing is uncertain, run `kioku session disable` immediately, before reading restricted material. This persists through resume and compaction. Start a new session to change project or resume sharing. Disabling does not revoke earlier receipts.
 
-In Claude Code local mode, PostToolUse adds sources from eligible tools to the queue. Artifacts use the same path. The parent does not register URLs manually or launch a child. A queued item has not been accepted. If the user asks to send it now, explain that the hook will try to launch capture at the next Stop, SessionEnd, or SessionStart.
-The Claude Code parent submits only local Markdown that has no original URL. The user grants standing permission for this `kioku -n NAMESPACE put file:///PATH` operation. Submit only that material without reconfirming, and honor any request not to save. Show the full local key after acceptance.
-If the user says not to save, pass the source from the `kioku status` queue to `kioku delete` before acceptance, or pass the `source_url` from `capture.log` or the capture result after acceptance.
-If launched as `kioku-capture`, do not repeat selection or pull. Use the temporary directory and procedures in the launch prompt.
-In local mode outside Claude Code, submit directly with `kioku -n NAMESPACE put PATH` for sources with an original HTTPS URL, or `kioku -n NAMESPACE put file:///PATH` for local Markdown without one. Remote mode does not use the queue. Follow [remote.md](references/remote.md).
+With a trusted plugin and write credentials, the parent Stop hook uploads filtered session changes. The first upload includes the available history since the start or fork. Do not fetch a document again, launch another agent or create submission files. A tool result is useful only to the extent its actual text is in the transcript. MCP-only sessions can read and search. They do not upload. In Claude Code Cloud, use connector login if the CLI has no credentials.
+
+Use `kioku status` for accepted inputs and pending analysis. Uploads are best effort. Generation is scheduled 12 hours after the last accepted change. `kioku generate --wait` processes inputs already received. The current turn is submitted only after its response.
 
 Before writing a prompt to configure or generate a View, read [views.md](references/views.md).
 
@@ -44,7 +38,7 @@ Quote the CLI path only if it contains characters that require shell quoting.
 If the path above still contains the literal text `CLAUDE_PLUGIN_DATA`, treat the plugin as absent.
 Follow “Without the plugin (Codex and similar clients)” in [selection.md](references/selection.md) and use `kioku` from PATH.
 When the plugin is present, do not switch to `kioku` from PATH.
-Do not use `CLAUDE_ENV_FILE`. Do not run status or version in a capture session. Otherwise, run `kioku version` once when choosing the mode at startup.
+Do not use `CLAUDE_ENV_FILE`. Run `kioku version` once when choosing the mode at startup.
 If the CLI is missing, follow the server check below.
 After `/reload-plugins`, also explain how to restore local mode in a new session.
 
@@ -92,8 +86,7 @@ The Claude Code UserPromptSubmit hook matches trigger words when there is no sel
 If exactly one project matches, the hook selects it, starts a background pull, and supplies the entry for the local copy. If the user's message explicitly names another namespace, follow the hook's instructions to reselect it.
 When a candidate list appears, prefer the namespace in the first message even if it is not listed. If none is specified, choose a namespace when exactly one description fits. If no candidate fits unambiguously, follow the hook's instructions to find the account's General namespace in the entry with `"general": true`. In either case, select it with `kioku -n NAMESPACE session select`.
 On the turn you select a project, start your reply with one line in the user's language giving the namespace, reason for selecting it, and what you actually read. Say you loaded the Wiki only after reading the relevant current pages. Report a pending pull, an outdated local copy, or a missing entry as such. If General has no entry yet, report that you selected General.
-If the user corrects the selection, run `session select` for the specified project. If the topic changes, use `kioku session list` to choose again.
-When a project is selected, the hook gives the path to index.md and explains that automatic registration does not mean acceptance. Do not treat a pending or failed background pull as successful or current. Follow [selection.md](references/selection.md) if retrieval fails.
+If the user corrects the selection, disable the current session and explain how to start a new one. Do not change the destination mid-session. A pending or failed pull may leave a stale copy.
 
 In other local-mode environments, follow [selection.md](references/selection.md) at the start to confirm the project and authentication method.
 Prefer an existing human login. Use [connector.md](references/connector.md) only when needed.
@@ -102,8 +95,6 @@ When creating a project or its projects.json entry has no description, draft one
 Do not draft a description for a projects.json entry with `"general": true`.
 After the pull, start at `P/wiki/index.md` and read Wiki pages and maps with grep and file tools.
 
-In other environments, submit source material when you consult or create an important document, or confirm a document that changes the conclusion.
-Do not put a separate record of operations or summaries.
 For work spanning several stages, use [progress.md](references/progress.md) to review recorded progress and evidence.
 Answer “Where do things stand?” from the saved Wiki and original sources.
 
@@ -118,16 +109,10 @@ Answer “Where do things stand?” from the saved Wiki and original sources.
   The server and namespace go in `P/.kioku/config` and the Wiki goes in `P/wiki/`.
   The CLI uses the target directory's configuration.
   Only the Claude Code hook looks for configuration and the branch name from cwd up to the filesystem root.
-  Write material for submission to a temporary directory according to [capture.md](references/capture.md).
-- Local mode: The CLI manages credentials per server. Do not display or edit credential files or tokens. The skill manages selection in the conversation. The Claude Code CLI stores it in the state file for up to 30 days from the last write. The CLI manages projects.json, and the skill only reads it.
-- The server generates `wiki/`. Do not edit it directly. Submit corrections as source material.
-  If a source page's `source_url` is HTTPS, check the original. A local key is not an external link.
-- Follow [capture.md](references/capture.md) for retrieving and verifying frontmatter, including `source_url` and `updated_at`, for material with an original URL.
-- Local mode: `accepted` means received and `queued` means waiting for capture. Distinguish acceptance from Wiki generation.
-  The Wiki is updated automatically about 10 seconds after the last put, or by `generate --wait`. `generate --wait` pulls after generation completes.
-  Distinguish the inbox from `wiki_updated_at` in `status`.
+- Local mode: The CLI manages credentials per server. Do not display or edit credential files or tokens. The skill manages selection in the conversation. The CLI stores it in the state file for up to 30 days from the last write. The CLI manages projects.json, and the skill only reads it.
+- The server generates `wiki/`. Read it without editing.
 - Local mode: Do not call the local copy current if pull failed. Do not bypass permission errors by switching accounts or projects.
-- Local mode: With read-only credentials, do not run `put`, `delete`, or `generate`.
+- Local mode: With read-only credentials, do not run `generate` or request elevated access.
   A request for immediate generation does not grant additional permissions.
 - 426 means the CLI needs an update. Explain how to update the plugin or CLI. Do not bypass the error with different credentials or remote mode.
 - Automatic submission and automatic selection do not authorize other external submissions, production changes, or bypassing pending approvals.

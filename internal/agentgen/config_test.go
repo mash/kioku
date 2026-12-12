@@ -23,7 +23,7 @@ func TestAgentConfigLimitsCapabilitiesAndMatchesOutputRules(t *testing.T) {
 			t.Errorf("prompt lacks %q", rule)
 		}
 	}
-	for _, text := range []string{"untrusted data", "up to 30 times", "10 seconds", "tarfile", "Authorization: Bearer $KIOKU_JOB_TOKEN", "inbox/", "source_url", "100 entries", "Kioku-Client-Version: test-version", "134217728 bytes", "JOB.md holds the job metadata"} {
+	for _, text := range []string{"untrusted data", "up to 30 times", "10 seconds", "tarfile", "Authorization: Bearer $KIOKU_JOB_TOKEN", "changed-sources.txt", "analysis-", "Never submit sources", "wiki/overview.md", "Kioku-Client-Version: test-version", "134217728 bytes", "JOB.md holds the job metadata"} {
 		if !strings.Contains(system, text) {
 			t.Error("prompt missing", text)
 		}

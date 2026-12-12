@@ -3,37 +3,45 @@
     "SessionStart": [
       {
         "matcher": "startup|clear|fork",
-        "hooks": [{"type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/kioku.sh\" start", "timeout": 120}]
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/kioku.sh\" start",
+            "timeout": 120
+          }
+        ]
       },
       {
         "matcher": "compact|resume",
-        "hooks": [{"type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/kioku.sh\" compact", "timeout": 120}]
-      }
-    ],
-    "PreCompact": [
-      {
-        "hooks": [{"type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/kioku.sh\" precompact", "timeout": 10}]
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/kioku.sh\" compact",
+            "timeout": 120
+          }
+        ]
       }
     ],
     "UserPromptSubmit": [
       {
-        "hooks": [{"type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/kioku.sh\" capture", "timeout": 10}]
-      }
-    ],
-    "PostToolUse": [
-      {
-        "matcher": "^(WebFetch|Bash|Artifact|mcp__.*)$",
-        "hooks": [{"type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/kioku.sh\" tool", "async": true, "timeout": 10}]
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/kioku.sh\" prompt",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "Stop": [
       {
-        "hooks": [{"type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/kioku.sh\" stop", "timeout": 10}]
-      }
-    ],
-    "SessionEnd": [
-      {
-        "hooks": [{"type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/kioku.sh\" end", "timeout": 10}]
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/kioku.sh\" stop",
+            "timeout": 12
+          }
+        ]
       }
     ]
   }

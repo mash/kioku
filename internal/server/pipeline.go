@@ -136,7 +136,7 @@ func (s *Server) job(w http.ResponseWriter, r *http.Request, uid string) error {
 		if err != nil {
 			return err
 		}
-		if j.ProjectID != pid || j.ParentID != nil || j.Kind == "view" {
+		if j.ProjectID != pid || j.ParentID != nil || j.Kind == "view" || j.Kind == "extract" {
 			return fail(404, "job not found")
 		}
 		job = jobValue(j)

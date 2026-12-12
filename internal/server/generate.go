@@ -139,7 +139,7 @@ func (s *Server) scheduleGenerations(now time.Time) error {
 			if err = q.PutProject(p); err != nil {
 				return err
 			}
-			if !available || owner == "" {
+			if (!available && p.Data.SourceRevision == p.Data.AnalyzedRevision) || owner == "" {
 				return nil
 			}
 			if _, err = q.User(owner); errors.Is(err, sql.ErrNoRows) {

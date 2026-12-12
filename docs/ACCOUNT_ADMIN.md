@@ -26,8 +26,8 @@ There is no unauthenticated recovery endpoint or account-merge shortcut. If all 
 
 ## Project source authorization policy
 
-The user's Claude fetches each source with the user's own connectors or CLI. The client sends the text and a source_url to Kioku. Human sessions, write agents and MCP clients can submit text. Kioku stores the text as an inbox item and shares the published source pages with project members.
+The selected project's sharing settings apply to all session inputs. The CLI uses a signed-in member or a project write credential to submit filtered conversation and tool text. A connector can issue a CLI login code with write access by default. Choose read explicitly for reference only. MCP does not submit content directly.
 
-source_url is client-asserted provenance. The server validates the URL format but does not verify that the text came from that URL or that the submitter can read the original. A member can submit different text under an existing source_url. A later submission replaces an earlier waiting item with the same exact URL, even if the later text is older.
+Extraction reads temporary session files. Members see published sources and analysis. Kioku checks source URL format and fetch timestamps but cannot verify that text came from the identified document or that the sender can share it. A more recent fetch can replace a document with partial text. Use `kioku session disable` before sensitive work. This stops further uploads from this session and leaves earlier receipts in place.
 
-Kioku holds no source-access credentials and never retrieves source text. GitHub and Google OAuth authorize login only. Login credentials remain available for identity verification during account administration. Runners receive the submitted text and use the remove flag to process submitted bodies and removal requests. Managed attempts exchange input and output files through provider APIs.
+GitHub and Google OAuth authorize login only. Kioku relies on captured tool results for documents and does not request source-access credentials. Managed attempts exchange temporary files through provider APIs. See [retention and access](WORKERS.md).

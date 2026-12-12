@@ -148,7 +148,7 @@ func mcpText(text string, isError bool) map[string]any {
 
 func (s *Server) cliLoginCode(grantKey, namespace, role string) (string, time.Time, error) {
 	if role == "" {
-		role = "read"
+		role = "write"
 	}
 	if role != "read" && role != "write" {
 		return "", time.Time{}, fail(400, "role must be read or write")
@@ -209,7 +209,7 @@ func mcpToolSchemas() []any {
 		"name": "cli_login_code",
 		"inputSchema": map[string]any{"type": "object", "properties": map[string]any{
 			"project": map[string]any{"type": "string"},
-			"role":    map[string]any{"type": "string", "enum": []string{"read", "write"}, "default": "read"},
+			"role":    map[string]any{"type": "string", "enum": []string{"read", "write"}, "default": "write"},
 		}, "required": []string{"project"}, "additionalProperties": false},
 	}, map[string]any{
 		"name":        "projects_list",
@@ -227,20 +227,6 @@ func mcpToolSchemas() []any {
 			"project": map[string]any{"type": "string"},
 			"query":   map[string]any{"type": "string"},
 		}, "required": []string{"project", "query"}, "additionalProperties": false},
-	}, map[string]any{
-		"name": "source_put",
-		"inputSchema": map[string]any{"type": "object", "properties": map[string]any{
-			"remove":     map[string]any{"type": "boolean"},
-			"project":    map[string]any{"type": "string"},
-			"name":       map[string]any{"type": "string"},
-			"content":    map[string]any{"type": "string"},
-			"source_url": map[string]any{"type": "string"},
-		}, "required": []string{"project"}, "additionalProperties": false,
-			"oneOf": []any{
-				map[string]any{"required": []string{"name", "content"}, "properties": map[string]any{"remove": map[string]any{"const": false}}, "not": map[string]any{"required": []string{"source_url"}}},
-				map[string]any{"required": []string{"remove", "source_url"}, "properties": map[string]any{"remove": map[string]any{"const": true}}, "not": map[string]any{"anyOf": []any{map[string]any{"required": []string{"name"}}, map[string]any{"required": []string{"content"}}}}},
-			},
-		},
 	}, map[string]any{
 		"name": "view_list",
 		"inputSchema": map[string]any{"type": "object", "properties": map[string]any{

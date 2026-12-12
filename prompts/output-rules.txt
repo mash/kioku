@@ -1,8 +1,1 @@
-Write only wiki/*.md, the complete set of pages; omitted pages are deleted.
-Always include wiki/index.md and wiki/log.md.
-File names use lowercase letters, digits and hyphens, with a .md suffix.
-Every wiki/source-*.md has a nonempty source_url string in YAML frontmatter.
-There is at most one source page per exact source_url. Do not normalize URLs.
-Remove source pages only for inbox items with remove true. Preserve all other existing sources.
-Every inbox item with remove absent or false must have a matching source page in the output.
-Do not change inbox/.
+Write a fresh output directory containing only wiki/index.md, wiki/overview.md, wiki/log.md and all wiki/analysis-*.md pages to keep. Omitted analyses are deleted. Use lowercase ASCII letters, digits and hyphens. The server preserves all source pages separately. Never submit sources. Use relative Markdown links to the actual filenames.

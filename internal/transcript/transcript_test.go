@@ -1,0 +1,158 @@
+package transcript
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func fixture(t *testing.T, data string) File {
+	t.Helper()
+	f := File{Session: "session-1", Path: filepath.Join(t.TempDir(), "session-1.jsonl")}
+	if err := os.WriteFile(f.Path, []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+func TestClaudeDelta(t *testing.T) {
+	f := fixture(t, `{"type":"user","uuid":"prior","message":{"content":"previous"}}
+{"type":"assistant","uuid":"call","message":{"content":[{"type":"tool_use","id":"a","name":"mcp__notion__fetch","input":{"url":"https://example.com/n"}}]}}
+{"type":"user","uuid":"read","message":{"content":[{"type":"tool_result","tool_use_id":"a","content":[{"type":"text","text":"release in April"},{"type":"image","data":"hidden"}]}]}}
+{"type":"assistant","uuid":"private","message":{"content":[{"type":"tool_use","id":"b","name":"Read","input":{"file_path":"/tmp/.env"}}]}}
+{"type":"user","uuid":"secret","message":{"content":[{"type":"tool_result","tool_use_id":"b","content":"hidden"}]}}
+{"type":"user","uuid":"summary","isCompactSummary":true,"message":{"content":"context"}}
+{"type":"assistant","uuid":"final","message":{"content":[{"type":"thinking","thinking":"hidden"},{"type":"text","text":"token=hidden done"}]}}
+`+strings.Repeat("x", 280000))
+	f.Cursor = "prior"
+	d, err := f.Read(t.Context())
+	if err != nil || !d.Valid() || len(d.Context) != 1 || len(d.Events) != 4 || d.Events[1].Text != "release in April" || d.Events[2].Kind != "summary" || d.Last != "final" {
+		t.Fatal(d, err)
+	}
+	raw, _ := json.Marshal(d)
+	if strings.Contains(string(raw), "hidden") {
+		t.Fatal(string(raw))
+	}
+	f.Cursor = d.Last
+	again, err := f.Read(t.Context())
+	if err != nil || len(again.Events) != 0 {
+		t.Fatal(again, err)
+	}
+	f.Cursor = "missing"
+	f.Boundary = "call"
+	d, err = f.Read(t.Context())
+	if err != nil || len(d.Context) != 0 || len(d.Events) != 2 {
+		t.Fatal(d, err)
+	}
+	f.Boundary = "missing-boundary"
+	if _, err = f.Read(t.Context()); err == nil {
+		t.Fatal("missing fork boundary accepted")
+	}
+}
+func TestCodexTextOnly(t *testing.T) {
+	f := fixture(t, `{"type":"response_item","payload":{"id":"a","type":"message","role":"developer","content":[{"type":"input_text","text":"hidden"}]}}
+{"type":"response_item","payload":{"id":"b","type":"message","role":"user","content":[{"type":"input_text","text":"hello"}]}}
+{"type":"response_item","payload":{"id":"c","type":"function_call","call_id":"read","name":"fetch","arguments":"{}"}}
+{"type":"response_item","payload":{"id":"d","type":"function_call_output","call_id":"read","output":"Notion text"}}
+{"type":"response_item","payload":{"id":"e","type":"message","role":"assistant","content":[{"type":"output_text","text":"done"}]}}
+`)
+	d, err := f.Read(t.Context())
+	if err != nil || !d.Valid() || len(d.Events) != 4 || d.Last != "e" || d.Events[2].Text != "Notion text" {
+		t.Fatal(d, err)
+	}
+	f.Cursor = "c"
+	d, err = f.Read(t.Context())
+	if err != nil || len(d.Events) != 2 || d.Events[0].Text != "Notion text" {
+		t.Fatal(d, err)
+	}
+}
+func TestPersistedResultAndChild(t *testing.T) {
+	f := fixture(t, "")
+	for _, name := range []string{"tool-results", "subagents"} {
+		if err := os.MkdirAll(filepath.Join(filepath.Dir(f.Path), f.Session, name), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dir := filepath.Join(filepath.Dir(f.Path), f.Session)
+	path := filepath.Join(dir, "tool-results", "a.txt")
+	if err := os.WriteFile(path, []byte("full"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.external("<persisted-output>\nSaved to " + path + "\npreview"); got != "full" {
+		t.Fatal(got)
+	}
+	if got := f.external("<persisted-output>\nSaved to /etc/hosts\n"); got != "" {
+		t.Fatal(got)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "subagents", "agent-b.jsonl"), []byte(`{"type":"assistant","uuid":"d","message":{"content":"child evidence"}}`+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(f.Path, []byte(`{"type":"user","uuid":"c","message":{"content":"parent"},"toolUseResult":{"status":"completed","agentId":"b"}}`+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	d, err := f.Read(t.Context())
+	if err != nil || !d.Valid() || len(d.Events) != 2 || d.Events[1].Agent != "b" || d.Last != "c" {
+		t.Fatal(d, err)
+	}
+}
+
+func TestSessionSecretFiltering(t *testing.T) {
+	for _, s := range []string{
+		"authorization: Bearer hiddenVALUE", "kioku_code.hiddenVALUE", "kioku_session=hiddenVALUE",
+		`{"cmd":"'/bin/kioku' agent login hiddenVALUE"}`, `{"cmd":"cat \"/tmp/.env\" hiddenVALUE"}`,
+		`{"cmd":"echo {\"password\":\"hiddenVALUE\"}"}`,
+		"https://example.com/doc?X-Amz-Signature=hiddenVALUE", "kioku_agent.hiddenVALUE.token",
+	} {
+		if got := clean(s, ""); strings.Contains(got, "hiddenVALUE") {
+			t.Errorf("failed to filter %q", s)
+		}
+	}
+	const quoted = `{"cmd":"echo \"test\""}`
+	if got := clean(quoted, ""); got != quoted {
+		t.Fatal(got)
+	}
+}
+
+func TestSessionLocalReadKey(t *testing.T) {
+	f := fixture(t, "")
+	f.Cwd = filepath.Join(t.TempDir(), "project")
+	if err := os.MkdirAll(filepath.Join(f.Cwd, ".git"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	events := []Event{
+		{Kind: "input", Tool: "Read", Call: "1", Text: `{"file_path":"docs/ref.md"}`},
+		{Kind: "result", Call: "1", Text: "before"},
+		{Kind: "input", Tool: "Read", Call: "2", Text: `{"file_path":"docs/ref.md"}`},
+		{Kind: "result", Call: "2", Text: "after"},
+		{Kind: "input", Tool: "Read", Call: "3", Text: `{"file_path":"/non-repo/file.md"}`},
+		{Kind: "result", Call: "3", Text: "abc"},
+	}
+	f.localKeys(events)
+	if !strings.HasPrefix(events[1].SourceURL, "kioku:local/") || events[1].SourceURL != events[3].SourceURL || !strings.HasPrefix(events[5].SourceURL, "kioku:local/ba7816bf8f01cfea") {
+		t.Fatal(events)
+	}
+}
+
+func TestSessionRejectsExternalLink(t *testing.T) {
+	f := fixture(t, "hidden")
+	dir := filepath.Join(filepath.Dir(f.Path), f.Session, "tool-results")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "out.txt")
+	if err := os.Symlink(f.Path, path); err != nil {
+		t.Fatal(err)
+	}
+	if f.external("<persisted-output>\nSaved to "+path+"\n") != "" {
+		t.Fatal("symlink followed")
+	}
+}
+
+func TestSessionRejectsMismatchedHistory(t *testing.T) {
+	f := fixture(t, `{"type":"user","uuid":"a","sessionId":"elsewhere","message":{"content":"other"}}
+`)
+	if _, err := f.Read(t.Context()); err == nil {
+		t.Fatal("accepted a different session")
+	}
+}

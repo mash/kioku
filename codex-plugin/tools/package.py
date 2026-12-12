@@ -132,7 +132,7 @@ def package(binary_root, output, version, commit, npm_name):
             elif path.name == 'selection.md':
                 text = adapt_selection(text)
             # Keep named platforms intact so Claude Code-only session and
-            # capture instructions do not become instructions for Codex.
+            # hook instructions do not become instructions for Codex.
             text = re.sub(r'Claude(?! Code| Chat)', 'Codex', text)
             text = text.replace('${CLAUDE_PLUGIN_ROOT}', '/absolute/claude-plugin')
             dest = plugin / 'skills/kioku' / path.relative_to(source)

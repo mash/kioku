@@ -80,7 +80,7 @@ func jobRestrictedRoutes() []string {
 		"GET /api/projects/{org}/{slug}/members",
 		"POST /api/projects/{org}/{slug}/invites",
 		"DELETE /api/projects/{org}/{slug}/members/{member}",
-		"POST /api/projects/{org}/{slug}/put",
+		cursorRoute, appendRoute,
 		"POST /api/projects/{org}/{slug}/generate",
 		"GET /api/projects/{org}/{slug}/views",
 		"POST /api/projects/{org}/{slug}/views",

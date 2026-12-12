@@ -1,24 +1,7 @@
 #!/bin/sh
 exec 2>/dev/null
-if [ "${1:-}" = tool-guard ]; then
-    case ${KIOKU_CAPTURE_CLI:-} in
-        /*)
-            if [ "${KIOKU_CAPTURE:-}" = 1 ] && decision=$("$KIOKU_CAPTURE_CLI" hook tool-guard); then
-                [ -z "$decision" ] || printf '%s\n' "$decision"
-                exit 0
-            fi
-            ;;
-    esac
-    printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Kioku capture guard unavailable"}}'
-    exit 0
-fi
-[ "${KIOKU_CAPTURE:-}" != 1 ] || exit 0
 DATA=${CLAUDE_PLUGIN_DATA:-"$HOME/.local/share/kioku"}
 TARGET="$DATA/bin/kioku"
-case ${1:-} in
-    tool) "$TARGET" hook tool >/dev/null; exit 0 ;;
-esac
-
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 export CLAUDE_PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$ROOT}"
 T=
@@ -126,14 +109,9 @@ if [ "${1:-}" = compact ]; then
     fi
     exit 0
 fi
-if [ "${1:-}" = precompact ]; then
-    cat "$ROOT/prompts/hook-precompact.txt"
-    exit 0
-fi
 case ${1:-} in
-    capture) EVENT=UserPromptSubmit ;;
+    prompt) EVENT=UserPromptSubmit ;;
     stop) EVENT=Stop ;;
-    end) EVENT=SessionEnd ;;
     *) EVENT= ;;
 esac
 if [ -n "$EVENT" ]; then

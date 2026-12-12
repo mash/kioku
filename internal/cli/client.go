@@ -10,9 +10,14 @@ import (
 	"github.com/mash/kioku/internal/buildinfo"
 )
 
+type compressedJSON []byte
+
 func (a *App) request(method, path string, input, output any) (int, error) {
 	var body io.Reader
-	if input != nil {
+	compressed, ok := input.(compressedJSON)
+	if ok {
+		body = bytes.NewReader(compressed)
+	} else if input != nil {
 		b, err := json.Marshal(input)
 		if err != nil {
 			return 0, err
@@ -22,6 +27,9 @@ func (a *App) request(method, path string, input, output any) (int, error) {
 	req, err := http.NewRequestWithContext(a.ctx, method, a.Config.Server+path, body)
 	if err != nil {
 		return 0, err
+	}
+	if ok {
+		req.Header.Set("Content-Encoding", "gzip")
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Kioku-Client-Version", buildinfo.Version)

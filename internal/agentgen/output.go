@@ -25,6 +25,9 @@ type OutputLimits struct {
 var outputName = regexp.MustCompile(`^wiki/[a-z0-9][a-z0-9-]*\.md$`)
 
 func ReadOutput(r io.Reader, lim OutputLimits) (map[string]string, error) {
+	return ReadStageOutput(r, lim, false)
+}
+func ReadStageOutput(r io.Reader, lim OutputLimits, sources bool) (map[string]string, error) {
 	if lim.MaxCompressed <= 0 || lim.MaxUncompressed <= 0 {
 		return nil, &OutputError{[]string{"invalid output limits"}}
 	}
@@ -99,6 +102,12 @@ func ReadOutput(r io.Reader, lim OutputLimits) (map[string]string, error) {
 	}
 	if compressed.N == 0 {
 		return nil, ErrOutputTooLarge
+	}
+	if sources {
+		if lim.MaxUncompressed+1-expanded.N < 1024 {
+			return invalid("archive", "missing tar end markers")
+		}
+		return pages, nil
 	}
 	if err = wiki.ValidatePages(pages); err != nil {
 		return invalid("pages", err.Error())

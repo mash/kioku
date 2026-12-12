@@ -1,6 +1,6 @@
 # Kioku for Codex
 
-The plugin includes the Kioku skill, a SessionStart hook, and the matching CLI for
+The plugin includes the Kioku skill, SessionStart and Stop hooks, and the matching CLI for
 macOS/Linux on arm64/amd64. No global Kioku installation or PATH changes are needed.
 Windows native is not supported. The runtime needs POSIX sh and `sha256sum` or
 `shasum`; Python and Go are needed only to build the package.
@@ -16,20 +16,9 @@ codex plugin add kioku@kioku
 ```
 
 In Codex desktop, use the local marketplace to install Kioku. Review and trust
-its SessionStart hook using Codex's hook settings, then start a new session.
+its SessionStart and Stop hooks using Codex's hook settings, then start a new session.
 Installation does not automatically trust the hook. Hook definitions changed by
-an update may require review again. The hook only supplies context; it never
-logs in, pulls a wiki, sends sources, or downloads executable code.
-
-The hook runs at startup, resume, clear, fork and after compaction. It asks Codex
-to read the skill, select a relevant project, and pull/read its wiki before work.
-It preserves the conversation's selected project and completed pull state.
-Model compliance is not guaranteed by successful hook execution.
-
-Use `put PATH` for Markdown with an original HTTPS URL. For local Markdown
-without one, use `put file:///PATH` with the bundled CLI and an absolute path.
-The CLI sends the file modification time and does not change the file. Report the
-full accepted key. Codex sends directly and does not use the Claude Code queue.
+an update may require review again. SessionStart provides context and restores selection on resume. The parent Stop hook uploads filtered conversation and tool text, including history on first selection. This requires a transcript path, message identifiers and write credentials. The selected project determines access for every input. Run `kioku session disable` before opening material that should stay local. Start a new session to switch projects. No hook installs code or performs login.
 
 If the hook is not trusted, explicitly invoke the kioku skill. It resolves the
 bundled CLI relative to its own SKILL.md. A missing/corrupt binary requires

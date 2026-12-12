@@ -2,7 +2,8 @@ package store
 
 // catalogSchema is the complete v3 catalog. There are deliberately no foreign
 // keys: actor and object IDs in history survive deletion of their principals.
-const catalogSchema = `
+const cursorDDL = "CREATE TABLE transcript_cursors(id TEXT NOT NULL PRIMARY KEY,project_id TEXT NOT NULL,user_id TEXT NOT NULL,last_message TEXT NOT NULL) STRICT"
+const catalogSchema = cursorDDL + ";" + `
 CREATE TABLE organizations(id TEXT NOT NULL PRIMARY KEY,slug TEXT NOT NULL UNIQUE,data TEXT NOT NULL CHECK(json_valid(data) AND json_type(data)='object')) STRICT;
 CREATE TABLE organization_owners(org_id TEXT NOT NULL,user_id TEXT NOT NULL,PRIMARY KEY(org_id,user_id)) STRICT;
 CREATE TABLE users(id TEXT NOT NULL PRIMARY KEY,email TEXT NOT NULL,data TEXT NOT NULL CHECK(json_valid(data) AND json_type(data)='object'),personal_org_id TEXT UNIQUE,general_project_id TEXT UNIQUE) STRICT;

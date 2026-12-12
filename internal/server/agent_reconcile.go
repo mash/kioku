@@ -100,7 +100,7 @@ func (s *Server) reconcileAgentJobLocked(ctx context.Context, job store.JobRow) 
 			if reason == "" {
 				reason = "managed agent failed"
 			}
-			if job.ParentID != nil {
+			if job.ParentID != nil && job.Kind != "extract" {
 				reason = l10n.ViewExecutionFailed
 				if status.BudgetReached {
 					reason = l10n.ViewBudgetReached
@@ -116,7 +116,7 @@ func (s *Server) reconcileAgentJobLocked(ctx context.Context, job store.JobRow) 
 			return s.collectAgentOutput(ctx, r, job, status)
 		}
 		reason := status.Reason
-		if job.ParentID != nil {
+		if job.ParentID != nil && job.Kind != "extract" {
 			reason = l10n.ViewOutputMissing
 			if rejected := job.Data.Run.OutputRejection; rejected != nil {
 				reason = l10n.InvalidOutput + ": " + *rejected
@@ -132,7 +132,7 @@ func (s *Server) reconcileAgentJobLocked(ctx context.Context, job store.JobRow) 
 	default:
 		if time.Now().UnixMilli() > job.Data.Run.Deadline {
 			reason := l10n.AgentTimedOut
-			if job.ParentID != nil {
+			if job.ParentID != nil && job.Kind != "extract" {
 				reason = l10n.ViewTimedOut
 				reason = withViewOutputRejection(reason, job.Data.Run)
 			}
@@ -246,7 +246,7 @@ func (s *Server) finalizeAgentJobLocked(ctx context.Context, job store.JobRow, s
 	if string(model.HashContent(body)) != *job.OutputHash {
 		return s.failAgentJobLocked(ctx, job, "agent output hash mismatch", &status)
 	}
-	if job.ParentID != nil {
+	if job.ParentID != nil && job.Kind != "extract" {
 		bundle, err := readViewRunnerOutput(body)
 		if err != nil {
 			return s.failAgentJobLocked(ctx, job, err.Error(), &status)

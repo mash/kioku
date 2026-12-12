@@ -7,7 +7,7 @@
   <thead><tr><th scope="col">{{msg $lang "jobs.id"}}</th><th scope="col">{{msg $lang "jobs.status"}}</th><th scope="col">{{msg $lang "jobs.created"}}</th><th scope="col">{{msg $lang "jobs.error"}}</th></tr></thead>
   <tbody>{{range .Recent}}<tr>
     <td><a href="/api/projects/{{$.Data.Namespace}}/jobs/{{.ID}}">{{.ID}}</a></td>
-    <td>{{.Status}}</td>
+    <td>{{if .Extracting}}{{msg $lang "jobs.extracting"}}{{else}}{{.Status}}{{end}}{{if .ExtractionFailures}} · {{msg $lang "jobs.extraction_failures"}} {{.ExtractionFailures}}{{end}}</td>
     <td>{{.Created.Format "2006-01-02 15:04 UTC"}}</td>
     <td{{if .RawError}} lang=""{{end}}>{{if .Error}}{{.Error}}{{else}}—{{end}}</td>
   </tr>{{end}}</tbody>

@@ -17,6 +17,14 @@ import (
 
 func outputArchive(t *testing.T, pages map[string]string) []byte {
 	t.Helper()
+	if _, ok := pages["wiki/index.md"]; ok {
+		if _, ok = pages["wiki/log.md"]; !ok {
+			pages["wiki/log.md"] = "# Log"
+		}
+		if _, ok = pages["wiki/overview.md"]; !ok {
+			pages["wiki/overview.md"] = "# Overview"
+		}
+	}
 	var b bytes.Buffer
 	gz := gzip.NewWriter(&b)
 	tw := tar.NewWriter(gz)

@@ -4,56 +4,65 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-
-	"github.com/mash/kioku/internal/model"
 )
 
-func BenchmarkValidateSources(b *testing.B) {
-	pages := make(map[string]string, 512)
+func document(key string) string {
+	return "---\nsource_url: " + key + "\nfetched_at: 2026-03-02T10:00:00Z\n---\nBody"
+}
+
+func BenchmarkValidateStage(b *testing.B) {
+	pages := map[string]string{}
 	for i := range 512 {
-		name := fmt.Sprintf("wiki/source-%d.md", i)
 		key := fmt.Sprintf("https://example.com/%d", i)
 		if i%2 == 0 {
-			name = fmt.Sprintf("wiki/source-%d.md", i)
 			key = fmt.Sprintf("kioku:local/%064x", i)
 		}
-		pages[name] = "---\nsource_url: " + key + "\ntitle: Example\n---\nBody"
+		pages[Origin{URL: key}.Path()] = document(key)
 	}
 	b.ReportAllocs()
 	for b.Loop() {
-		if problems := ValidateSources(pages, pages, nil); len(problems) != 0 {
-			b.Fatal(problems)
+		if err := ValidateStage(pages, pages, "abc"); err != nil {
+			b.Fatal(err)
 		}
 	}
 }
 
 func TestSourceValidationRules(t *testing.T) {
-	page := func(u string) string { return "---\nsource_url: " + u + "\n---\nBody" }
-	for _, tc := range []struct {
-		name            string
-		pages, previous map[string]string
-		items           []model.InboxItem
-		rule            string
-	}{
-		{"a", map[string]string{"wiki/source-a.md": "body"}, nil, nil, "(a)"},
-		{"b", map[string]string{"wiki/source-a.md": page("https://example.com/a"), "wiki/source-b.md": page("https://example.com/a")}, nil, nil, "(b)"},
-		{"c", map[string]string{"wiki/source-a.md": page("https://example.com/a")}, nil, []model.InboxItem{{Remove: true, SourceURL: "https://example.com/a"}}, "(c)"},
-		{"d", nil, map[string]string{"wiki/source-old.md": page("https://example.com/a")}, nil, "(d)"},
-		{"e", nil, nil, []model.InboxItem{{SourceURL: "https://example.com/a"}}, "(e)"},
-		{"updated-name", map[string]string{"wiki/source-new.md": page("https://example.com/a")}, map[string]string{"wiki/source-old.md": page("https://example.com/a")}, []model.InboxItem{{SourceURL: "https://example.com/a"}}, "(a)"},
-		{"slug-collision", map[string]string{"wiki/source-title.md": page("https://example.com/a"), "wiki/source-title-2.md": page("https://example.com/b")}, nil, nil, ""},
-		{"removed", nil, map[string]string{"wiki/source-a.md": page("https://example.com/a")}, []model.InboxItem{{Remove: true, SourceURL: "https://example.com/a"}}, ""},
+	const key = "https://example.com/a?lang=ja"
+	path := Origin{URL: key}.Path()
+	session := Origin{Session: "abc"}.Path()
+	if session != "wiki/source-session-ba7816bf8f01cfea.md" || !strings.HasPrefix(path, "wiki/source-example-com-a-") || strings.Contains(path, "lang") {
+		t.Fatal(session, path)
+	}
+	sessionPage := "---\nsession_id: abc\n---\nDecision"
+	pages := map[string]string{path: document(key), session: sessionPage}
+	if err := ValidateStage(pages, map[string]string{path: "---\nsource_url: " + key + "\n---\nlegacy"}, "abc"); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateStage(pages, map[string]string{path: document("https://example.com/other")}, "abc"); err == nil {
+		t.Fatal("identity collision")
+	}
+	for _, bad := range []map[string]string{
+		{path: "no metadata"}, {path: document(key), "wiki/source-copy.md": document(key)},
+		{session: strings.Replace(sessionPage, "abc", "def", 1)},
+		{session: sessionPage + " [missing](source-missing.md)"},
+		{path: strings.Replace(document(key), "2026-03-02T10:00:00Z", "today", 1)},
+		{"wiki/analysis-demo.md": sessionPage},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			got := ValidateSources(tc.pages, tc.previous, tc.items)
-			if tc.rule == "" {
-				if len(got) != 0 {
-					t.Fatal(got)
-				}
-			} else if len(got) != 1 || !strings.HasPrefix(got[0], tc.rule) {
-				t.Fatal(got)
-			}
-		})
+		if ValidateStage(bad, nil, "abc") == nil {
+			t.Fatal(bad)
+		}
+	}
+	if _, err := ReadOrigin(document("https://example.com/a?sig=private"), "abc"); err == nil {
+		t.Fatal("signed URL accepted")
+	}
+	analysis := map[string]string{"wiki/index.md": "index", "wiki/log.md": "log", "wiki/overview.md": "overview", "wiki/analysis-release.md": "[decision](" + strings.TrimPrefix(session, "wiki/") + ")"}
+	if err := ValidateStage(analysis, pages, ""); err != nil {
+		t.Fatal(err)
+	}
+	analysis[session] = sessionPage
+	if ValidateStage(analysis, pages, "") == nil {
+		t.Fatal("analysis may not write sources")
 	}
 	for _, body := range []string{"---\nsource_url: 123\n---\n", "---\nsource_url: a\nsource_url: b\n---\n", "---\nsource_url: [a]\n---\n"} {
 		if _, err := SourceURL(body); err == nil {
@@ -84,20 +93,12 @@ func TestSourceURLFrontmatterBoundaries(t *testing.T) {
 
 func TestLocalSourceNames(t *testing.T) {
 	key := "kioku:local/" + strings.Repeat("1", 64)
-	content := "---\nsource_url: " + key + "\n---\nBody"
-	previous := map[string]string{"wiki/source-note.md": content}
-	for _, tc := range []struct {
-		name     string
-		previous map[string]string
-		valid    bool
-	}{
-		{"wiki/source-note-2.md", nil, true},
-		{"wiki/source-note-2.md", previous, false},
-		{"wiki/source-note.md", previous, true},
-	} {
-		problems := ValidateSources(map[string]string{tc.name: content}, tc.previous, nil)
-		if (len(problems) == 0) != tc.valid {
-			t.Error(tc, problems)
-		}
+	path := Origin{URL: key}.Path()
+	pages := map[string]string{path: document(key)}
+	if err := ValidateStage(pages, pages, "abc"); err != nil {
+		t.Fatal(err)
+	}
+	if ValidateStage(map[string]string{"wiki/source-note.md": document(key)}, nil, "abc") == nil {
+		t.Fatal("unstable local source name")
 	}
 }

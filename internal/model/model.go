@@ -21,51 +21,50 @@ type User struct {
 	Identities map[string]string `json:"identities,omitempty"`
 }
 type Project struct {
-	WikiUpdatedAt time.Time         `json:"wiki_updated_at"`
-	WikiLanguage  string            `json:"wiki_language"`
-	OrgID         string            `json:"-"`
-	Slug          string            `json:"slug"`
-	Namespace     string            `json:"namespace"`
-	ID            string            `json:"-"`
-	Name          string            `json:"name"`
-	Members       map[string]string `json:"members"`
-	Revision      string            `json:"revision"`
-	Created       time.Time         `json:"created"`
-	Deleting      bool              `json:"-"`
+	AnalysisPending bool              `json:"analysis_pending,omitempty"`
+	SourceRevision  int64             `json:"source_revision,omitempty"`
+	NextGenerateAt  time.Time         `json:"next_generate_at,omitzero"`
+	WikiUpdatedAt   time.Time         `json:"wiki_updated_at"`
+	WikiLanguage    string            `json:"wiki_language"`
+	OrgID           string            `json:"-"`
+	Slug            string            `json:"slug"`
+	Namespace       string            `json:"namespace"`
+	ID              string            `json:"-"`
+	Name            string            `json:"name"`
+	Members         map[string]string `json:"members"`
+	Revision        string            `json:"revision"`
+	Created         time.Time         `json:"created"`
+	Deleting        bool              `json:"-"`
 }
 
 // ProjectEntry adds caller-specific General identity and current inbox state.
 type ProjectEntry struct {
 	Project
-	General    bool         `json:"general,omitempty"`
-	InboxCount int          `json:"inbox_count"`
-	Inbox      []InboxEntry `json:"inbox"`
-}
-
-type InboxEntry struct {
-	SourceURL string `json:"source_url"`
-	Remove    bool   `json:"remove,omitempty"`
+	General    bool `json:"general,omitempty"`
+	InboxCount int  `json:"inbox_count"`
 }
 
 // MaxJSONRequestBytes bounds API request bodies such as View settings.
 const MaxJSONRequestBytes = 16 << 20
 
 type Job struct {
-	AgentBudgetCents int64           `json:"agent_budget_cents"`
-	Run              *AgentRun       `json:"run,omitempty"`
-	Unchanged        bool            `json:"unchanged"`
-	Kind             string          `json:"kind"`
-	Automatic        bool            `json:"automatic"`
-	AgentID          string          `json:"agent_id"`
-	ID               string          `json:"id"`
-	ProjectID        string          `json:"-"`
-	UserID           string          `json:"user_id"`
-	Status           string          `json:"status"`
-	Error            string          `json:"error"`
-	Revision         string          `json:"revision"`
-	Created          time.Time       `json:"created"`
-	WikiStatus       string          `json:"wiki_status,omitempty"`
-	Views            []ViewJobResult `json:"views,omitempty"`
+	ExtractionFailures int             `json:"extraction_failures,omitempty"`
+	Extracting         bool            `json:"extracting,omitempty"`
+	AgentBudgetCents   int64           `json:"agent_budget_cents"`
+	Run                *AgentRun       `json:"run,omitempty"`
+	Unchanged          bool            `json:"unchanged"`
+	Kind               string          `json:"kind"`
+	Automatic          bool            `json:"automatic"`
+	AgentID            string          `json:"agent_id"`
+	ID                 string          `json:"id"`
+	ProjectID          string          `json:"-"`
+	UserID             string          `json:"user_id"`
+	Status             string          `json:"status"`
+	Error              string          `json:"error"`
+	Revision           string          `json:"revision"`
+	Created            time.Time       `json:"created"`
+	WikiStatus         string          `json:"wiki_status,omitempty"`
+	Views              []ViewJobResult `json:"views,omitempty"`
 }
 
 type ViewJobResult struct {
@@ -82,20 +81,6 @@ type Audit struct {
 	Action    string    `json:"action"`
 	Detail    string    `json:"detail"`
 	Created   time.Time `json:"created"`
-}
-
-type FileInput struct {
-	Name    string `json:"name"`
-	Content string `json:"content"`
-}
-type PutRequest struct {
-	File      *FileInput `json:"file,omitempty"`
-	Remove    bool       `json:"remove,omitempty"`
-	SourceURL string     `json:"source_url,omitempty"`
-}
-
-type PutResponse struct {
-	SourceURL string `json:"source_url,omitempty"`
 }
 
 type InboxItem struct {

@@ -25,6 +25,7 @@ import (
 )
 
 type Config struct {
+	ExtractionModel            string
 	Prompts                    *prompts.Rendered
 	TrustedProxy               *net.IPNet
 	AnthropicWebhookSigningKey string
@@ -72,6 +73,9 @@ func fail(status int, message string) error { return apiError{status, message} }
 const MaxWikiBytes = 64 << 20
 
 func New(c Config, stateStore catalog, b blob.Store, key *auth.Cipher) *Server {
+	if c.ExtractionModel == "" {
+		c.ExtractionModel = "claude-haiku-4-5"
+	}
 	if c.AgentMaxSessions == 0 {
 		c.AgentMaxSessions = 4
 	}
@@ -205,7 +209,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/projects/{org}/{slug}/members", s.wrap(s.members, true))
 	s.mux.HandleFunc("POST /api/projects/{org}/{slug}/invites", s.wrap(s.invite, true))
 	s.mux.HandleFunc("DELETE /api/projects/{org}/{slug}/members/{member}", s.wrap(s.removeMember, true))
-	s.mux.HandleFunc("POST /api/projects/{org}/{slug}/put", s.wrap(s.put, true))
+	s.mux.HandleFunc(cursorRoute, s.wrap(s.transcript, true))
+	s.mux.HandleFunc(appendRoute, s.wrap(s.transcript, true))
 	s.mux.HandleFunc("POST /api/projects/{org}/{slug}/generate", s.wrap(s.generate, true))
 	s.mux.HandleFunc("GET /api/projects/{org}/{slug}/views", s.wrap(s.listViews, true))
 	s.mux.HandleFunc("POST /api/projects/{org}/{slug}/views", s.wrap(s.createView, true))

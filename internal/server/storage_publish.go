@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sort"
+	"time"
 
 	"github.com/mash/kioku/internal/model"
 	"github.com/mash/kioku/internal/store"
@@ -45,7 +46,7 @@ func (o *storageOperations) publishWikiLocked(ctx context.Context, initial store
 		if err != nil {
 			return err
 		}
-		if j.ParentID != nil || j.GenerationSnapshot != nil {
+		if j.ParentID != nil && j.Kind != "extract" || j.GenerationSnapshot != nil {
 			return fail(409, "job no longer accepts Wiki publication")
 		}
 		return nil
@@ -78,57 +79,115 @@ func (o *storageOperations) publishWikiLocked(ctx context.Context, initial store
 		if e != nil {
 			return e
 		}
-		for _, f := range current {
-			if _, ok := files[f.Path]; !ok {
-				if e = q.DeleteWikiFile(p.ID, f.Path); e != nil {
-					return e
+		extract := j.Kind == "extract"
+		if !extract {
+			for _, f := range current {
+				if wiki.IsSource(f.Path) {
+					continue
+				}
+				if _, ok := files[f.Path]; !ok {
+					if e = q.DeleteWikiFile(p.ID, f.Path); e != nil {
+						return e
+					}
 				}
 			}
+			p.Data.AnalyzedRevision = j.Data.SourceRevision
 		}
+		prior := make(map[string]store.WikiFileRow, len(current))
+		for _, f := range current {
+			prior[f.Path] = f
+		}
+		changed := false
 		for _, row := range rows {
+			if wiki.IsSource(row.Path) != extract {
+				return fail(400, "invalid publication stage")
+			}
+			if extract {
+				origin, err := wiki.ReadOrigin(files[row.Path], j.Data.ViewTask.SessionID)
+				if err != nil || origin.Path() != row.Path {
+					return fail(400, "invalid source")
+				}
+				if old, ok := prior[row.Path]; ok {
+					if old.Data.SourceID != origin.ID() {
+						return fail(409, "source identity changed")
+					}
+					if origin.Session == "" {
+						a, _ := time.Parse(time.RFC3339Nano, old.Data.Fetched)
+						b, _ := time.Parse(time.RFC3339Nano, origin.Fetched)
+						if !b.After(a) {
+							continue
+						}
+						if old.Data.Updated == origin.Updated {
+							old.Data.Fetched = origin.Fetched
+							if e = q.PutWikiFile(old); e != nil {
+								return e
+							}
+							continue
+						}
+					}
+					if old.Hash == row.Hash {
+						continue
+					}
+				}
+				row.Data.SourceID = origin.ID()
+				row.Data.Fetched = origin.Fetched
+				row.Data.Updated = origin.Updated
+				row.Data.SourceRevision = p.Data.SourceRevision + 1
+			}
 			if e = q.PutWikiFile(row); e != nil {
 				return e
 			}
+			changed = true
 		}
-		items, e := q.ProjectInbox(p.ID)
+		if changed {
+			if extract {
+				p.Data.SourceRevision++
+			}
+			now := o.now().UnixMilli()
+			p.WikiRevision = &rev
+			p.Data.WikiUpdatedAt = &now
+		} else {
+			rev = store.ValueString(p.WikiRevision)
+		}
+		size, e := wikiCapacity(q, p)
 		if e != nil {
 			return e
 		}
-		removed := false
-		for _, item := range items {
-			if store.ValueString(item.RunID) == id {
-				removed = removed || item.Remove
+		if size > o.config.MaxWikiBytes {
+			p.NextGenerateAt = nil
+			items, e := q.ProjectInbox(p.ID)
+			if e != nil {
+				return e
+			}
+			for _, item := range items {
+				if item.Data.SessionID != "" {
+					if e = q.DeleteInbox(item.ID); e != nil {
+						return e
+					}
+				}
+			}
+		} else if extract {
+			items, e := q.RunInbox(p.ID, id)
+			if e != nil {
+				return e
+			}
+			for _, item := range items {
 				if e = q.DeleteInbox(item.ID); e != nil {
 					return e
 				}
 			}
 		}
-		if removed {
-			views, e := q.ProjectViews(p.ID)
-			if e != nil {
-				return e
-			}
-			for _, v := range views {
-				v.BundleHash = nil
-				v.Data.JobID = nil
-				v.Data.WikiSnapshotID = nil
-				v.Data.GeneratedAt = nil
-				if e = q.PutView(v); e != nil {
-					return e
-				}
-			}
-		}
-		now := o.now().UnixMilli()
-		p.WikiRevision = &rev
-		p.Data.WikiUpdatedAt = &now
 		if e = q.PutProject(p); e != nil {
 			return e
 		}
 		j.Phase = store.NullableString("finalizing")
 		j.Status = "completed"
-		j.Data.Revision = &rev
-		if e = beginSQLViews(q, &j, p, j.Data.Run.BudgetCents); e != nil {
-			return e
+		j.Data.Revision = p.WikiRevision
+		j.Data.Unchanged = !changed
+		if !extract {
+			if e = beginSQLViews(q, &j, p, j.Data.Run.BudgetCents); e != nil {
+				return e
+			}
 		}
 		return q.PutJob(j)
 	})

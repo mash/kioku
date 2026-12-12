@@ -34,7 +34,7 @@ func testJob(id, project, status string, created int64) JobRow {
 }
 func pointer[T any](v T) *T { return &v }
 
-func TestCatalogSchemaHasExactlyFifteenTablesAndSeventySixColumns(t *testing.T) {
+func TestCatalogSchemaHasExactlySixteenTablesAndEightyColumns(t *testing.T) {
 	d := newCatalog(t)
 	var tables, columns int
 	if err := d.reader.QueryRow("SELECT count(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").Scan(&tables); err != nil {
@@ -43,7 +43,7 @@ func TestCatalogSchemaHasExactlyFifteenTablesAndSeventySixColumns(t *testing.T) 
 	if err := d.reader.QueryRow("SELECT count(*) FROM sqlite_master AS m JOIN pragma_table_info(m.name) AS p WHERE m.type='table' AND m.name NOT LIKE 'sqlite_%'").Scan(&columns); err != nil {
 		t.Fatal(err)
 	}
-	if tables != 15 || columns != 76 {
+	if tables != 16 || columns != 80 {
 		t.Fatalf("tables=%d columns=%d", tables, columns)
 	}
 	for _, tc := range []struct {

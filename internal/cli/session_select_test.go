@@ -40,7 +40,7 @@ func TestSessionSelect(t *testing.T) {
 			t.Fatal(err)
 		}
 		out := a.Out.(*bytes.Buffer).String()
-		if !strings.Contains(out, testKiokuCommand(defaultServer)+" -n <namespace> session select") || strings.Contains(out, testKiokuCommand(a.Config.Server)+" -n <namespace> session select") {
+		if !strings.Contains(out, testKiokuCommand(defaultServer)+" session disable") || strings.Contains(out, testKiokuCommand(a.Config.Server)+" session disable") {
 			t.Fatal("correction carries selected server", out)
 		}
 		if utf8.RuneCountInString(out) > 10000 || !strings.Contains(out, "Truncated at the 10,000-character limit.") || !strings.Contains(out, "Start your reply with one line in the user's language") {
@@ -138,7 +138,7 @@ func TestSessionSelect(t *testing.T) {
 			}
 			want := prefix +
 				"Kioku: Selected org/project (P=" + a.Dir + "). Any Wiki entry shown above is from " + a.Dir + "/wiki/. Read the relevant pages starting at index.md when it is available.\n" +
-				"Start your reply with one line in the user's language naming org/project, why you selected it, and what you actually read. Report a pending pull, an outdated local copy, or a missing entry as such. Say you loaded the Wiki only after reading the relevant current pages. If the user corrects the selection, run " + kiokuCommand(exe, defaultServer) + " -n <namespace> session select for their project."
+				"Start your reply with one line in the user's language naming org/project, why you selected it, and what you actually read. Report a pending pull, an outdated local copy, or a missing entry as such. Say you loaded the Wiki only after reading the relevant current pages. The project is fixed for this session. If the selection is wrong or sharing is not allowed, run " + kiokuCommand(exe, defaultServer) + " session disable before handling more material and start a new session."
 			result := sessionPullSuccess
 			if tc.failure || tc.broken {
 				want += "\nThe last pull failed. Treat the local copy as outdated and follow the recovery steps in the kioku skill."
@@ -187,10 +187,10 @@ func TestSessionSelect(t *testing.T) {
 		if err := saveSession("session-1", time.Now(), sessionTestState(time.Now())); err != nil {
 			t.Fatal(err)
 		}
-		if _, _, err := runProjectCLI("-C", a.Dir, "session", "select"); err != nil {
-			t.Fatal(err)
+		if _, _, err := runProjectCLI("-C", a.Dir, "session", "select"); err == nil {
+			t.Fatal("switched projects")
 		}
-		if got := mustSession(t); got.Path != a.Dir || got.Namespace != "org/project" {
+		if got := mustSession(t); got.Namespace != "org/p" {
 			t.Fatal(got)
 		}
 		path := mustSessionPath(t, "session-1")

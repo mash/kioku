@@ -4,10 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 )
@@ -39,10 +37,6 @@ func TestPluginSeparatesEnglishModelContextFromEnglishNotices(t *testing.T) {
 			if err := os.MkdirAll(a.metadataDir(), 0700); err != nil {
 				t.Fatal(err)
 			}
-			rows := []queueRow{{"2026-11-29", "https://example.com/source", 2, queueFailed, "private fixture reason"}}
-			if err := os.WriteFile(a.queuePath(), formatQueue(rows), 0600); err != nil {
-				t.Fatal(err)
-			}
 			now := time.Now()
 			if err := updateSession("session-1", now, func(*sessionState) (*sessionState, bool) {
 				return &sessionState{Server: a.Config.Server, Namespace: a.Config.Namespace, Mode: "local", Path: a.Dir}, true
@@ -61,8 +55,7 @@ func TestPluginSeparatesEnglishModelContextFromEnglishNotices(t *testing.T) {
 				t.Fatal(err, got)
 			}
 			if result.Hook.Event != "SessionStart" || !strings.Contains(result.Hook.Text, "pull not yet run") ||
-				result.Notice != "Kioku: 1 source(s) were not accepted for org/p. Run kioku -C "+shellQuote(a.Dir)+" status for details" || strings.Contains(result.Hook.Text, result.Notice) ||
-				strings.Contains(got, "private fixture reason") || strings.Contains(got, rows[0].Source) {
+				result.Notice != "" {
 				t.Fatal(got)
 			}
 		})
@@ -122,94 +115,6 @@ func TestHookModelContextPreservesExactOutput(t *testing.T) {
 	}
 }
 
-func TestSessionStartReportsDuplicateProjectOnce(t *testing.T) {
-	home := sessionTestEnv(t)
-	first := projectEntry{Server: defaultServer, Namespace: "org/p", Path: t.TempDir()}
-	duplicate := first
-	duplicate.Description = "An alternate description"
-	other := projectEntry{Server: defaultServer, Namespace: "org/other", Path: t.TempDir()}
-	writeHookFixture(t, filepath.Join(home, ".config/kioku/projects.json"), projectsFile{
-		Projects: []projectEntry{first, duplicate, other},
-	})
-	rows := []queueRow{{"2026-11-29", "https://example.com/source", 2, queueFailed, "fixture"}}
-	for _, project := range []projectEntry{first, other} {
-		a := &App{Dir: project.Path}
-		if err := os.MkdirAll(a.metadataDir(), 0700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(a.queuePath(), formatQueue(rows), 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	now := time.Now()
-	in := sessionHookInput{Event: "SessionStart"}
-	want := projectCaptureNotice(in, first, now) + "\n" + projectCaptureNotice(in, other, now)
-	if got := sessionStartCapture(in, now); got != want {
-		t.Errorf("sessionStartCapture = %q, want %q", got, want)
-	}
-}
-
-func TestSessionStartIgnoresBlockedCaptureLog(t *testing.T) {
-	home := projectRunHome(t)
-	a := projectEntryApp(t)
-	a.AuthDir = filepath.Join(home, ".config/kioku/auth")
-	now := time.Now()
-	if err := a.registerQueueSource("https://example.com/page", now); err != nil {
-		t.Fatal(err)
-	}
-	log := filepath.Join(a.metadataDir(), "capture.log")
-	if err := syscall.Mkfifo(log, 0600); err != nil {
-		t.Fatal(err)
-	}
-	if err := a.addProjectEntry(a.Config.Server, a.Config.Namespace, a.Dir, nil); err != nil {
-		t.Fatal(err)
-	}
-	done := make(chan string, 1)
-	go func() {
-		// An absent cwd prevents a late launcher after unblocking the old code.
-		done <- sessionStartCapture(sessionHookInput{Cwd: filepath.Join(a.Dir, "absent")}, now)
-	}()
-	select {
-	case message := <-done:
-		if !strings.Contains(message, "Could not start capture") {
-			t.Fatal(message)
-		}
-	case <-time.After(time.Second):
-		f, err := os.OpenFile(log, os.O_RDONLY|syscall.O_NONBLOCK, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() { _ = f.Close() }()
-		<-done
-		t.Fatal("SessionStart blocked opening capture.log without a reader")
-	}
-	var out bytes.Buffer
-	a.Out = &out
-	_ = a.status()
-	var result struct {
-		LaunchError string `json:"last_capture_launch_error"`
-	}
-	if err := json.Unmarshal(out.Bytes(), &result); err != nil || !strings.Contains(result.LaunchError, "capture.log") {
-		t.Fatal(out.String(), err)
-	}
-}
-
-func TestStopHookIsSilentWhileCaptureRuns(t *testing.T) {
-	a := projectEntryApp(t)
-	now := time.Now()
-	if err := a.registerQueueSource("https://example.com/first", now); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := a.beginCapture(now); err != nil {
-		t.Fatal(err)
-	}
-	s := &sessionState{Server: defaultServer, Namespace: a.Config.Namespace, Mode: "local", Path: a.Dir}
-	if message := stopHook(sessionHookInput{Event: "Stop", Cwd: a.Dir}, s, now); message != "" {
-		t.Fatal(message)
-	}
-}
-
 func TestSessionHookOversizedInputIsSilent(t *testing.T) {
 	sessionTestEnv(t)
 	a := &App{Config: Config{Server: defaultServer, Namespace: "org/p"}, Dir: "/work/p"}
@@ -237,73 +142,6 @@ func TestSessionHookOversizedInputIsSilent(t *testing.T) {
 	}
 	if !bytes.Equal(before, after) {
 		t.Fatal("oversized input changed state")
-	}
-}
-
-func TestSessionHookE25URLSources(t *testing.T) {
-	for _, tt := range []struct {
-		name, event, want string
-		fields            map[string]any
-	}{
-		{"E11_cwd", "UserPromptSubmit", testTurnRule("org/p", "/work/p", defaultServer), map[string]any{"prompt": "続けて", "cwd": "/work/https://a.example/1"}},
-		{"E11_other_stdin_fields", "UserPromptSubmit", testTurnRule("org/p", "/work/p", defaultServer), map[string]any{"prompt": "続けて", "transcript_path": "https://a.example/transcript", "extra": []any{map[string]any{"url": "https://a.example/nested"}}}},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			sessionTestEnv(t)
-			a := &App{Config: Config{Server: defaultServer, Namespace: "org/p"}, Dir: "/work/p"}
-			a.recordSessionPull(nil)
-			path := mustSessionPath(t, "session-1")
-			before, err := os.ReadFile(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			info, err := os.Stat(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			tt.fields["session_id"] = "session-1"
-			tt.fields["hook_event_name"] = tt.event
-			payload, err := json.Marshal(tt.fields)
-			if err != nil {
-				t.Fatal(err)
-			}
-			for _, eventArgs := range [][]string{nil, {"--event", tt.event}} {
-				var out, stderr bytes.Buffer
-				a := &App{Out: &out, Err: &stderr}
-				args := append([]string{"--prompts", "../../prompts"}, eventArgs...)
-				err := a.sessionHook(args, bytes.NewReader(payload))
-				if err != nil {
-					t.Fatal(err)
-				}
-				if stderr.Len() != 0 {
-					t.Fatal(stderr.String())
-				}
-				if tt.want == "" {
-					if out.Len() != 0 {
-						t.Fatal(out.String())
-					}
-				} else {
-					var decoded map[string]map[string]string
-					if err := json.Unmarshal(out.Bytes(), &decoded); err != nil {
-						t.Fatal(err)
-					}
-					if got := decoded["hookSpecificOutput"]; got["hookEventName"] != tt.event || got["additionalContext"] != tt.want {
-						t.Fatal(got)
-					}
-				}
-				after, err := os.ReadFile(path)
-				if err != nil {
-					t.Fatal(err)
-				}
-				afterInfo, err := os.Stat(path)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if !bytes.Equal(before, after) || !info.ModTime().Equal(afterInfo.ModTime()) {
-					t.Fatal("ignored URLs changed state")
-				}
-			}
-		})
 	}
 }
 
@@ -350,51 +188,52 @@ func TestHookUnreadableStateStillOffersCandidates(t *testing.T) {
 	}
 }
 
-func TestReadHookQueue(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "queue.tsv")
-	if queued, failed, err := readHookQueueCounts(path); err != nil || queued != 0 || failed != 0 {
-		t.Fatal(queued, failed, err)
+func mustSessionPath(t *testing.T, s string) string {
+	t.Helper()
+	p, e := sessionPath(s)
+	if e != nil {
+		t.Fatal(e)
 	}
-	data := formatQueue([]queueRow{
-		{Date: "2026-11-18", Source: "https://example.com/queued", State: queueQueued},
-		{Date: "2026-11-18", Source: "https://example.com/failed", State: queueFailed, Attempts: 2},
-	})
-	if err := os.WriteFile(path, data, 0600); err != nil {
-		t.Fatal(err)
-	}
-	if queued, failed, err := readHookQueueCounts(path); err != nil || queued != 1 || failed != 1 {
-		t.Fatal(queued, failed, err)
-	}
-	if err := os.Symlink(path, filepath.Join(dir, "symlink")); err != nil {
-		t.Fatal(err)
-	}
-	if err := syscall.Mkfifo(filepath.Join(dir, "fifo"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, append(data, bytes.Repeat([]byte{'\n'}, 8<<20)...), 0600); err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{"symlink", "fifo", "queue.tsv"} {
-		if _, _, err := readHookQueueCounts(filepath.Join(dir, name)); err == nil {
-			t.Errorf("readHookQueue accepted %s", name)
-		}
-	}
+	return p
 }
 
-func TestStopAndSessionEndHook(t *testing.T) {
-	t.Run("R6_detached_child", func(t *testing.T) {
-		cmd := exec.Command("/usr/bin/true")
-		if err := startProcess(cmd, 0); err != nil {
-			t.Fatal(err)
+func TestSessionRestoreBoundaries(t *testing.T) {
+	sessionTestEnv(t)
+	now := time.Now()
+	for _, source := range []string{"resume", "compact", "fork"} {
+		restoreSelection(sessionHookInput{SessionID: source, Source: source}, now)
+		s, err := readSession(mustSessionPath(t, source), now)
+		if err != nil || !s.Disabled {
+			t.Fatal(source, s, err)
 		}
-		if cmd.SysProcAttr == nil || !cmd.SysProcAttr.Setsid {
-			t.Fatal("child was not detached")
+	}
+	if err := saveSession("parent", now, sessionTestState(now)); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "fork.jsonl")
+	data := `{"type":"user","uuid":"cut","message":{"content":"before"},"forkedFrom":{"sessionId":"parent","messageUuid":"cut"}}
+{"type":"user","uuid":"after","message":{"content":"new"}}
+`
+	if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"fork-enabled", "fork-disabled"} {
+		if id == "fork-disabled" {
+			if err := disable("parent", now); err != nil {
+				t.Fatal(err)
+			}
 		}
-	})
-
-	a := projectEntryApp(t)
-	if msg := stopHook(sessionHookInput{Event: "Stop", Cwd: a.Dir}, nil, time.Now()); msg != "" {
-		t.Fatal(msg)
+		for _, source := range []string{"fork", "compact", "resume"} {
+			restoreSelection(sessionHookInput{SessionID: id, Source: source, Transcript: path}, now)
+			s, err := readSession(mustSessionPath(t, id), now)
+			if err != nil || s.Namespace != "org/p" || s.Boundary != "cut" || s.Disabled != (id == "fork-disabled") {
+				t.Fatal(id, s, err)
+			}
+		}
+		other := sessionTestState(now)
+		other.Namespace = "org/other"
+		if err := saveSession(id, now, other); err == nil {
+			t.Fatal("changed session destination")
+		}
 	}
 }

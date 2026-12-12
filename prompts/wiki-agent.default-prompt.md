@@ -1,1 +1,1 @@
-For each source, rewrite the related concept, entity, analysis and overview pages. Group entries in wiki/index.md by page type.
+Write concise analyses for people, topics and projects when useful. Index the sources and analyses in index.md, describe the current situation in overview.md and append a short change record to log.md. Keep stable analysis filenames. Distinguish reported facts, confirmed decisions and inference. Cite supporting pages.

@@ -10,7 +10,6 @@ import (
 
 	"github.com/mash/kioku/internal/agentgen"
 	"github.com/mash/kioku/internal/l10n"
-	"github.com/mash/kioku/internal/model"
 	"github.com/mash/kioku/internal/store"
 	"github.com/mash/kioku/internal/viewoutput"
 	"github.com/mash/kioku/internal/wiki"
@@ -38,14 +37,14 @@ func (s *Server) agentInput(w http.ResponseWriter, r *http.Request, uid string) 
 	_, err = w.Write(body)
 	return err
 }
-func (s *Server) outputContext(ctx context.Context, job store.JobRow) (map[string]string, []model.InboxItem, error) {
+func (s *Server) outputContext(ctx context.Context, job store.JobRow) (map[string]string, error) {
 	unlock, err := s.storage.lock(ctx, job.ProjectID)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	defer unlock()
 	var rev wikiTree
-	items := []model.InboxItem{}
+
 	err = s.Store.Read(ctx, func(q *store.Queries) error {
 		_, err := s.storage.runningJob(q, job.ID)
 		if err != nil {
@@ -56,23 +55,12 @@ func (s *Server) outputContext(ctx context.Context, job store.JobRow) (map[strin
 			return err
 		}
 		rev, err = wikiProjection(q, p)
-		if err != nil {
-			return err
-		}
-		pinned, err := q.RunInbox(job.ProjectID, job.ID)
-		if err != nil {
-			return err
-		}
-		for _, item := range pinned {
-			items = append(items, inboxProjection(item))
-		}
-		return nil
+		return err
 	})
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	previous, err := s.generationWiki(ctx, rev)
-	return previous, items, err
+	return s.generationWiki(ctx, rev)
 }
 func (s *Server) generationWiki(ctx context.Context, rev wikiTree) (map[string]string, error) {
 	previous := map[string]string{}
@@ -93,7 +81,7 @@ func (s *Server) outputLimits() agentgen.OutputLimits {
 }
 
 func (s *Server) agentOutputLimit(job store.JobRow) int64 {
-	if job.ParentID != nil {
+	if job.ParentID != nil && job.Kind != "extract" {
 		return viewoutput.MaxArchiveBytes
 	}
 	return s.outputLimits().MaxCompressed
@@ -117,7 +105,7 @@ func (s *Server) agentOutput(w http.ResponseWriter, r *http.Request, uid string)
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
 			problem := "compressed output exceeds twice the Wiki limit"
-			if job.ParentID != nil {
+			if job.ParentID != nil && job.Kind != "extract" {
 				if err := s.recordViewOutputRejection(r.Context(), job.ID, check, errViewLimit); err != nil {
 					return err
 				}
@@ -142,7 +130,7 @@ func (s *Server) agentOutput(w http.ResponseWriter, r *http.Request, uid string)
 }
 func (s *Server) saveAgentOutput(ctx context.Context, job store.JobRow, body []byte, check func(*store.Queries) (store.JobRow, error), commit ...func(*store.Queries) error) (int, string, error) {
 	var count int
-	if job.ParentID != nil {
+	if job.ParentID != nil && job.Kind != "extract" {
 		bundle, err := readViewRunnerOutput(body)
 		if err != nil {
 			if saveErr := s.recordViewOutputRejection(ctx, job.ID, check, err); saveErr != nil {
@@ -179,19 +167,23 @@ func (s *Server) validateWikiOutput(ctx context.Context, job store.JobRow, body 
 	if int64(len(body)) > lim.MaxCompressed {
 		return 0, &agentgen.OutputError{Problems: []string{"compressed output exceeds twice the Wiki limit"}}
 	}
-	pages, err := agentgen.ReadOutput(bytes.NewReader(body), lim)
+	pages, err := agentgen.ReadStageOutput(bytes.NewReader(body), lim, job.Kind == "extract")
 	if errors.Is(err, agentgen.ErrOutputTooLarge) {
 		return 0, &agentgen.OutputError{Problems: []string{"expanded output exceeds twice the Wiki limit"}}
 	}
 	if err != nil {
 		return 0, err
 	}
-	previous, items, err := s.outputContext(ctx, job)
+	previous, err := s.outputContext(ctx, job)
 	if err != nil {
 		return 0, err
 	}
-	if problems := wiki.ValidateSources(pages, previous, items); len(problems) > 0 {
-		return 0, &agentgen.OutputError{Problems: problems}
+	sid := ""
+	if job.Kind == "extract" {
+		sid = job.Data.ViewTask.SessionID
+	}
+	if err = wiki.ValidateStage(pages, previous, sid); err != nil {
+		return 0, &agentgen.OutputError{Problems: []string{err.Error()}}
 	}
 	return len(pages), nil
 }

@@ -82,6 +82,13 @@ func (a *App) sessionSelect(args []string, now time.Time) error {
 	if len(args) != 0 {
 		return usageError("kioku [-n ORG/PROJECT] session select")
 	}
+	if sid := currentSessionID(); sid != "" {
+		if p, e := sessionPath(sid); e == nil {
+			if old, e := readSession(p, now); e == nil && old.Namespace != "" && (old.Server != a.Config.Server || a.projectNamespace != "" && old.Namespace != a.projectNamespace) {
+				return errors.New("start a new session to change project")
+			}
+		}
+	}
 	// syncWiki creates wiki/ before contacting the server; only a preexisting copy is a fallback.
 	info, err := os.Stat(filepath.Join(a.Dir, "wiki"))
 	localCopy := err == nil && info.IsDir()
@@ -104,7 +111,7 @@ func (a *App) sessionSelect(args []string, now time.Time) error {
 		result = sessionPullFailure
 		_, _ = fmt.Fprintf(a.Err, "warning: pull failed: %v; using the local copy\n", pullErr)
 	}
-	if sid := os.Getenv("CLAUDE_CODE_SESSION_ID"); sid != "" {
+	if sid := currentSessionID(); sid != "" {
 		err := updateSession(sid, now, func(*sessionState) (*sessionState, bool) {
 			return &sessionState{Server: a.Config.Server, Namespace: ns, Mode: "local", Path: a.Dir, LastPullAt: now, LastPullResult: result}, true
 		})

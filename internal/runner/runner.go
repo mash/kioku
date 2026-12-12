@@ -53,6 +53,7 @@ const ManagedSystemPromptMaxRunes = 100_000
 var ErrOutputPending = errors.New("agent output is not available yet")
 
 type RunSpec struct {
+	ModelID             string
 	Key                 AttemptKey
 	InputURL, OutputURL string
 	Token               Secret

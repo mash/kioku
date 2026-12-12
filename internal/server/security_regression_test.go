@@ -144,7 +144,8 @@ func TestUnauthorizedPutDoesNotReadBodyOrAcquireGate(t *testing.T) {
 	defer unlock()
 	body := &pausedReader{make(chan struct{}), make(chan struct{})}
 	defer close(body.release)
-	req := httptest.NewRequest("POST", "/api/projects/"+p.Namespace+"/put", body)
+	req := httptest.NewRequest("POST", "/api/projects/"+p.Namespace+"/sessions/chat/append", body)
+	req.Header.Set("Content-Encoding", "gzip")
 	req.Header.Set("Authorization", "Bearer "+attacker)
 	req.Header.Set("Kioku-Client-Version", "dev")
 	rec := httptest.NewRecorder()
@@ -170,7 +171,8 @@ func TestSlowPutBodyDoesNotHoldProjectGate(t *testing.T) {
 	var once sync.Once
 	release := func() { once.Do(func() { close(body.release) }) }
 	defer release()
-	req := httptest.NewRequest("POST", "/api/projects/"+p.Namespace+"/put", body)
+	req := httptest.NewRequest("POST", "/api/projects/"+p.Namespace+"/sessions/chat/append", body)
+	req.Header.Set("Content-Encoding", "gzip")
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Kioku-Client-Version", "dev")
 	done := make(chan struct{})

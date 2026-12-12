@@ -105,7 +105,11 @@ func (r *Runner) Start(_ context.Context, spec runner.RunSpec) (runner.RunRef, e
 	if system == "" {
 		system = r.config.Prompt
 	}
-	wire := input{Version: 1, JobID: spec.Key.JobID, AttemptID: spec.Key.JobID, InputURL: spec.InputURL, OutputURL: spec.OutputURL, JobToken: string(spec.Token), Model: r.config.Model.ID, FirstMessage: spec.FirstMessage, Prompt: system, BudgetCents: spec.BudgetCents, Deadline: spec.Deadline}
+	model := spec.ModelID
+	if model == "" {
+		model = r.config.Model.ID
+	}
+	wire := input{Version: 1, JobID: spec.Key.JobID, AttemptID: spec.Key.JobID, InputURL: spec.InputURL, OutputURL: spec.OutputURL, JobToken: string(spec.Token), Model: model, FirstMessage: spec.FirstMessage, Prompt: system, BudgetCents: spec.BudgetCents, Deadline: spec.Deadline}
 	go func() {
 		defer close(c.stdinDone)
 		defer func() { _ = stdin.Close() }()
@@ -229,11 +233,15 @@ func (r *Runner) Cleanup(ctx context.Context, a runner.Attempt) (cleanupErr erro
 	}
 	if c != nil && !c.exited {
 		c.stopped = true
-		err := r.signal(c.pgid, syscall.SIGKILL)
-		r.mu.Unlock()
-		if err != nil {
-			return fmt.Errorf("%w: exec stop failed", runner.ErrTemporary)
+		// Once Close owns shutdown, it sends TERM and escalates after its
+		// grace period. Wait for the same exit instead of racing that signal.
+		if !r.closing {
+			if err := r.signal(c.pgid, syscall.SIGKILL); err != nil {
+				r.mu.Unlock()
+				return fmt.Errorf("%w: exec stop failed: %w", runner.ErrTemporary, err)
+			}
 		}
+		r.mu.Unlock()
 		select {
 		case <-c.done:
 		case <-ctx.Done():

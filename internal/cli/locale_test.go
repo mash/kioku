@@ -42,7 +42,7 @@ func TestPutEmptyDirectoryIsEnglishWithoutMutation(t *testing.T) {
 		t.Run(lang, func(t *testing.T) {
 			useTerminalLocale(t, "", "", lang)
 			out, stderr, err := runProjectCLI("-C", dir, "put", empty)
-			if err != nil || stderr != "" || out != "No new files to submit.\n" {
+			if err == nil || !strings.Contains(err.Error(), "unknown command") || stderr != "" || out != "" {
 				t.Fatalf("stdout=%q stderr=%q err=%v", out, stderr, err)
 			}
 			if data, err := os.ReadFile(name); err != nil || !bytes.Equal(data, config) {
@@ -62,7 +62,7 @@ func TestHelpUsageAndFlagErrorsAreEnglish(t *testing.T) {
 		t.Run(lang, func(t *testing.T) {
 			useTerminalLocale(t, "", "", lang)
 			out, stderr, err := runProjectCLI("put")
-			if out != "" || stderr != "" || err == nil || err.Error() != "usage: kioku put PATH... | kioku put file:///PATH" {
+			if out != "" || stderr != "" || err == nil || err.Error() != `unknown command "put"; run kioku help` {
 				t.Fatalf("put stdout=%q stderr=%q err=%v", out, stderr, err)
 			}
 			out, stderr, err = runProjectCLI("-h")

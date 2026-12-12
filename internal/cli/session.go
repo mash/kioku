@@ -29,6 +29,8 @@ const (
 
 // Only CLI project operations write selection and pull results.
 type sessionState struct {
+	Disabled       bool              `json:"disabled,omitempty"`
+	Boundary       string            `json:"fork_boundary,omitempty"`
 	Server         string            `json:"server,omitempty"`
 	Namespace      string            `json:"namespace,omitempty"`
 	Mode           string            `json:"mode,omitempty"`
@@ -70,6 +72,9 @@ func readSession(path string, now time.Time) (*sessionState, error) {
 	var s sessionState
 	if err := json.Unmarshal(b, &s); err != nil {
 		return nil, err
+	}
+	if s.Disabled && s.Namespace == "" {
+		return &s, nil
 	}
 	if s.Mode != "local" || !filepath.IsAbs(s.Path) || !validNamespace(s.Namespace) {
 		return nil, errors.New("invalid session state")
@@ -121,6 +126,15 @@ func updateSession(sid string, now time.Time, decide func(old *sessionState) (*s
 	if !write {
 		return nil
 	}
+	if old != nil {
+		if old.Namespace != "" && (old.Namespace != s.Namespace || old.Server != s.Server) {
+			return errors.New("start a new session to change project")
+		}
+		if old.Disabled {
+			s.Disabled = true
+		}
+		s.Boundary = old.Boundary
+	}
 	b, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
 		return err
@@ -156,7 +170,7 @@ func (a *App) recordSessionPull(result error) {
 
 // An empty lastPullResult records a successful project selection without a pull.
 func (a *App) recordSession(lastPullResult sessionPullResult) {
-	sid := os.Getenv("CLAUDE_CODE_SESSION_ID")
+	sid := currentSessionID()
 	if sid == "" {
 		return
 	}
@@ -174,6 +188,9 @@ func (a *App) recordSession(lastPullResult sessionPullResult) {
 func (a *App) saveSessionSelection(sid, namespace string, now time.Time, result sessionPullResult) error {
 	return updateSession(sid, now, func(old *sessionState) (*sessionState, bool) {
 		s := &sessionState{Server: a.Config.Server, Namespace: namespace, Mode: "local", Path: a.Dir}
+		if old != nil && old.Namespace != "" && (old.Namespace != s.Namespace || old.Server != s.Server) {
+			return nil, false
+		}
 		sameProject := old != nil && old.Server == s.Server && old.Namespace == s.Namespace && old.Path == s.Path
 		if (a.backgroundPull || result == sessionPullFailure) && !sameProject {
 			return nil, false
@@ -240,7 +257,7 @@ func renderSessionContext(s *sessionState, action sessionAction) string {
 }
 
 func sessionContext(s *sessionState) string {
-	if s == nil {
+	if s == nil || s.Namespace == "" {
 		return ""
 	}
 	return renderSessionContext(s, nextSessionAction(s.LastPullResult))
@@ -251,6 +268,11 @@ func (a *App) session(args []string) error {
 		return usageError("kioku session hook [--event EVENT] --prompts DIR")
 	}
 	switch args[0] {
+	case "disable":
+		if len(args) != 1 {
+			return usageError("kioku session disable")
+		}
+		return disable(currentSessionID(), time.Now())
 	case "list":
 		if len(args) != 1 {
 			return usageError("kioku session list")

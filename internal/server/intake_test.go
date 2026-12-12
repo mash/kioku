@@ -1,9 +1,11 @@
 package server
 
 import (
-	"context"
+	"strings"
 	"testing"
+	"time"
 
+	"github.com/mash/kioku/internal/blob"
 	"github.com/mash/kioku/internal/model"
 	"github.com/mash/kioku/internal/store"
 )
@@ -11,35 +13,51 @@ import (
 func putFile(t *testing.T, f *fixture, token, pid, name, body string) model.InboxItem {
 	t.Helper()
 	url := testSourceURL(name, body)
-	var result map[string]any
-	if c := f.request("POST", "/api/projects/"+pid+"/put", token, model.PutRequest{File: &model.FileInput{Name: name, Content: testSourceContent(url, body)}}, &result); c != 202 || len(result) != 0 {
-		t.Fatal(c, result)
-	}
-	j := waitingInboxItem(t, f, pid, url)
-	if j.Remove {
-		t.Fatal("unexpected source receipt", j)
-	}
-	return j
-}
-
-func waitingInboxItem(t *testing.T, f *fixture, pid, url string) model.InboxItem {
-	t.Helper()
-	var result model.InboxItem
-	if err := f.stateStore.Read(context.Background(), func(st *store.Queries) error {
-		for _, item := range fixtureInboxList(t, st, pid) {
-			if item.ProjectID == pid && item.SourceURL == url && item.RunID == "" {
-				if result.ID != "" {
-					t.Fatal("duplicate waiting inbox items", pid, url)
-				}
-				result = item
-			}
+	id := strings.TrimSuffix(name, ".md")
+	text := []byte(testSourceContent(url, body))
+	hash := model.HashContent(text)
+	unlock, err := f.s.storage.lock(t.Context(), pid)
+	fixtureCheck(t, err)
+	defer unlock()
+	fixtureCheck(t, f.s.Blobs.Put(t.Context(), model.WikiContentKey(pid, hash), text))
+	markAnalysisPending(t, f, pid)
+	fixtureCheck(t, f.stateStore.Write(t.Context(), func(q *store.Queries) error {
+		p, e := q.Project(pid)
+		if e != nil {
+			return e
 		}
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if result.ID == "" {
-		t.Fatal("waiting inbox item not found", pid, url)
-	}
-	return result
+		return q.PutWikiFile(store.WikiFileRow{ProjectID: pid, Path: sourcePage(id), Hash: string(hash), Data: store.WikiFileData{Bytes: int64(len(text)), SourceRevision: p.Data.SourceRevision, SourceID: url}})
+	}))
+	return model.InboxItem{ID: id, ProjectID: pid, SourceURL: url}
+}
+func markAnalysisPending(t *testing.T, f *fixture, pid string) {
+	t.Helper()
+	fixtureCheck(t, f.stateStore.Write(t.Context(), func(q *store.Queries) error {
+		p, e := q.Project(pid)
+		if e != nil {
+			return e
+		}
+		p.Data.SourceRevision++
+		due := time.Now().Add(f.s.Config.GenerateDebounce).UnixMilli()
+		p.NextGenerateAt = &due
+		return q.PutProject(p)
+	}))
+}
+func fixtureSourcePending(t *testing.T, f *fixture, pid, id string) bool {
+	var pending bool
+	fixtureCheck(t, f.stateStore.Read(t.Context(), func(q *store.Queries) error {
+		p, e := q.Project(pid)
+		if e != nil {
+			return e
+		}
+		row, e := q.WikiFile(pid, sourcePage(id))
+		pending = row.Data.SourceRevision > p.Data.AnalyzedRevision
+		return e
+	}))
+	return pending
+}
+func fixtureSourceKey(t *testing.T, f *fixture, pid, id string) blob.Key {
+	var row store.WikiFileRow
+	fixtureCheck(t, f.stateStore.Read(t.Context(), func(q *store.Queries) error { var e error; row, e = q.WikiFile(pid, sourcePage(id)); return e }))
+	return wikiKey(row)
 }

@@ -10,9 +10,11 @@ type UserData struct {
 	Name string `json:"name"`
 }
 type ProjectData struct {
-	Name          string `json:"name"`
-	WikiUpdatedAt *int64 `json:"wiki_updated_at"`
-	WikiLanguage  string `json:"wiki_language"`
+	SourceRevision   int64  `json:"source_revision,omitempty"`
+	AnalyzedRevision int64  `json:"analyzed_revision,omitempty"`
+	Name             string `json:"name"`
+	WikiUpdatedAt    *int64 `json:"wiki_updated_at"`
+	WikiLanguage     string `json:"wiki_language"`
 }
 type InviteData struct {
 	Email *string `json:"email"`
@@ -23,10 +25,16 @@ type OAuthClientData struct {
 	RedirectURIs []string `json:"redirect_uris"`
 }
 type InboxData struct {
+	SessionID string `json:"session_id,omitempty"`
+	Failures  int    `json:"failures,omitempty"`
 	Submitter string `json:"submitter"`
 }
 type WikiFileData struct {
-	Bytes int64 `json:"bytes"`
+	SourceRevision int64  `json:"source_revision,omitempty"`
+	SourceID       string `json:"source_id,omitempty"`
+	Updated        string `json:"updated,omitempty"`
+	Fetched        string `json:"fetched,omitempty"`
+	Bytes          int64  `json:"bytes"`
 }
 type AuditData struct {
 	UserID string `json:"user_id"`
@@ -34,20 +42,23 @@ type AuditData struct {
 	Detail string `json:"detail"`
 }
 type JobData struct {
-	Run              *RunData         `json:"run"`
-	UserID           string           `json:"user_id"`
-	AgentID          *string          `json:"agent_id"`
-	AgentBudgetCents int64            `json:"agent_budget_cents"`
-	Automatic        bool             `json:"automatic"`
-	WikiLanguage     string           `json:"wiki_language,omitempty"`
-	Rewrite          bool             `json:"rewrite,omitempty"`
-	Error            *string          `json:"error"`
-	Revision         *string          `json:"revision"`
-	WikiStatus       *string          `json:"wiki_status"`
-	Unchanged        bool             `json:"unchanged"`
-	Views            []ViewResultData `json:"views"`
-	ViewGeneration   *GenerationData  `json:"view_generation"`
-	ViewTask         *ViewTaskData    `json:"view_task"`
+	Extracted          bool             `json:"extracted,omitempty"`
+	ExtractionFailures int              `json:"extraction_failures,omitempty"`
+	SourceRevision     int64            `json:"source_revision,omitempty"`
+	Run                *RunData         `json:"run"`
+	UserID             string           `json:"user_id"`
+	AgentID            *string          `json:"agent_id"`
+	AgentBudgetCents   int64            `json:"agent_budget_cents"`
+	Automatic          bool             `json:"automatic"`
+	WikiLanguage       string           `json:"wiki_language,omitempty"`
+	Rewrite            bool             `json:"rewrite,omitempty"`
+	Error              *string          `json:"error"`
+	Revision           *string          `json:"revision"`
+	WikiStatus         *string          `json:"wiki_status"`
+	Unchanged          bool             `json:"unchanged"`
+	Views              []ViewResultData `json:"views"`
+	ViewGeneration     *GenerationData  `json:"view_generation"`
+	ViewTask           *ViewTaskData    `json:"view_task"`
 }
 type RunData struct {
 	UsesProviderFiles bool    `json:"uses_provider_files"`
@@ -70,11 +81,13 @@ type ViewResultData struct {
 	Error  *string `json:"error"`
 }
 type GenerationData struct {
-	Remaining int64 `json:"remaining"`
-	Next      int   `json:"next"`
+	Extracting bool  `json:"extracting,omitempty"`
+	Remaining  int64 `json:"remaining"`
+	Next       int   `json:"next"`
 }
 type ViewTaskData struct {
-	ViewID string `json:"view_id"`
+	SessionID string `json:"session_id,omitempty"`
+	ViewID    string `json:"view_id"`
 }
 type ViewData struct {
 	Title          *string `json:"title"`

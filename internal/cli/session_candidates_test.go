@@ -17,7 +17,7 @@ import (
 )
 
 const listHeaderText = "Kioku: No project selected. Prefer the namespace in the user's first message. If it is not listed, run %[2]s -n <namespace> session select. If none is specified, check each description. If exactly one candidate fits, run %[1]s -n <namespace> session select. For a [server: …] line, use %[1]s --server <server> -n <namespace> session select. If you cannot decide, find the namespace with \"general\": true in %[2]s project list and select it with %[2]s -n <namespace> session select. If selection fails, follow the recovery steps in the kioku skill. A [hint: trigger word(s) …] shows words matched in the message or branch name."
-const turnRuleText = "Kioku: %[1]s (Wiki: %[2]s/wiki/, entry: index.md). Search here with grep when investigating. PostToolUse adds sources from eligible tool calls to the queue. A queue entry does not mean the server accepted the source."
+const turnRuleText = "Kioku: %[1]s (Wiki: %[2]s/wiki/, entry: index.md). Search relevant pages here. Stop uploads filtered session text to this project. Run kioku session disable before handling material that must stay local."
 const failedPullText = "The last pull failed. Treat the local copy as outdated and follow the recovery steps in the kioku skill."
 const startHookText = "Kioku: Keep any project already selected in this conversation. If none is selected, the hook matches the first message against trigger words. If exactly one project matches, the hook selects it and provides the Wiki entry. Otherwise, follow the hook's instructions and use the absolute CLI path it provides. If no project can be determined unambiguously, choose the account's General without asking the user.\n"
 
@@ -198,15 +198,8 @@ func TestPromptHookAcceptanceExamples(t *testing.T) {
 			}
 			got := runPromptHook(t, input)
 			if tc.name == "I13_other_server" {
-				defaultSelect := testKiokuCommand(defaultServer) + " -n <namespace> session select"
-				if !strings.Contains(got, "If the user corrects the project, run "+defaultSelect+" for their project.") ||
-					!strings.Contains(got, "If the user\x27s message explicitly names another namespace, reselect it with "+defaultSelect+".") {
-					t.Fatal("correction carries selected server", got)
-				}
-				command := testKiokuCommand("https://other.example")
-				if !strings.Contains(got, command+" -C "+shellQuote(ps[0].Path)+" project list") ||
-					!strings.Contains(got, command+" -n <namespace> session select") {
-					t.Fatal("fallback lost the selected server", got)
+				if !strings.Contains(got, testKiokuCommand(defaultServer)+" session disable") || strings.Contains(got, "session select") {
+					t.Fatal("expected fixed project and local disable instructions", got)
 				}
 			}
 			if tc.blocked {

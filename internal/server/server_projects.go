@@ -88,17 +88,8 @@ func (s *Server) projects(w http.ResponseWriter, r *http.Request, uid string) er
 			}
 		}
 		for _, p := range projects {
-			entry := model.ProjectEntry{Project: p, General: p.ID == store.ValueString(user.GeneralProjectID), Inbox: []model.InboxEntry{}}
-			for _, item := range inbox[p.ID] {
-				entry.Inbox = append(entry.Inbox, model.InboxEntry{SourceURL: item.SourceURL, Remove: item.Remove})
-			}
-			sort.Slice(entry.Inbox, func(i, j int) bool {
-				if entry.Inbox[i].SourceURL == entry.Inbox[j].SourceURL {
-					return !entry.Inbox[i].Remove && entry.Inbox[j].Remove
-				}
-				return entry.Inbox[i].SourceURL < entry.Inbox[j].SourceURL
-			})
-			entry.InboxCount = len(entry.Inbox)
+			entry := model.ProjectEntry{Project: p, General: p.ID == store.ValueString(user.GeneralProjectID)}
+			entry.InboxCount = len(inbox[p.ID])
 			out = append(out, entry)
 		}
 		return nil

@@ -127,7 +127,7 @@ func (s *Server) usage(w http.ResponseWriter, r *http.Request, uid string) error
 		if err != nil {
 			return err
 		}
-		result = map[string]any{"wiki_bytes": size, "inbox_items": count, "pending_jobs": pending, "limits": map[string]any{"wiki_bytes": s.Config.MaxWikiBytes, "inbox_items": maxInboxItems, "pending_jobs": s.Config.MaxQueued}}
+		result = map[string]any{"wiki_bytes": size, "inbox_items": count, "pending_jobs": pending, "limits": map[string]any{"wiki_bytes": s.Config.MaxWikiBytes, "pending_jobs": s.Config.MaxQueued}}
 		return nil
 	})
 	if err != nil {

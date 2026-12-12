@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/mash/kioku/internal/auth"
-	"github.com/mash/kioku/internal/model"
 	"github.com/mash/kioku/internal/store"
 )
 
@@ -35,15 +34,10 @@ func TestWriteAgentAcceptsURLsAndRevocationStopsQueuedWork(t *testing.T) {
 	human := f.login("owner@example.com")
 	p := securityProject(t, f, human)
 	id, token := testAgent(t, f, human, p.ID, "write")
-	for _, u := range []string{"https://docs.google.com/document/d/private/edit", "https://github.com/example/private/blob/main/secret.md", "https://example.com"} {
-		if c := f.request("POST", "/api/projects/"+p.ID+"/put", token, model.PutRequest{File: &model.FileInput{Name: "source.md", Content: testSourceContent(u, "Source body")}}, nil); c != 202 {
-			t.Fatal("provider/URL delegation", c)
-		}
+	if code := postDelta(t, f, token, p.ID, "first", "", "one", "Notion text"); code != 202 {
+		t.Fatal(code)
 	}
 	var job fixtureJob
-	if c := f.request("POST", "/api/projects/"+p.ID+"/put", token, model.PutRequest{File: &model.FileInput{Name: "note.md", Content: testSourceContent(testSourceURL("note.md", "Authorized file"), "Authorized file")}}, &job); c != 202 {
-		t.Fatal(c, job)
-	}
 	job = f.generate(p.ID, token, false)
 	if c := f.request("DELETE", "/api/projects/"+p.ID+"/agents/"+id, human, nil, nil); c != 200 {
 		t.Fatal(c)

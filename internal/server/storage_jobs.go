@@ -57,7 +57,11 @@ func (o *storageOperations) prepareInput(ctx context.Context, id string, file bo
 			return err
 		}
 		input.Language = j.Data.WikiLanguage
-		if j.ParentID != nil {
+		if j.Kind == "extract" {
+			if _, err = checkJobParent(q, j); err != nil {
+				return err
+			}
+		} else if j.ParentID != nil {
 			parent, err := q.Job(*j.ParentID)
 			if err != nil {
 				return err
@@ -87,15 +91,21 @@ func (o *storageOperations) prepareInput(ctx context.Context, id string, file bo
 		if err != nil {
 			return err
 		}
-		if input.Job.ParentID == nil {
-			size, err := wikiBytes(input.Wiki)
-			if err != nil {
-				return err
+		if input.Job.Kind == "extract" {
+			input.Inbox, err = q.RunInbox(input.Project.ID, id)
+			if err == nil && len(input.Inbox) == 0 {
+				return fail(409, "no session input")
 			}
-			input.Inbox, err = q.AvailableInbox(input.Project.ID, size > o.config.MaxWikiBytes)
-			if err != nil {
-				return err
+			return err
+		}
+		if input.Job.ParentID == nil && !input.Job.Data.Extracted {
+			input.Inbox, err = q.AvailableInbox(input.Project.ID, false)
+			for _, item := range input.Inbox {
+				if item.Data.SessionID == "" {
+					return fail(409, "process legacy inbox before cutover")
+				}
 			}
+			return err
 		}
 		return nil
 	}); err != nil {
@@ -108,7 +118,35 @@ func (o *storageOperations) prepareInput(ctx context.Context, id string, file bo
 		}
 		return input.Job, err
 	}
-	if input.Job.ParentID == nil && !input.Job.Data.Rewrite && len(input.Inbox) == 0 {
+	if input.Job.ParentID == nil && len(input.Inbox) > 0 {
+		err = o.db.Write(ctx, func(q *store.Queries) error {
+			if err := check(q); err != nil {
+				return err
+			}
+			j := input.Job
+			for _, item := range input.Inbox {
+				item.RunID = &id
+				if err := q.PutInbox(item); err != nil {
+					return err
+				}
+			}
+			// A manual generation consumes the outstanding schedule too. Later
+			// uploads set their own deadline after this transaction.
+			project := input.Project
+			project.NextGenerateAt = nil
+			if err := q.PutProject(project); err != nil {
+				return err
+			}
+			snapshot := store.ValueString(input.Project.WikiRevision)
+			j.Status = "running"
+			j.GenerationSnapshot = &snapshot
+			j.Data.ViewGeneration = &store.GenerationData{Extracting: true, Remaining: o.jobBudget(j)}
+			input.Job = j
+			return q.PutJob(j)
+		})
+		return input.Job, err
+	}
+	if input.Job.ParentID == nil && !input.Job.Data.Rewrite && input.Project.Data.SourceRevision == input.Project.Data.AnalyzedRevision {
 		err = o.db.Write(ctx, func(q *store.Queries) error {
 			if err := check(q); err != nil {
 				return err
@@ -117,7 +155,9 @@ func (o *storageOperations) prepareInput(ctx context.Context, id string, file bo
 			j.Status = "completed"
 			j.Data.Unchanged = true
 			j.Data.Revision = input.Project.WikiRevision
-			if err := beginSQLViews(q, &j, input.Project, o.jobBudget(j)); err != nil {
+			if j.Data.Automatic {
+				j.Data.WikiStatus = store.NullableString("completed")
+			} else if err := beginSQLViews(q, &j, input.Project, o.jobBudget(j)); err != nil {
 				return err
 			}
 			input.Job = j
@@ -157,19 +197,7 @@ func (o *storageOperations) prepareInput(ctx context.Context, id string, file bo
 		if j.Data.WikiStatus != nil {
 			j.Data.WikiStatus = store.NullableString("running")
 		}
-		for _, item := range selected.Inbox {
-			current, err := q.Inbox(item.ID)
-			if err != nil {
-				return err
-			}
-			if current.ProjectID != j.ProjectID || current.RunID != nil || current.SourceURL != item.SourceURL {
-				return fail(409, "generation input changed")
-			}
-			current.RunID = &j.ID
-			if err = q.PutInbox(current); err != nil {
-				return err
-			}
-		}
+		j.Data.SourceRevision = selected.Project.Data.SourceRevision
 		input.Job = j
 		return q.PutJob(j)
 	})
@@ -341,9 +369,7 @@ func (o *storageOperations) failJob(ctx context.Context, id, reason string, stat
 		if j.Data.WikiStatus != nil {
 			j.Data.WikiStatus = store.NullableString("failed")
 		}
-		if err = q.ReleaseInbox(j.ProjectID, j.ID); err != nil {
-			return err
-		}
+
 		return q.PutJob(j)
 	})
 	return outputWins, err

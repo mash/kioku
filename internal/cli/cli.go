@@ -55,13 +55,6 @@ func Run(ctx context.Context, args []string, out, errOut io.Writer) error {
 	if len(args) == 1 && args[0] == "version" {
 		return json.NewEncoder(out).Encode(buildinfo.Info())
 	}
-	if slices.Equal(args, []string{"hook", "tool-guard"}) {
-		return hookToolGuard(os.Stdin, out)
-	}
-	if slices.Equal(args, []string{"hook", "tool"}) {
-		hookTool(ctx, os.Stdin)
-		return nil
-	}
 	authDir, err := defaultAuthDir()
 	if err != nil {
 		return err
@@ -83,9 +76,6 @@ func Run(ctx context.Context, args []string, out, errOut io.Writer) error {
 	if commands[0] == "view" && (len(commands) == 1 ||
 		len(commands) == 2 && slices.Contains([]string{"help", "--help", "-h"}, commands[1])) {
 		return printHelp(out, viewHelp)
-	}
-	if len(commands) >= 2 && commands[0] == "capture" && commands[1] == "fetch" {
-		return fetchCommand(ctx, commands[2:], out)
 	}
 	if commands[0] == "session" && (len(commands) < 2 || commands[1] != "select") {
 		return runSession(commands[1:], out, errOut)
@@ -187,7 +177,7 @@ func Run(ctx context.Context, args []string, out, errOut io.Writer) error {
 		}
 	}
 	switch {
-	case commands[0] == "put", commands[0] == "status", commands[0] == "capture", commands[0] == "delete":
+	case commands[0] == "status":
 		// These commands also have local-only paths. Select credentials only when sending.
 	case setLanguage, commands[0] == "session", commands[0] == "login", len(commands) >= 2 && commands[0] == "agent" && commands[1] == "login":
 		// These commands handle credential selection themselves.
@@ -264,12 +254,6 @@ func (a *App) dispatch(args []string) error {
 		return a.organization(args[1:])
 	case "project":
 		return a.project(args[1:])
-	case "delete":
-		return a.deleteSources(args[1:])
-	case "capture":
-		return a.capture(args[1:], time.Now().UTC())
-	case "put":
-		return a.put(args[1:])
 	case "view":
 		return a.view(args[1:])
 	case "generate":

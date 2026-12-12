@@ -59,8 +59,8 @@ func TestRewriteChecksFinalSystemPromptLengthBeforeStartingRunner(t *testing.T) 
 			if len(runs) != 0 || got.Status != "failed" || got.WikiStatus != "failed" || got.Error != "system prompt exceeds the character limit" || len(got.Views) != 0 {
 				t.Fatalf("over limit: status=%s, Wiki status=%s, starts=%d, reason=%q, views=%v", got.Status, got.WikiStatus, len(runs), got.Error, got.Views)
 			}
-			if got := fixtureInboxGet(t, f, item.ID); got.ID != item.ID || got.RunID != "" {
-				t.Fatalf("failed job did not release the inbox item: %+v", got)
+			if !fixtureSourcePending(t, f, p.ID, item.ID) {
+				t.Fatal("lost unanalysed source")
 			}
 		})
 	}
@@ -216,9 +216,9 @@ func TestMissingInboxBodyFailsBeforeStartingRun(t *testing.T) {
 	t.Parallel()
 	f, token, p, ma := managedFixture(t)
 	item := putFile(t, f, token, p.ID, "source.md", "Evidence")
-	body, err := f.s.Blobs.Get(t.Context(), fixtureInboxKey(item))
+	body, err := f.s.Blobs.Get(t.Context(), fixtureSourceKey(t, f, p.ID, item.ID))
 	fixtureCheck(t, err)
-	fixtureCheck(t, f.s.Blobs.Delete(t.Context(), fixtureInboxKey(item)))
+	fixtureCheck(t, f.s.Blobs.Delete(t.Context(), fixtureSourceKey(t, f, p.ID, item.ID)))
 	parent := managedJob(t, f, token, p.ID, false)
 	fixtureCheck(t, f.s.startAgentJob(t.Context(), fixtureRow(parent)))
 	parent = storedJob(t, f, parent.ID)
@@ -240,9 +240,9 @@ func TestMissingInboxBodyFailsBeforeStartingRun(t *testing.T) {
 			t.Fatal("provider started before input ready")
 		}
 	}
-	fixtureCheck(t, f.s.Blobs.Put(t.Context(), fixtureInboxKey(item), body))
+	fixtureCheck(t, f.s.Blobs.Put(t.Context(), fixtureSourceKey(t, f, p.ID, item.ID), body))
 	retry := startManaged(t, f, token, p.ID, false)
-	if retry.Run == nil || len(retry.Run.InboxIDs) != 1 || retry.Run.InboxIDs[0] != item.ID {
+	if retry.Run == nil || !fixtureSourcePending(t, f, p.ID, item.ID) {
 		t.Fatal(retry)
 	}
 	sendOutput(t, f, ma, retry, "Retried Wiki")

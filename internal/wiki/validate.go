@@ -3,10 +3,7 @@ package wiki
 import (
 	"fmt"
 	"regexp"
-	"sort"
-	"strings"
 
-	"github.com/mash/kioku/internal/model"
 	"github.com/mash/kioku/internal/source"
 )
 
@@ -30,64 +27,4 @@ func SourceURL(body string) (string, error) {
 		return "", err
 	}
 	return source.FrontmatterSourceURL(metadata)
-}
-
-// ValidateSources checks source identities and existing filenames, not bodies or log entries.
-func ValidateSources(pages, previous map[string]string, items []model.InboxItem) []string {
-	var problems []string
-	previousNames := map[string]string{}
-	for _, name := range sortedSourceNames(previous) {
-		if u, err := SourceURL(previous[name]); err == nil {
-			previousNames[u] = name
-		}
-	}
-	urls := map[string]string{}
-	for _, name := range sortedSourceNames(pages) {
-		u, err := SourceURL(pages[name])
-		if err != nil {
-			problems = append(problems, "(a) "+name+": "+err.Error())
-			continue
-		}
-		if strings.HasPrefix(u, source.LocalSource) && !source.IsLocalKey(u) {
-			problems = append(problems, "(a) "+name+": invalid local source key")
-		}
-		if old := previousNames[u]; old != "" && old != name {
-			problems = append(problems, "(a) "+name+": keep existing filename "+old)
-		}
-		if prior, ok := urls[u]; ok {
-			problems = append(problems, "(b) "+name+": duplicate source_url with "+prior)
-		} else {
-			urls[u] = name
-		}
-	}
-	removed := map[string]bool{}
-	for _, item := range items {
-		if item.Remove {
-			removed[item.SourceURL] = true
-			if urls[item.SourceURL] != "" {
-				problems = append(problems, "(c) removed source remains: "+item.SourceURL)
-			}
-		}
-		if !item.Remove && urls[item.SourceURL] == "" {
-			problems = append(problems, "(e) submitted source missing: "+item.SourceURL)
-		}
-	}
-	for u := range previousNames {
-		if !removed[u] && urls[u] == "" {
-			problems = append(problems, "(d) previous source missing: "+u)
-		}
-	}
-	sort.Strings(problems)
-	return problems
-}
-
-func sortedSourceNames(pages map[string]string) []string {
-	names := make([]string, 0, len(pages))
-	for name := range pages {
-		if strings.HasPrefix(name, "wiki/source-") {
-			names = append(names, name)
-		}
-	}
-	sort.Strings(names)
-	return names
 }

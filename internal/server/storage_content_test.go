@@ -53,7 +53,7 @@ func TestInputPutBeforeRunCommit(t *testing.T) {
 	t.Parallel()
 	o, objects := storageFixture(t)
 	sqlWrite(t, o.db, func(q *store.Queries) error {
-		if err := q.PutJob(store.JobRow{ID: "j", ProjectID: "p", Status: "queued", Kind: "generate", Data: store.JobData{UserID: "u"}}); err != nil {
+		if err := q.PutJob(store.JobRow{ID: "j", ProjectID: "p", Status: "queued", Kind: "generate", Data: store.JobData{Extracted: true, Rewrite: true, UserID: "u"}}); err != nil {
 			return err
 		}
 		return q.PutInbox(store.InboxRow{ID: "i", ProjectID: "p", SourceURL: "https://example.com/a", Data: store.InboxData{Submitter: "u"}})
@@ -84,7 +84,7 @@ func TestInputPutBeforeRunCommit(t *testing.T) {
 	}
 	if err = o.db.Read(t.Context(), func(q *store.Queries) error {
 		i, err := q.Inbox("i")
-		if err == nil && (i.RunID == nil || *i.RunID != "j") {
+		if err == nil && i.RunID != nil {
 			t.Fatal("assignment not atomic")
 		}
 		return err
@@ -124,7 +124,7 @@ func TestInputPreparationTimeoutBecomesTerminal(t *testing.T) {
 		t.Run(stage, func(t *testing.T) {
 			o, objects := storageFixture(t)
 			sqlWrite(t, o.db, func(q *store.Queries) error {
-				if err := q.PutJob(store.JobRow{ID: "j", ProjectID: "p", Status: "queued", Kind: "generate", Data: store.JobData{UserID: "u", WikiStatus: store.NullableString("pending")}}); err != nil {
+				if err := q.PutJob(store.JobRow{ID: "j", ProjectID: "p", Status: "queued", Kind: "generate", Data: store.JobData{Extracted: true, Rewrite: true, UserID: "u", WikiStatus: store.NullableString("pending")}}); err != nil {
 					return err
 				}
 				return q.PutInbox(store.InboxRow{ID: "i", ProjectID: "p", SourceURL: "https://example.com/a", Data: store.InboxData{Submitter: "u"}})
@@ -172,7 +172,7 @@ func TestInputPreparationCancellationKeepsJobQueued(t *testing.T) {
 	t.Parallel()
 	o, _ := storageFixture(t)
 	sqlWrite(t, o.db, func(q *store.Queries) error {
-		if err := q.PutJob(store.JobRow{ID: "j", ProjectID: "p", Status: "queued", Kind: "generate", Data: store.JobData{UserID: "u"}}); err != nil {
+		if err := q.PutJob(store.JobRow{ID: "j", ProjectID: "p", Status: "queued", Kind: "generate", Data: store.JobData{Extracted: true, Rewrite: true, UserID: "u"}}); err != nil {
 			return err
 		}
 		return q.PutInbox(store.InboxRow{ID: "i", ProjectID: "p", SourceURL: "https://example.com/a", Data: store.InboxData{Submitter: "u"}})
@@ -200,4 +200,14 @@ func readFixtureWikiFile(ctx context.Context, o *storageOperations, path string)
 	}
 	defer unlock()
 	return s.wikiFile(ctx, rev, path)
+}
+
+func (o *storageOperations) putInbox(ctx context.Context, item store.InboxRow, raw []byte) error {
+	unlock, err := o.lock(ctx, item.ProjectID)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	item.Data.SessionID = item.ID
+	return o.saveDelta(ctx, item, raw, "last", mutationHook{}, func(*store.Queries) error { return nil })
 }

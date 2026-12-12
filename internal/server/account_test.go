@@ -147,8 +147,7 @@ func TestOwnershipHandoffAndAccountDeletionPreserveTeamData(t *testing.T) {
 		fixtureProjectsPut(t, st, v.ID, v)
 		return nil
 	})
-	var job fixtureJob
-	if c := f.request("POST", "/api/projects/"+p.ID+"/put", human, model.PutRequest{File: &model.FileInput{Name: "facts.md", Content: testSourceContent(testSourceURL("facts.md", "Retained team evidence"), "Retained team evidence")}}, &job); c != 202 {
+	if c := postDelta(t, f, human, p.ID, "team", "", "one", "Retained team evidence"); c != 202 {
 		t.Fatal(c)
 	}
 	if c := f.request("POST", "/api/projects/"+p.ID+"/owner", human, map[string]string{"target": target}, nil); c != 200 {

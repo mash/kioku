@@ -30,12 +30,12 @@ func (q *Queries) ProjectInbox(project string) ([]InboxRow, error) {
 }
 func (q *Queries) AvailableInbox(project string, removeOnly bool) ([]InboxRow, error) {
 	if removeOnly {
-		return q.listInbox("WHERE project_id=? AND run_id IS NULL AND remove=1 ORDER BY created,id", project)
+		return q.listInbox("WHERE project_id=? AND run_id IS NULL AND remove=1 ORDER BY created,CASE WHEN json_extract(data,'$.session_id') IS NULL THEN id END,rowid", project)
 	}
-	return q.listInbox("WHERE project_id=? AND run_id IS NULL ORDER BY created,id", project)
+	return q.listInbox("WHERE project_id=? AND run_id IS NULL ORDER BY created,CASE WHEN json_extract(data,'$.session_id') IS NULL THEN id END,rowid", project)
 }
 func (q *Queries) RunInbox(project, run string) ([]InboxRow, error) {
-	return q.listInbox("WHERE project_id=? AND run_id=? ORDER BY created,id", project, run)
+	return q.listInbox("WHERE project_id=? AND run_id=? ORDER BY created,CASE WHEN json_extract(data,'$.session_id') IS NULL THEN id END,rowid", project, run)
 }
 func (q *Queries) ProjectWiki(project string) ([]WikiFileRow, error) {
 	return q.listWikiFile("WHERE project_id=? ORDER BY path", project)
@@ -69,7 +69,7 @@ func (q *Queries) ClearProjectContent(project string) error {
 	return nil
 }
 func (q *Queries) DeleteProjectRows(project string) error {
-	for _, table := range []string{"project_members", "inbox", "wiki_files", "views", "jobs", "audit", "invites"} {
+	for _, table := range []string{"project_members", "transcript_cursors", "inbox", "wiki_files", "views", "jobs", "audit", "invites"} {
 		if _, err := q.exec("DELETE FROM "+table+" WHERE project_id=?", project); err != nil {
 			return err
 		}
@@ -127,4 +127,17 @@ func (q *Queries) InboxForProjects(ids []string) ([]InboxRow, error) {
 		return nil, err
 	}
 	return q.listInbox("WHERE project_id IN (SELECT value FROM json_each(?)) ORDER BY created,id", raw)
+}
+
+func (q *Queries) TranscriptCursor(id string) (project, user, last string, err error) {
+	err = q.row("SELECT project_id,user_id,last_message FROM transcript_cursors WHERE id=?", id).Scan(&project, &user, &last)
+	return
+}
+func (q *Queries) SaveTranscriptCursor(id, project, user, last string) error {
+	_, err := q.exec("INSERT INTO transcript_cursors VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET last_message=excluded.last_message", id, project, user, last)
+	return err
+}
+
+func (q *Queries) CutoverProjects() ([]ProjectRow, error) {
+	return q.listProject("ORDER BY id")
 }

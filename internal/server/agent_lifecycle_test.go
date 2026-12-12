@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"strings"
 	"testing"
 	"time"
 
@@ -17,7 +16,6 @@ import (
 	"github.com/mash/kioku/internal/runner/claudemanaged/fake"
 	"github.com/mash/kioku/internal/runners"
 	"github.com/mash/kioku/internal/store"
-	"github.com/mash/kioku/internal/wiki"
 )
 
 func managedFixture(t *testing.T) (*fixture, string, fixtureProject, *fake.Server) {
@@ -33,20 +31,7 @@ func managedFixture(t *testing.T) (*fixture, string, fixtureProject, *fake.Serve
 func managedJob(t *testing.T, f *fixture, token, pid string, ensureItem bool) fixtureJob {
 	t.Helper()
 	if ensureItem {
-		waiting := false
-		fixtureCheck(t, f.stateStore.Read(context.Background(), func(st *store.Queries) error {
-			for _, item := range fixtureInboxList(t, st, pid) {
-				if item.ProjectID == pid && item.RunID == "" {
-					waiting = true
-				}
-			}
-			return nil
-		}))
-		if !waiting {
-			if c := f.request("POST", "/api/projects/"+pid+"/put", token, model.PutRequest{Remove: true, SourceURL: "https://example.com/fixture"}, nil); c != 202 {
-				t.Fatal(c)
-			}
-		}
+		markAnalysisPending(t, f, pid)
 	}
 	var job fixtureJob
 	if c := f.request("POST", "/api/projects/"+pid+"/generate", token, nil, &job); c != 202 {
@@ -112,43 +97,7 @@ func readInput(t *testing.T, data []byte) map[string]string {
 }
 func sendOutput(t *testing.T, f *fixture, ma *fake.Server, j fixtureJob, title string) {
 	t.Helper()
-	pages := map[string]string{"wiki/index.md": "# " + title + "\n\n[Notes](notes.md)", "wiki/notes.md": "# Notes\n"}
-	previous, items, err := f.s.outputContext(t.Context(), fixtureRow(j))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for name, body := range previous {
-		if strings.HasPrefix(name, "wiki/source-") {
-			pages[name] = body
-		}
-	}
-	for _, item := range items {
-		name := "wiki/source-" + strings.ToLower(item.ID) + ".md"
-		// IDs may contain underscores; filenames use the output alphabet.
-		name = strings.ReplaceAll(name, "_", "-")
-		for old, body := range pages {
-			if u, err := wiki.SourceURL(body); err == nil && u == item.SourceURL {
-				name = old
-			}
-		}
-		if item.Remove {
-			delete(pages, name)
-			continue
-		}
-		if !item.Remove {
-			body, err := f.s.Blobs.Get(t.Context(), fixtureInboxKey(item))
-			if err != nil {
-				t.Fatal(err)
-			}
-			pages[name] = "---\nsource_url: " + item.SourceURL + "\n---\n" + string(body)
-		}
-	}
-	for name := range pages {
-		if strings.HasPrefix(name, "wiki/source-") {
-			pages["wiki/notes.md"] += "[Source](" + strings.TrimPrefix(name, "wiki/") + ")\n"
-		}
-	}
-	pages["wiki/log.md"] = "# Log\n" + j.ID + "\n"
+	pages := map[string]string{"wiki/index.md": "# " + title + "\n\n[Notes](analysis-notes.md)", "wiki/analysis-notes.md": "# Notes\n", "wiki/log.md": "# Log\n" + j.ID + "\n", "wiki/overview.md": "# Overview"}
 	ma.SetOutput(j.Run.Ref.ID, outputArchive(t, pages))
 }
 func reconcileManaged(t *testing.T, f *fixture, j fixtureJob) fixtureJob {

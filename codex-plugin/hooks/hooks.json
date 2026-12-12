@@ -1,12 +1,27 @@
 {
   "hooks": {
-    "SessionStart": [{
-      "matcher": "^(startup|resume|clear|compact|fork)$",
-      "hooks": [{
-        "type": "command",
-        "command": "sh \"${PLUGIN_ROOT}/hooks/session-start.sh\"",
-        "timeout": 5
-      }]
-    }]
+    "SessionStart": [
+      {
+        "matcher": "^(startup|resume|clear|compact|fork)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${PLUGIN_ROOT}/hooks/session-start.sh\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${PLUGIN_ROOT}/bin/kioku\" session hook --event Stop --prompts \"${PLUGIN_ROOT}/prompts\"",
+            "timeout": 12
+          }
+        ]
+      }
+    ]
   }
 }

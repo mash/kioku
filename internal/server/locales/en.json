@@ -1,4 +1,7 @@
 {
+  "wiki.analysis_pending": "Sources have been published. Analysis is pending.",
+  "jobs.extracting": "Extracting",
+  "jobs.extraction_failures": "Extraction failures",
   "cli.expired": "CLI login expired; run kioku login again",
   "cli.expired_title": "CLI login expired",
   "consent.allow": "Allow",
@@ -9,7 +12,7 @@
   "consent.heading": "Authorize Kioku connector",
   "consent.no_match": "No projects match.",
   "consent.none": "You have no projects to share. Create or join a Kioku project, then connect again.",
-  "consent.permissions": "Only allow this destination if you trust it to read and search the wikis, add sources, and issue kioku CLI login codes for the projects you select.",
+  "consent.permissions": "Only allow this destination if you trust it to read and search the wikis and issue Kioku CLI login codes for the projects you select. By default these codes grant write access, including uploads of conversation text and tool inputs and results.",
   "consent.search": "Search projects",
   "consent.select_all": "Select all",
   "consent.select_one": "Select at least one project",

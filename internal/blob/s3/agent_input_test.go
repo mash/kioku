@@ -28,3 +28,16 @@ func TestAgentInputObjectReadLimit(t *testing.T) {
 		}
 	}
 }
+
+func TestSessionObjectReadLimits(t *testing.T) {
+	hash := strings.Repeat("a", 64)
+	for name, want := range map[string]int64{
+		"inbox/event.json": 256 << 20, "inbox/event.md": MaxObject,
+		"wiki/" + hash + ".md": 128 << 20, "wiki/metadata.json": MaxObject,
+		"jobs/j/output-" + hash + ".tar.gz": 128 << 20, "jobs/j/metadata.json": MaxObject,
+	} {
+		if got := objectReadLimit(Key("projects/p/.kioku/" + name)); got != want {
+			t.Errorf("%s: got %d want %d", name, got, want)
+		}
+	}
+}

@@ -7,10 +7,13 @@ import (
 	"io"
 	"strings"
 
+	"regexp"
+
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awss3 "github.com/aws/aws-sdk-go-v2/service/s3"
 	smithyhttp "github.com/aws/smithy-go/transport/http"
 	"github.com/mash/kioku/internal/blob"
+	"github.com/mash/kioku/internal/transcript"
 )
 
 const MaxObject = 16 << 20
@@ -92,11 +95,24 @@ func storageError(err error) error {
 	return err
 }
 
-// Job input contains all sources. Allow gzip overhead above its 256 MiB tar
-// limit without broadening the limit on source, metadata or output objects.
+// Apply the same bounds on read as on intake and publication. Keep the
+// smaller default for metadata and unknown object types.
+var wikiObject = regexp.MustCompile(`^[0-9a-f]{64}\.md$`)
+var outputObject = regexp.MustCompile(`^output-[0-9a-f]{64}\.tar\.gz$`)
+
 func objectReadLimit(key Key) int64 {
 	p := strings.Split(string(key), "/")
-	if len(p) == 6 && p[0] == "projects" && p[2] == ".kioku" && p[3] == "jobs" && p[5] == "input.tar.gz" {
+	if len(p) < 5 || p[0] != "projects" || p[2] != ".kioku" {
+		return MaxObject
+	}
+	switch {
+	case len(p) == 5 && p[3] == "inbox" && strings.HasSuffix(p[4], ".json"):
+		return transcript.MaxExpanded
+	case len(p) == 5 && p[3] == "wiki" && wikiObject.MatchString(p[4]):
+		return 128 << 20
+	case len(p) == 6 && p[3] == "jobs" && outputObject.MatchString(p[5]):
+		return 128 << 20
+	case len(p) == 6 && p[3] == "jobs" && p[5] == "input.tar.gz":
 		return 257 << 20
 	}
 	return MaxObject

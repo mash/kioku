@@ -2,7 +2,7 @@
 
 In local mode, use the confirmed `SERVER` (server) and `NAMESPACE` (project name in organization/project form).
 The CLI chooses the storage path. Follow the `-C` procedure in [selection.md](selection.md) only if the user explicitly specifies a storage path.
-Check whether Kioku's `cli_login_code` is available.
+Check whether Kioku's `cli_login_code` is available. In Claude Code Cloud, search deferred tools with `+kioku`. If the plugin MCP server is unauthenticated, check the connected Claude.ai Kioku connector for the same server before asking the user to sign in.
 Choose the namespace according to [selection.md](selection.md). Only on the first attempt, if there is no human login and the target is unclear, find the account's General namespace in the `"general": true` entry from `projects_list`.
 In this document, `kioku` refers to the CLI path defined in [SKILL.md](../SKILL.md).
 Start commands with that path, without a variable assignment prefix.

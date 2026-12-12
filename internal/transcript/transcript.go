@@ -79,11 +79,28 @@ type record struct {
 		Session string `json:"sessionId"`
 		Message string `json:"messageUuid"`
 	} `json:"forkedFrom"`
-	Result struct {
+	Result completedAgentID `json:"toolUseResult"`
+}
+
+// Claude tools return different shapes of metadata, including arrays for MCP.
+// Only a completed child reference matters here. Tool text comes from message.content.
+type completedAgentID string
+
+func (id *completedAgentID) UnmarshalJSON(data []byte) error {
+	*id = ""
+	if len(data) == 0 || data[0] != '{' {
+		return nil
+	}
+	var child struct {
 		Agent  string `json:"agentId"`
 		Status string `json:"status"`
-	} `json:"toolUseResult"`
+	}
+	if json.Unmarshal(data, &child) == nil && child.Status == "completed" {
+		*id = completedAgentID(child.Agent)
+	}
+	return nil
 }
+
 type block struct {
 	Type, Role, Name, ID, Text        string
 	Call                              string `json:"call_id"`
@@ -352,7 +369,7 @@ func (f File) Read(ctx context.Context) (Delta, error) {
 		}
 		d.Last = r.id()
 		d.Events = append(d.Events, events...)
-		if a := r.Result.Agent; idPattern.MatchString(a) && !children[a] && r.Result.Status == "completed" {
+		if a := string(r.Result); idPattern.MatchString(a) && !children[a] {
 			children[a] = true
 			f.addChild(ctx, &d, a)
 		}

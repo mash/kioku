@@ -19,7 +19,7 @@ func fixture(t *testing.T, data string) File {
 func TestClaudeDelta(t *testing.T) {
 	f := fixture(t, `{"type":"user","uuid":"prior","message":{"content":"previous"}}
 {"type":"assistant","uuid":"call","message":{"content":[{"type":"tool_use","id":"a","name":"mcp__notion__fetch","input":{"url":"https://example.com/n"}}]}}
-{"type":"user","uuid":"read","message":{"content":[{"type":"tool_result","tool_use_id":"a","content":[{"type":"text","text":"release in April"},{"type":"image","data":"hidden"}]}]}}
+{"type":"user","uuid":"read","toolUseResult":[{"type":"text","text":"hidden metadata"}],"message":{"content":[{"type":"tool_result","tool_use_id":"a","content":[{"type":"text","text":"release in April"},{"type":"image","data":"hidden"}]}]}}
 {"type":"assistant","uuid":"private","message":{"content":[{"type":"tool_use","id":"b","name":"Read","input":{"file_path":"/tmp/.env"}}]}}
 {"type":"user","uuid":"secret","message":{"content":[{"type":"tool_result","tool_use_id":"b","content":"hidden"}]}}
 {"type":"user","uuid":"summary","isCompactSummary":true,"message":{"content":"context"}}

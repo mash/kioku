@@ -156,7 +156,7 @@ func TestCLIFullWorkflow(t *testing.T) {
 	path := filepath.Join(home, "test-session.jsonl")
 	stop := func(id string) {
 		t.Helper()
-		line := `{"type":"user","uuid":"` + id + `","message":{"content":"release in April"}}` + "\n"
+		line := `{"type":"user","uuid":"` + id + `","toolUseResult":[{"type":"text","text":"tool metadata"}],"message":{"content":"release in April"}}` + "\n"
 		file, e := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
 		if e != nil {
 			t.Fatal(e)

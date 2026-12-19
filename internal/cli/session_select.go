@@ -93,7 +93,14 @@ func (a *App) sessionSelect(args []string, now time.Time) error {
 	info, err := os.Stat(filepath.Join(a.Dir, "wiki"))
 	localCopy := err == nil && info.IsDir()
 	pullErr := a.selectCredential(false)
+	var choice *accountError
+	if errors.As(pullErr, &choice) {
+		return pullErr
+	}
 	if pullErr == nil {
+		if err := a.checkSessionAccount(); err != nil {
+			return err
+		}
 		_, pullErr = a.syncProject()
 	}
 	ns := a.Config.Namespace
@@ -113,7 +120,7 @@ func (a *App) sessionSelect(args []string, now time.Time) error {
 	}
 	if sid := currentSessionID(); sid != "" {
 		err := updateSession(sid, now, func(*sessionState) (*sessionState, bool) {
-			return &sessionState{Server: a.Config.Server, Namespace: ns, Mode: "local", Path: a.Dir, LastPullAt: now, LastPullResult: result}, true
+			return &sessionState{AccountID: a.accountID, Server: a.Config.Server, Namespace: ns, Mode: "local", Path: a.Dir, LastPullAt: now, LastPullResult: result}, true
 		})
 		if err != nil {
 			_, _ = fmt.Fprintf(a.Err, "warning: could not update session state: %v\n", err)

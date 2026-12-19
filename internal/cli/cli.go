@@ -18,6 +18,10 @@ import (
 )
 
 type App struct {
+	accountName      string
+	accountID        string
+	accounts         []humanLogin
+	creating         bool
 	backgroundPull   bool
 	AuthDir          string
 	Dir              string
@@ -61,6 +65,7 @@ func Run(ctx context.Context, args []string, out, errOut io.Writer) error {
 	}
 	global := newFlagSet("kioku", errOut)
 	dir := global.String("C", ".", "working directory (before command)")
+	account := global.String("account", "", "human account email or id (before command)")
 	project := global.String("n", "", "project namespace ORG/PROJECT (before command)")
 	server := global.String("server", os.Getenv("KIOKU_SERVER"), "server origin (before command)")
 	if err = global.Parse(args); err != nil {
@@ -85,16 +90,22 @@ func Run(ctx context.Context, args []string, out, errOut io.Writer) error {
 	}
 	a := &App{
 		AuthDir:        authDir,
+		accountName:    *account,
+		creating:       len(commands) >= 2 && commands[0] == "project" && commands[1] == "create",
 		backgroundPull: os.Getenv("KIOKU_SESSION_PULL") == "background",
 		Client:         &http.Client{Timeout: 2 * time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 		Out:            out, Err: errOut, ctx: ctx,
 	}
-	var projectSet, dirSet, serverSet bool
+	var projectSet, dirSet, serverSet, accountSet bool
 	global.Visit(func(f *flag.Flag) {
+		accountSet = accountSet || f.Name == "account"
 		projectSet = projectSet || f.Name == "n"
 		dirSet = dirSet || f.Name == "C"
 		serverSet = serverSet || f.Name == "server"
 	})
+	if accountSet && (*account == "" || commands[0] == "login" || commands[0] == "agent" && len(commands) > 1 && commands[1] == "login") {
+		return errors.New("use --account EMAIL_OR_ID to select an existing login, not to log in")
+	}
 	setLanguage := len(commands) >= 2 && commands[0] == "project" && commands[1] == "set"
 	var origin string
 	if projectSet {
@@ -177,7 +188,7 @@ func Run(ctx context.Context, args []string, out, errOut io.Writer) error {
 		}
 	}
 	switch {
-	case commands[0] == "status":
+	case commands[0] == "status", commands[0] == "version", len(commands) > 1 && commands[0] == "project" && commands[1] == "triggers":
 		// These commands also have local-only paths. Select credentials only when sending.
 	case setLanguage, commands[0] == "session", commands[0] == "login", len(commands) >= 2 && commands[0] == "agent" && commands[1] == "login":
 		// These commands handle credential selection themselves.
@@ -190,7 +201,7 @@ func Run(ctx context.Context, args []string, out, errOut io.Writer) error {
 			}
 			defer unlock()
 		}
-		if err := a.selectCredential(commands[0] == "logout"); err != nil {
+		if err := a.selectCommandAccount(commands); err != nil {
 			if commands[0] == "pull" {
 				a.recordSessionPull(err)
 			}
@@ -210,25 +221,6 @@ func resolveServer(flag string) (string, error) {
 		flag = defaultServer
 	}
 	return normalizeOrigin(flag)
-}
-
-// selectCredential prefers the human credential. Only without one does a bound
-// directory select its agent credential.
-func (a *App) selectCredential(allowExpiredAgent bool) error {
-	if err := a.loadCredentials(); err != nil {
-		return err
-	}
-	if a.Config.Token != "" {
-		a.kind = credentialHuman
-		return nil
-	}
-	if err := a.loadAgentCredentials(allowExpiredAgent); err != nil {
-		return err
-	}
-	if a.AgentToken != "" {
-		a.kind = credentialAgent
-	}
-	return nil
 }
 
 func (a *App) dispatch(args []string) error {

@@ -67,11 +67,11 @@ func (a *App) agentLogin(args []string) error {
 	}
 	// A human credential wins over any agent credential, so refuse before the
 	// code exchange and leave the code unused.
-	human := *a
-	if err := human.loadCredentials(); err != nil {
+	accounts, err := a.humanLogins()
+	if err != nil {
 		return err
 	}
-	if human.Config.Token != "" {
+	if len(accounts) != 0 {
 		return errors.New("a human login exists; run kioku logout first to use connector login")
 	}
 	name, err := os.Hostname()

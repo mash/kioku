@@ -56,6 +56,14 @@ To accept an invitation, use `kioku project join --description "$DESCRIPTION" IN
 Join binds the current working directory. Tell the user that path before running it.
 Do not pass `-n` to join.
 
+## Choose an account
+
+Use the CLI's default selection for a named project. A successful binding records the Kioku account ID in projects.json. An existing binding stays with that account, including after logout. If no account is bound and several are signed in, the CLI checks project membership. It selects a unique match.
+
+If more than one account matches the project or more than one General appears, ask the user which account to use. Show the candidate addresses and include IDs for duplicate addresses. Never infer the account from the order or domain. After confirmation, add `--account EMAIL_OR_ID` before the command to both `whoami` and `session select` or `pull`. For example, use `kioku --account user@example.com -n "$NAMESPACE" session select`. Do not edit the registry. Start a new session to change an existing session's account.
+
+To add a login, have the human run `kioku login` again. This keeps other logins. With multiple logins, `whoami`, `project list` and `org list` without `-n` or `--account` return arrays with account_id and email. If a saved login is missing, expired or denied, report it and wait for the user. Do not retry with a different account or switch to connector login.
+
 ## Authenticate before retrieval
 
 Run `kioku -n "$NAMESPACE" whoami`.
@@ -63,7 +71,7 @@ The CLI prepares the storage path and checks that the existing binding matches t
 If the binding does not match, stop and confirm the intended storage path with the user.
 If a server call fails with a connection or DNS error before mode selection is complete, return to mode selection in [SKILL.md](../SKILL.md). After mode selection, report the failure.
 For membership permission errors, follow “If retrieval fails.”
-If human credentials exist, the CLI uses them for all commands. Otherwise, it uses agent credentials in the bound directory.
+The CLI prefers the selected human login. Otherwise, it uses agent credentials in the bound directory.
 Use the `whoami` response to choose an authentication method in this order.
 
 1. If `whoami` succeeds with a human identity, use those credentials even if `cli_login_code` is available.
@@ -72,7 +80,7 @@ Use the `whoami` response to choose an authentication method in this order.
 4. If there is no valid credential and this is a local terminal, ask the human to log in with `!` and wait. Fill in the CLI path, NAMESPACE, and SERVER, and quote only values that require quoting. For example, `! /abs/path/to/kioku -n acme/platform login`. A browser is required for `kioku login`, so Claude must not run it. Do not ask the user to copy credential files. If the prompt does not support `!`, use connector login in [connector.md](connector.md). After human login, follow “Retrieve all projects after human login.”
 
 - If the user asks for connector login while a human login exists, explain that logout ends the human session. Run `kioku -n "$NAMESPACE" logout` only with their consent, then start the authentication sequence again.
-- If `agent login` fails with `a human login exists` and `whoami` returns an authentication error, the human credential is invalid. Run `kioku -n "$NAMESPACE" logout` once and start the authentication sequence again.
+- If `agent login` fails with `a human login exists` and `whoami` returns an authentication error, other human logins may still be valid. Get consent before logging out a specific account. Connector login requires that no human logins remain for that server.
 - If the agent credential expired, the CLI returns an error containing `run kioku agent login` without calling the server. Get a new code and repeat `agent login`. No logout is needed.
 
 ## Retrieve the Wiki

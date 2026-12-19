@@ -29,6 +29,7 @@ const (
 
 // Only CLI project operations write selection and pull results.
 type sessionState struct {
+	AccountID      string            `json:"account_id,omitempty"`
 	Disabled       bool              `json:"disabled,omitempty"`
 	Boundary       string            `json:"fork_boundary,omitempty"`
 	Server         string            `json:"server,omitempty"`
@@ -130,6 +131,12 @@ func updateSession(sid string, now time.Time, decide func(old *sessionState) (*s
 		if old.Namespace != "" && (old.Namespace != s.Namespace || old.Server != s.Server) {
 			return errors.New("start a new session to change project")
 		}
+		if old.AccountID != "" {
+			if s.AccountID != "" && s.AccountID != old.AccountID {
+				return errors.New("start a new session to change account")
+			}
+			s.AccountID = old.AccountID
+		}
 		if old.Disabled {
 			s.Disabled = true
 		}
@@ -156,6 +163,26 @@ func updateSession(sid string, now time.Time, decide func(old *sessionState) (*s
 				return err
 			}
 		}
+	}
+	return nil
+}
+
+// Do not rebind the shared mirror before rejecting an account change.
+func (a *App) checkSessionAccount() error {
+	path, err := sessionPath(currentSessionID())
+	if err != nil {
+		return nil
+	}
+	s, err := readSession(path, time.Now())
+	if err != nil || s.AccountID == "" || s.Server != a.Config.Server {
+		return nil
+	}
+	ns := a.Config.Namespace
+	if a.projectNamespace != "" {
+		ns = a.projectNamespace
+	}
+	if s.Namespace == ns && s.AccountID != a.accountID {
+		return &accountError{fmt.Errorf("session uses account %s; pass --account %s or start a new session to change account", s.AccountID, s.AccountID)}
 	}
 	return nil
 }
@@ -201,6 +228,9 @@ func (a *App) saveSessionSelection(sid, namespace string, now time.Time, result 
 		}
 		if sameProject {
 			*s = *old
+		}
+		if a.accountID != "" && result != sessionPullFailure {
+			s.AccountID = a.accountID
 		}
 		if result != sessionPullNone {
 			s.LastPullResult = result

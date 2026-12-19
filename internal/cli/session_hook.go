@@ -215,6 +215,26 @@ func promptHook(in sessionHookInput, s *sessionState, promptDir string, now time
 }
 
 func autoSelect(in sessionHookInput, p projectEntry, words []string, promptDir string, now time.Time) string {
+	// A trigger runs before membership discovery. Defer ambiguous cases to
+	// session select, where the user can choose the account.
+	authDir, err := defaultAuthDir()
+	if err != nil {
+		return ""
+	}
+	client := App{AuthDir: authDir, Config: Config{Server: p.Server}}
+	logins, err := client.humanLogins()
+	if err != nil {
+		return ""
+	}
+	if len(logins) > 1 && p.AccountID == "" {
+		return ""
+	}
+	if len(logins) == 1 && p.AccountID == "" {
+		p.AccountID = logins[0].ID
+	}
+	if p.AccountID != "" && !slices.ContainsFunc(logins, func(c humanLogin) bool { return c.ID == p.AccountID }) {
+		return ""
+	}
 	files, err := readEntryFiles(p.Path)
 	if err != nil {
 		return ""
@@ -229,7 +249,7 @@ func autoSelect(in sessionHookInput, p projectEntry, words []string, promptDir s
 	}
 	wikiInfo, wikiErr := os.Stat(filepath.Join(p.Path, "wiki"))
 	localCopy := wikiErr == nil && wikiInfo.IsDir()
-	s := &sessionState{Server: p.Server, Namespace: p.Namespace, Mode: "local", Path: p.Path}
+	s := &sessionState{AccountID: p.AccountID, Server: p.Server, Namespace: p.Namespace, Mode: "local", Path: p.Path}
 	written := false
 	err = updateSession(in.SessionID, now, func(old *sessionState) (*sessionState, bool) {
 		if old != nil {
@@ -323,7 +343,11 @@ func startBackgroundPull(in sessionHookInput, p projectEntry, exe string) error 
 		return err
 	}
 	defer func() { _ = log.Close() }()
-	c := exec.Command(exe, "--server", p.Server, "-n", p.Namespace, "pull")
+	args := []string{"--server", p.Server, "-n", p.Namespace}
+	if p.AccountID != "" {
+		args = append(args, "--account", p.AccountID)
+	}
+	c := exec.Command(exe, append(args, "pull")...)
 	c.Dir = p.Path
 	c.Env = append(processEnv("CLAUDE_CODE_SESSION_ID", "KIOKU_SESSION_PULL"), "CLAUDE_CODE_SESSION_ID="+in.SessionID, "KIOKU_SESSION_PULL=background")
 	c.Stdout, c.Stderr = log, log

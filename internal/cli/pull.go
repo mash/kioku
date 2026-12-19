@@ -20,6 +20,9 @@ func (a *App) pullCommand(args []string) (resultErr error) {
 		return usageError("kioku [-n ORG/PROJECT] pull [--description TEXT]")
 	}
 	defer func() { a.recordSessionPull(resultErr) }()
+	if err := a.checkSessionAccount(); err != nil {
+		return err
+	}
 	binding := a.Config.Namespace == "" && a.projectNamespace != ""
 	result, err := a.syncProject()
 	if binding && result.Namespace == "" && err != nil {

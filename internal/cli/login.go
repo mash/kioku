@@ -97,8 +97,13 @@ func (a *App) loopback(provider string) error {
 				err = ctx.Err()
 			}
 			if err == nil {
-				attempt.Config.Token = response.Token
-				err = attempt.saveCredentials()
+				attempt.Config.Token, attempt.kind = response.Token, credentialHuman
+				var login humanLogin
+				login, _, err = attempt.identify()
+				if err == nil {
+					attempt.accountID = login.ID
+					err = attempt.storeLogin(login)
+				}
 			}
 		}
 		if err != nil {
@@ -129,7 +134,7 @@ func (a *App) loopback(provider string) error {
 		if err != nil {
 			return err
 		}
-		a.Config.Token = attempt.Config.Token
+		a.Config.Token, a.accountID, a.kind = attempt.Config.Token, attempt.accountID, credentialHuman
 		_, _ = fmt.Fprintln(a.Out, accountMessage)
 		return nil
 	case <-ctx.Done():

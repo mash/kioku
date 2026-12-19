@@ -9,6 +9,9 @@ func (a *App) fetchProjectList() ([]model.ProjectEntry, error) {
 }
 
 func (a *App) list() error {
+	if len(a.accounts) > 1 {
+		return a.aggregateAccounts("/api/projects")
+	}
 	list, err := a.fetchProjectList()
 	if err != nil {
 		return err
@@ -16,6 +19,10 @@ func (a *App) list() error {
 	if err := a.projectEntryResult(a.updateGeneralFlags(list), "the next project list will refresh the General flag"); err != nil {
 		return err
 	}
+	return a.print(projectRows(list))
+}
+
+func projectRows(list []model.ProjectEntry) []map[string]any {
 	out := make([]map[string]any, 0, len(list))
 	for _, p := range list {
 		entry := map[string]any{"namespace": p.Namespace, "name": p.Name}
@@ -24,5 +31,5 @@ func (a *App) list() error {
 		}
 		out = append(out, entry)
 	}
-	return a.print(out)
+	return out
 }

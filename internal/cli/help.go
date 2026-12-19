@@ -23,7 +23,7 @@ func usageError(command string) error {
 
 const commandHelp = `kioku — shared project context
 
-Global flags (before command): -n ORG/PROJECT; -C DIRECTORY; --server ORIGIN
+Global flags (before command): -n ORG/PROJECT; -C DIRECTORY; --server ORIGIN; --account EMAIL_OR_ID
   -n selects a projects.json path or ~/.local/share/kioku/projects/ORG/PROJECT.
   It creates the directory; use pull first to bind an existing project.
   -C with -n binds the specified directory to that namespace on pull.
@@ -75,11 +75,17 @@ A different existing path stays in projects.json; the CLI prints it to stderr.
 First authentication to a non-default server requires approval in a terminal.
 Default server: https://kioku.magicians.ee
 wiki/ lives in the selected directory; transfer metadata lives in .kioku/.
-Credentials are stored per server in ~/.config/kioku/auth.
+Run login again to add an account on the same server. Logins live in ~/.config/kioku/auth.
+With multiple logins, whoami, project list and org list show all accounts unless
+you pass -n or --account. Other server-wide commands require an account choice.
+A project uses the account saved by pull, create or join. For a new binding,
+pull selects the sole member or asks for --account. To choose or change it, run
+kioku --account EMAIL_OR_ID -n ORG/PROJECT pull in a new session.
+Logout removes only the selected account. Stop uses the session's original account.
 Connector agent credentials are stored per project in ~/.config/kioku/agents.
 With CLAUDE_CODE_SESSION_ID or CODEX_THREAD_ID, successful pull/create/join remember selection in
 ${XDG_STATE_HOME:-~/.local/state}/kioku/sessions/SID.json; no source acceptance ledger.
-State keeps server, namespace, mode, path, and optional last_pull_at/last_pull_result.
+State keeps server, namespace, mode, path, optional account_id, and optional last_pull_at/last_pull_result.
 Hooks write selection only on trigger auto-selection; background pull only updates
 the same selection. Failed create/join do not write state. Failed pull
 updates the last pull only for the same server, namespace, and path.

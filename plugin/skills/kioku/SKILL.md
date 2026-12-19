@@ -83,8 +83,8 @@ Do not switch to remote mode if `~/.config/kioku/projects.json` or `.kioku/confi
 If `kioku version` fails and the server is unknown, use `https://kioku.magicians.ee` as the server.
 
 The Claude Code UserPromptSubmit hook matches trigger words when there is no selection.
-If exactly one project matches, the hook selects it, starts a background pull, and supplies the entry for the local copy. If the user's message explicitly names another namespace, follow the hook's instructions to reselect it.
-When a candidate list appears, prefer the namespace in the first message even if it is not listed. If none is specified, choose a namespace when exactly one description fits. If no candidate fits unambiguously, follow the hook's instructions to find the account's General namespace in the entry with `"general": true`. In either case, select it with `kioku -n NAMESPACE session select`.
+If exactly one project matches and its account is clear, the hook selects it, starts a background pull, and supplies the entry for the local copy. If the user's message explicitly names another namespace, follow the hook's instructions to reselect it.
+When a candidate list appears, prefer the namespace in the first message even if it is not listed. If none is specified, choose a namespace when exactly one description fits. If no candidate fits unambiguously, follow the hook's instructions to find the account's General namespace in the entry with `"general": true`. If there are multiple General entries or the CLI requests `--account`, follow [account selection](references/selection.md#choose-an-account) before continuing. Otherwise select it with `kioku -n NAMESPACE session select`.
 On the turn you select a project, start your reply with one line in the user's language giving the namespace, reason for selecting it, and what you actually read. Say you loaded the Wiki only after reading the relevant current pages. Report a pending pull, an outdated local copy, or a missing entry as such. If General has no entry yet, report that you selected General.
 If the user corrects the selection, disable the current session and explain how to start a new one. Do not change the destination mid-session. A pending or failed pull may leave a stale copy.
 
@@ -109,7 +109,7 @@ Answer “Where do things stand?” from the saved Wiki and original sources.
   The server and namespace go in `P/.kioku/config` and the Wiki goes in `P/wiki/`.
   The CLI uses the target directory's configuration.
   Only the Claude Code hook looks for configuration and the branch name from cwd up to the filesystem root.
-- Local mode: The CLI manages credentials per server. Do not display or edit credential files or tokens. The skill manages selection in the conversation. The CLI stores it in the state file for up to 30 days from the last write. The CLI manages projects.json, and the skill only reads it.
+- Local mode: The CLI manages multiple logins per server and remembers the account for each project. Do not display or edit credential files or tokens. The skill manages selection in the conversation. The CLI stores it in the state file for up to 30 days from the last write. The CLI manages projects.json, and the skill only reads it.
 - The server generates `wiki/`. Read it without editing.
 - Local mode: Do not call the local copy current if pull failed. Do not bypass permission errors by switching accounts or projects.
 - Local mode: With read-only credentials, do not run `generate` or request elevated access.

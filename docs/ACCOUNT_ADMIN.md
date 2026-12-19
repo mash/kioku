@@ -1,6 +1,6 @@
 # Account administration
 
-These commands use a human login. Agent credentials cannot call them. Sensitive mutations revalidate the current identity with the OAuth provider and confirm that the login session still exists inside the transaction. If an older login has no identity proof, sign in again.
+These commands use a human login. With multiple logins, specify the user before the command, for example `kioku --account user@example.com account status`. Use the Kioku user ID if two logins share an email address. Agent credentials cannot call them. Sensitive mutations revalidate the current identity with the OAuth provider and confirm that the login session still exists inside the transaction. If an older login has no identity proof, sign in again.
 
 ```bash
 kioku account status

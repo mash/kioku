@@ -226,7 +226,7 @@ func TestDamagedHumanCredentialAllowsOnlyLogin(t *testing.T) {
 	if err := os.WriteFile(f.app.credentialPath(), []byte("{not json"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	loadErr := (&App{AuthDir: f.app.AuthDir, Config: Config{Server: f.app.Config.Server}}).loadCredentials()
+	loadErr := (&App{AuthDir: f.app.AuthDir, Config: Config{Server: f.app.Config.Server}}).loadCredentials(true)
 	if loadErr == nil {
 		t.Fatal("damaged human credential loaded")
 	}

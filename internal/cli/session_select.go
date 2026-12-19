@@ -103,10 +103,7 @@ func (a *App) sessionSelect(args []string, now time.Time) error {
 		}
 		_, pullErr = a.syncProject()
 	}
-	ns := a.Config.Namespace
-	if a.projectNamespace != "" {
-		ns = a.projectNamespace
-	}
+	ns := a.targetNamespace()
 	if pullErr != nil && (!localCopy || !validNamespace(ns)) {
 		return pullErr
 	}

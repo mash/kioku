@@ -86,7 +86,7 @@ func uploadDelta(in sessionHookInput, s *sessionState) error {
 		if err := a.selectNamedAccount(accounts, s.AccountID); err != nil {
 			return err
 		}
-	case len(accounts) == 1 && accounts[0].ID == "":
+	case legacyLogin(accounts):
 		a.useHuman(accounts[0]) // Pre-upgrade session and login.
 	case len(accounts) > 0:
 		return errors.New("session has no account binding")

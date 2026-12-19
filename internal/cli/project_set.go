@@ -20,11 +20,8 @@ func (a *App) setProjectLanguage(args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := a.loadCredentials(); err != nil {
+	if err := a.loadCredentials(true); err != nil {
 		return err
-	}
-	if a.Config.Token != "" {
-		a.kind = credentialHuman
 	}
 	var result struct{}
 	status, err := a.request(http.MethodPatch, path, map[string]string{"wiki_language": *tag}, &result)

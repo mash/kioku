@@ -14,6 +14,10 @@ type humanLogin struct {
 	Token string `json:"token"`
 }
 
+func legacyLogin(accounts []humanLogin) bool {
+	return len(accounts) == 1 && accounts[0].ID == ""
+}
+
 type credentials struct {
 	Server   string       `json:"server"`
 	Token    string       `json:"token,omitempty"` // Single login written by v0.6.1 and earlier.
@@ -105,11 +109,9 @@ func (a *App) storeLogin(login humanLogin) error {
 		return err
 	}
 	var old humanLogin
-	if len(accounts) == 1 && accounts[0].ID == "" {
-		legacy := *a
-		legacy.useHuman(accounts[0])
+	if legacyLogin(accounts) {
 		var status int
-		old, status, err = legacy.identify()
+		old, status, err = a.asHuman(accounts[0]).identify()
 		if err != nil && status != 401 {
 			return err
 		}

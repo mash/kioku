@@ -3,9 +3,21 @@ package cli
 import "github.com/mash/kioku/internal/model"
 
 func (a *App) fetchProjectList() ([]model.ProjectEntry, error) {
+	if a.accountProjects != nil {
+		return a.accountProjects, nil
+	}
 	var list []model.ProjectEntry
 	_, err := a.request("GET", "/api/projects", nil, &list)
 	return list, err
+}
+
+func findProject(list []model.ProjectEntry, namespace string) *model.ProjectEntry {
+	for i := range list {
+		if list[i].Namespace == namespace {
+			return &list[i]
+		}
+	}
+	return nil
 }
 
 func (a *App) list() error {

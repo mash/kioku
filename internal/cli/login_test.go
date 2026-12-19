@@ -145,7 +145,7 @@ func checkLoginPage(t *testing.T, response loginResponse, status int, text strin
 func checkSavedLogin(t *testing.T, f *loginFixture) {
 	t.Helper()
 	loaded := &App{AuthDir: f.app.AuthDir, Config: Config{Server: f.app.Config.Server}}
-	if err := loaded.loadCredentials(); err != nil || loaded.Config.Token != loopbackTestToken {
+	if err := loaded.loadCredentials(true); err != nil || loaded.Config.Token != loopbackTestToken {
 		t.Fatal("credentials not saved", err)
 	}
 	info, err := os.Stat(loaded.credentialPath())
@@ -485,7 +485,7 @@ func TestLoginReverseCSRFShowsAttackerAccount(t *testing.T) {
 		t.Fatal("reverse login CSRF silently succeeded", out.String())
 	}
 	loaded := &App{AuthDir: victim.AuthDir, Config: Config{Server: ts.URL}}
-	if err := loaded.loadCredentials(); err != nil {
+	if err := loaded.loadCredentials(true); err != nil {
 		t.Fatal(err)
 	}
 	if loaded.Config.Token == "" {

@@ -19,22 +19,21 @@ func accountChoiceError(accounts []humanLogin, message string) error {
 }
 
 func (a *App) useHuman(c humanLogin) {
+	a.accountProjects = nil
 	a.accountID, a.Config.Token, a.kind = c.ID, c.Token, credentialHuman
 }
 
-func (a *App) selectCommandAccount(cmd []string) error {
+func (a App) asHuman(login humanLogin) *App {
+	a.useHuman(login)
+	return &a
+}
+
+func (a *App) selectCommandAccount(cmd, sub string) error {
 	// Never infer a server-wide mutation's identity from an untrusted cwd.
-	if a.projectNamespace != "" || a.accountName != "" {
-		return a.selectCredential(cmd[0] == "logout")
-	}
-	sub := ""
-	if len(cmd) > 1 {
-		sub = cmd[1]
-	}
-	aggregate := cmd[0] == "whoami" || sub == "list" && (cmd[0] == "org" || cmd[0] == "project")
-	serverWide := aggregate || cmd[0] == "account" || cmd[0] == "org" || cmd[0] == "logout" || cmd[0] == "project" && sub == "join"
-	if !serverWide {
-		return a.selectCredential(false)
+	aggregate := cmd == "whoami" || sub == "list" && (cmd == "org" || cmd == "project")
+	serverWide := aggregate || cmd == "account" || cmd == "org" || cmd == "logout" || cmd == "project" && sub == "join"
+	if !serverWide || a.projectNamespace != "" || a.accountName != "" {
+		return a.selectCredential(cmd == "logout")
 	}
 	accounts, err := a.humanLogins()
 	if err != nil {
@@ -42,7 +41,7 @@ func (a *App) selectCommandAccount(cmd []string) error {
 	}
 	switch len(accounts) {
 	case 0:
-		return a.selectAgent(cmd[0] == "logout")
+		return a.selectAgent(cmd == "logout")
 	case 1:
 		a.useHuman(accounts[0])
 	default:
@@ -55,7 +54,7 @@ func (a *App) selectCommandAccount(cmd []string) error {
 }
 
 func (a *App) selectCredential(allowExpiredAgent bool) error {
-	if err := a.loadCredentials(); err != nil {
+	if err := a.loadCredentials(true); err != nil {
 		return err
 	}
 	if a.kind == credentialHuman {
@@ -74,36 +73,47 @@ func (a *App) selectAgent(allowExpiredAgent bool) error {
 	return nil
 }
 
-func (a *App) loadCredentials() error {
+// Triggers resolve only local information. Interactive commands may also
+// identify a legacy login or check membership on the server.
+func (a *App) loadCredentials(allowLookup bool) error {
 	accounts, err := a.humanLogins()
 	if err != nil {
 		return err
 	}
-	if a.accountName != "" {
-		return a.selectNamedAccount(accounts, a.accountName)
-	}
-	return a.selectProjectAccount(accounts)
-}
-
-func (a *App) selectNamedAccount(accounts []humanLogin, name string) error {
-	if len(accounts) == 1 && accounts[0].ID == "" {
-		client := *a
-		client.useHuman(accounts[0])
-		var err error
-		accounts[0], _, err = client.identify()
+	ns := a.targetNamespace()
+	name := a.accountName
+	if name == "" {
+		name, err = a.orgAccount(ns)
 		if err != nil {
 			return &accountError{err}
 		}
 	}
-	login, err := namedAccount(accounts, name)
-	if err != nil {
-		return err
+	switch {
+	case name != "":
+		if !allowLookup && legacyLogin(accounts) {
+			return errors.New("legacy login requires account lookup")
+		}
+		return a.selectNamedAccount(accounts, name)
+	case len(accounts) == 0:
+		return nil
+	case len(accounts) == 1:
+		a.useHuman(accounts[0])
+		return nil
+	case !allowLookup || ns == "" || a.creating:
+		return accountChoiceError(accounts, "multiple accounts are logged in")
+	default:
+		return a.selectByMembership(accounts, ns)
 	}
-	a.useHuman(login)
-	return nil
 }
 
-func namedAccount(accounts []humanLogin, name string) (humanLogin, error) {
+func (a *App) selectNamedAccount(accounts []humanLogin, name string) error {
+	if legacyLogin(accounts) {
+		login, _, err := a.asHuman(accounts[0]).identify()
+		if err != nil {
+			return &accountError{err}
+		}
+		accounts[0] = login
+	}
 	var matches []humanLogin
 	for _, c := range accounts {
 		if c.ID == name || strings.EqualFold(c.Email, name) {
@@ -111,50 +121,27 @@ func namedAccount(accounts []humanLogin, name string) (humanLogin, error) {
 		}
 	}
 	if len(matches) == 0 {
-		return humanLogin{}, &accountError{fmt.Errorf("account %q is not logged in; run kioku login for that account", name)}
+		return &accountError{fmt.Errorf("account %q is not logged in; run kioku login for that account", name)}
 	}
 	if len(matches) > 1 {
-		return humanLogin{}, accountChoiceError(matches, "ambiguous email; select by id")
+		return accountChoiceError(matches, "ambiguous email; select by id")
 	}
-	return matches[0], nil
+	a.useHuman(matches[0])
+	return nil
 }
 
-func (a *App) selectProjectAccount(accounts []humanLogin) error {
-	ns := a.Config.Namespace
-	if a.projectNamespace != "" {
-		ns = a.projectNamespace
-	}
-	name, err := a.orgAccount(ns)
-	if err != nil {
-		return &accountError{err}
-	}
-	if name != "" {
-		return a.selectNamedAccount(accounts, name)
-	}
-	if len(accounts) == 0 {
-		return nil
-	}
-	if len(accounts) == 1 {
-		a.useHuman(accounts[0])
-		return nil
-	}
-	if ns == "" || a.creating {
-		return accountChoiceError(accounts, "multiple accounts are logged in")
-	}
+func (a *App) selectByMembership(accounts []humanLogin, ns string) error {
+	var selected []model.ProjectEntry
 	// A failed lookup cannot establish that the remaining match is unique.
 	var matches []humanLogin
 	for _, c := range accounts {
-		client := *a
-		client.useHuman(c)
-		list, err := client.fetchProjectList()
+		list, err := a.asHuman(c).fetchProjectList()
 		if err != nil {
 			return &accountError{fmt.Errorf("cannot check membership for %s: %w; use --account EMAIL_OR_ID", c.ID, err)}
 		}
-		for _, p := range list {
-			if p.Namespace == ns {
-				matches = append(matches, c)
-				break
-			}
+		if findProject(list, ns) != nil {
+			matches = append(matches, c)
+			selected = list
 		}
 	}
 	switch len(matches) {
@@ -162,6 +149,7 @@ func (a *App) selectProjectAccount(accounts []humanLogin) error {
 		return &accountError{fmt.Errorf("project %s not found, or none of the logged-in accounts are members", ns)}
 	case 1:
 		a.useHuman(matches[0])
+		a.accountProjects = selected
 		return nil
 	default:
 		return accountChoiceError(matches, "multiple accounts can use "+ns)
@@ -173,27 +161,24 @@ func (a *App) aggregateAccounts(path string) error {
 	rows := []map[string]any{}
 	var projects []model.ProjectEntry
 	for _, c := range a.accounts {
-		client := *a
-		client.useHuman(c)
+		client := a.asHuman(c)
 		var entries []map[string]any
+		var err error
 		switch path {
 		case "/api/projects":
-			list, err := client.fetchProjectList()
-			if err != nil {
-				return fmt.Errorf("account %s: %w", c.ID, err)
-			}
+			var list []model.ProjectEntry
+			list, err = client.fetchProjectList()
 			projects = append(projects, list...)
 			entries = projectRows(list)
 		case "/api/me":
 			var me map[string]any
-			if _, err := client.request("GET", path, nil, &me); err != nil {
-				return fmt.Errorf("account %s: %w", c.ID, err)
-			}
+			_, err = client.request("GET", path, nil, &me)
 			entries = []map[string]any{me}
 		default:
-			if _, err := client.request("GET", path, nil, &entries); err != nil {
-				return fmt.Errorf("account %s: %w", c.ID, err)
-			}
+			_, err = client.request("GET", path, nil, &entries)
+		}
+		if err != nil {
+			return fmt.Errorf("account %s: %w", c.ID, err)
 		}
 		for _, row := range entries {
 			if row == nil {

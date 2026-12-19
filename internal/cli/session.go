@@ -177,10 +177,7 @@ func (a *App) checkSessionAccount() error {
 	if err != nil || s.AccountID == "" || s.Server != a.Config.Server {
 		return nil
 	}
-	ns := a.Config.Namespace
-	if a.projectNamespace != "" {
-		ns = a.projectNamespace
-	}
+	ns := a.targetNamespace()
 	if s.Namespace == ns && s.AccountID != a.accountID {
 		return &accountError{fmt.Errorf("session uses account %s; pass --account %s or start a new session to change account", s.AccountID, s.AccountID)}
 	}
@@ -201,10 +198,7 @@ func (a *App) recordSession(lastPullResult sessionPullResult) {
 	if sid == "" {
 		return
 	}
-	namespace := a.Config.Namespace
-	if a.projectNamespace != "" {
-		namespace = a.projectNamespace
-	}
+	namespace := a.targetNamespace()
 	now := time.Now().UTC()
 	err := a.saveSessionSelection(sid, namespace, now, lastPullResult)
 	if err != nil && a.Err != nil {

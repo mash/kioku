@@ -204,7 +204,7 @@ func TestProjectAccountRouting(t *testing.T) {
 		if _, _, err := f.run("-n", ns, "pull"); err != nil {
 			t.Fatal(err)
 		}
-		f.checkCalls("one /api/projects", "two /api/projects", id+" /api/projects", id+" /api/projects/"+ns+"/snapshot")
+		f.checkCalls("one /api/projects", "two /api/projects", id+" /api/projects/"+ns+"/snapshot")
 		if _, _, err := f.run("-n", ns, "whoami"); err != nil {
 			t.Fatal(err)
 		}
@@ -215,7 +215,7 @@ func TestProjectAccountRouting(t *testing.T) {
 			t.Fatal(err)
 		}
 		f.checkCalls("one /api/projects", "two /api/projects", id+" /api/me",
-			"one /api/projects", "two /api/projects", id+" /api/projects",
+			"one /api/projects", "two /api/projects",
 			"one /api/projects", "two /api/projects", id+" /api/projects/"+ns)
 	}
 	f.checkProjectRegistry()
@@ -413,6 +413,26 @@ func TestJoinAndCreateDoNotStoreAccount(t *testing.T) {
 			f.checkProjectRegistry()
 		})
 	}
+}
+
+func TestTriggerDefersLegacyAccountLookup(t *testing.T) {
+	f := newAccountFixture(t)
+	f.setOrgAccounts(map[string]string{"org": "old"})
+	if err := f.app.updateLogins(func(c *credentials) error {
+		c.Accounts, c.Token = nil, "token-old"
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	f.app.Config.Namespace = "org/one"
+	if err := f.app.loadCredentials(false); err == nil {
+		t.Fatal("trigger selected an unidentified legacy login")
+	}
+	f.checkCalls()
+	if err := f.app.loadCredentials(true); err != nil || f.app.accountID != "old" {
+		t.Fatal("interactive command did not resolve the legacy login", err)
+	}
+	f.checkCalls("old /api/me")
 }
 
 func TestTriggerRequiresKnownAccountBeforeBackgroundPull(t *testing.T) {

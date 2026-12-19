@@ -77,10 +77,8 @@ func (a *App) bindPullProject(namespace string) (model.ProjectEntry, error) {
 	if err != nil {
 		return model.ProjectEntry{}, err
 	}
-	for _, project := range projects {
-		if project.Namespace == namespace {
-			return project, nil
-		}
+	if project := findProject(projects, namespace); project != nil {
+		return *project, nil
 	}
 	return model.ProjectEntry{}, fmt.Errorf("project %s not found, or you are not a member", namespace)
 }

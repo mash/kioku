@@ -221,27 +221,8 @@ func autoSelect(in sessionHookInput, p projectEntry, words []string, promptDir s
 	if err != nil {
 		return ""
 	}
-	client := App{AuthDir: authDir, Config: Config{Server: p.Server}}
-	logins, err := client.humanLogins()
-	if err != nil {
-		return ""
-	}
-	name, err := client.orgAccount(p.Namespace)
-	if err != nil {
-		return ""
-	}
-	var accountID string
-	switch {
-	case name != "":
-		// Triggers must not contact the server to identify a legacy login.
-		login, err := namedAccount(logins, name)
-		if err != nil {
-			return ""
-		}
-		accountID = login.ID
-	case len(logins) == 1:
-		accountID = logins[0].ID
-	case len(logins) > 1:
+	a := &App{AuthDir: authDir, Dir: p.Path, Config: Config{Server: p.Server, Namespace: p.Namespace}, backgroundPull: true}
+	if err := a.loadCredentials(false); err != nil {
 		return ""
 	}
 	files, err := readEntryFiles(p.Path)
@@ -258,7 +239,7 @@ func autoSelect(in sessionHookInput, p projectEntry, words []string, promptDir s
 	}
 	wikiInfo, wikiErr := os.Stat(filepath.Join(p.Path, "wiki"))
 	localCopy := wikiErr == nil && wikiInfo.IsDir()
-	s := &sessionState{AccountID: accountID, Server: p.Server, Namespace: p.Namespace, Mode: "local", Path: p.Path}
+	s := &sessionState{AccountID: a.accountID, Server: p.Server, Namespace: p.Namespace, Mode: "local", Path: p.Path}
 	written := false
 	err = updateSession(in.SessionID, now, func(old *sessionState) (*sessionState, bool) {
 		if old != nil {
@@ -275,7 +256,6 @@ func autoSelect(in sessionHookInput, p projectEntry, words []string, promptDir s
 	} else {
 		s.LastPullResult = sessionPullPending
 	}
-	a := &App{Dir: p.Path, Config: Config{Server: p.Server, Namespace: p.Namespace}, backgroundPull: true}
 	_ = a.saveSessionSelection(in.SessionID, p.Namespace, now, s.LastPullResult)
 	vars := templateVars(exe, p.Server, p.Namespace, p.Path)
 	vars["words"] = strings.Join(words, ", ")

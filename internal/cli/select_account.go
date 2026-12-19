@@ -80,44 +80,59 @@ func (a *App) loadCredentials() error {
 		return err
 	}
 	if a.accountName != "" {
-		return a.selectNamedAccount(accounts)
+		return a.selectNamedAccount(accounts, a.accountName)
 	}
 	return a.selectProjectAccount(accounts)
 }
 
-func (a *App) selectNamedAccount(accounts []humanLogin) error {
+func (a *App) selectNamedAccount(accounts []humanLogin, name string) error {
 	if len(accounts) == 1 && accounts[0].ID == "" {
 		client := *a
 		client.useHuman(accounts[0])
 		var err error
 		accounts[0], _, err = client.identify()
 		if err != nil {
-			return err
+			return &accountError{err}
 		}
 	}
+	login, err := namedAccount(accounts, name)
+	if err != nil {
+		return err
+	}
+	a.useHuman(login)
+	return nil
+}
+
+func namedAccount(accounts []humanLogin, name string) (humanLogin, error) {
 	var matches []humanLogin
 	for _, c := range accounts {
-		if c.ID == a.accountName || strings.EqualFold(c.Email, a.accountName) {
+		if c.ID == name || strings.EqualFold(c.Email, name) {
 			matches = append(matches, c)
 		}
 	}
 	if len(matches) == 0 {
-		return &accountError{fmt.Errorf("account %q is not logged in; run kioku login for that account", a.accountName)}
+		return humanLogin{}, &accountError{fmt.Errorf("account %q is not logged in; run kioku login for that account", name)}
 	}
 	if len(matches) > 1 {
-		return accountChoiceError(matches, "ambiguous email; select by id")
+		return humanLogin{}, accountChoiceError(matches, "ambiguous email; select by id")
 	}
-	a.useHuman(matches[0])
-	return nil
+	return matches[0], nil
 }
 
 func (a *App) selectProjectAccount(accounts []humanLogin) error {
-	if len(accounts) == 0 {
-		return nil
-	}
 	ns := a.Config.Namespace
 	if a.projectNamespace != "" {
 		ns = a.projectNamespace
+	}
+	name, err := a.orgAccount(ns)
+	if err != nil {
+		return &accountError{err}
+	}
+	if name != "" {
+		return a.selectNamedAccount(accounts, name)
+	}
+	if len(accounts) == 0 {
+		return nil
 	}
 	if ns != "" && accounts[0].ID != "" && !a.creating {
 		p, err := readProjects(a.projectsPath())

@@ -58,7 +58,7 @@ Do not pass `-n` to join.
 
 ## Choose an account
 
-Use the CLI's default selection for a named project. A successful binding records the Kioku account ID in projects.json. An existing binding stays with that account, including after logout. If no account is bound and several are signed in, the CLI checks project membership. It selects a unique match.
+Use the CLI's default selection for a named project. A successful binding records the Kioku account ID in projects.json. The CLI prefers an explicit `--account`, then the user’s organization mapping in `org-accounts.json`, then the saved project account. If the configured account is missing, report that and ask the user to sign in. Never substitute another login on the basis of shared membership. If no account is bound and several are signed in, the CLI checks project membership. It selects a unique match.
 
 If more than one account matches the project or more than one General appears, ask the user which account to use. Show the candidate addresses and include IDs for duplicate addresses. Never infer the account from the order or domain. After confirmation, add `--account EMAIL_OR_ID` before the command to both `whoami` and `session select` or `pull`. For example, use `kioku --account user@example.com -n "$NAMESPACE" session select`. Do not edit the registry. Start a new session to change an existing session's account.
 

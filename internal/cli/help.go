@@ -78,7 +78,9 @@ wiki/ lives in the selected directory; transfer metadata lives in .kioku/.
 Run login again to add an account on the same server. Logins live in ~/.config/kioku/auth.
 With multiple logins, whoami, project list and org list show all accounts unless
 you pass -n or --account. Other server-wide commands require an account choice.
-A project uses the account saved by pull, create or join. For a new binding,
+Project commands use --account, then ~/.config/kioku/org-accounts.json
+(server origin -> organization -> email or ID), then the saved project login.
+If no account is configured for a project or organization,
 pull selects the sole member or asks for --account. To choose or change it, run
 kioku --account EMAIL_OR_ID -n ORG/PROJECT pull in a new session.
 Logout removes only the selected account. Stop uses the session's original account.

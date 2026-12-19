@@ -226,6 +226,18 @@ func autoSelect(in sessionHookInput, p projectEntry, words []string, promptDir s
 	if err != nil {
 		return ""
 	}
+	name, err := client.orgAccount(p.Namespace)
+	if err != nil {
+		return ""
+	}
+	if name != "" {
+		// Triggers must not contact the server to identify a legacy login.
+		login, err := namedAccount(logins, name)
+		if err != nil {
+			return ""
+		}
+		p.AccountID = login.ID
+	}
 	if len(logins) > 1 && p.AccountID == "" {
 		return ""
 	}

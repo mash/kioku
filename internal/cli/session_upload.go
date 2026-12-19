@@ -84,8 +84,7 @@ func uploadDelta(in sessionHookInput, s *sessionState) error {
 	}
 	switch {
 	case s.AccountID != "":
-		a.accountName = s.AccountID
-		if err := a.selectNamedAccount(accounts); err != nil {
+		if err := a.selectNamedAccount(accounts, s.AccountID); err != nil {
 			return err
 		}
 	case len(accounts) == 1 && accounts[0].ID == "":

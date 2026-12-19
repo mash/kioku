@@ -326,6 +326,7 @@ func TestStopUsesOriginalAccount(t *testing.T) {
 	if _, _, err := f.run("--account", "two", "session", "select"); err == nil || !strings.Contains(err.Error(), "new session") {
 		t.Fatal("switched account in active session", err)
 	}
+	f.setOrgAccounts(map[string]string{"org": "two"})
 	t.Setenv("CODEX_THREAD_ID", "other")
 	if _, _, err := f.run("--account", "two", "pull"); err != nil {
 		t.Fatal(err)
@@ -416,7 +417,8 @@ func TestTriggerRequiresKnownAccountBeforeBackgroundPull(t *testing.T) {
 	if got := autoSelect(in, p, nil, "../../prompts", time.Now()); got != "" || args != nil {
 		t.Fatal("trigger guessed account")
 	}
-	p.AccountID = "two"
+	p.AccountID = "one"
+	f.setOrgAccounts(map[string]string{"org": "two@example.com"})
 	if got := autoSelect(in, p, nil, "../../prompts", time.Now()); got == "" || len(args) < 3 || !reflect.DeepEqual(args[len(args)-3:], []string{"--account", "two", "pull"}) {
 		t.Fatal("trigger lost account", args)
 	}
@@ -424,4 +426,79 @@ func TestTriggerRequiresKnownAccountBeforeBackgroundPull(t *testing.T) {
 		t.Fatal("missing trigger account")
 	}
 	f.checkCalls()
+}
+
+func (f *accountFixture) setOrgAccounts(rules map[string]string) {
+	f.t.Helper()
+	data, err := json.Marshal(map[string]map[string]string{f.server.URL: rules})
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(filepath.Dir(f.app.AuthDir), "org-accounts.json"), data, 0600); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+func TestOrgAccountOverridesSharedMembershipAndPreviousChoice(t *testing.T) {
+	f := newAccountFixture(t)
+	f.setOrgAccounts(map[string]string{"work": "one@example.com", "personal": "two"})
+	for _, tc := range []struct{ ns, login string }{{"work/a", "one"}, {"personal/a", "two"}, {"personal/b", "two"}} {
+		f.app.Dir = t.TempDir()
+		f.bind(tc.ns)
+		if _, _, err := f.run("--account", "one", "pull"); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := f.run("-n", tc.ns, "whoami"); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := f.run("pull"); err != nil || f.accountID(tc.ns) != tc.login {
+			t.Fatal("unexpected project login", tc.ns, err)
+		}
+		endpoint := " /api/projects/" + tc.ns + "/snapshot"
+		f.checkCalls("one"+endpoint, tc.login+" /api/me", tc.login+endpoint)
+	}
+	f.app.Dir = t.TempDir()
+	if _, _, err := f.run("-n", "personal/new", "project", "create"); err != nil {
+		t.Fatal(err)
+	}
+	f.checkCalls("two /api/projects")
+}
+
+func TestOrgAccountNeverFallsBack(t *testing.T) {
+	f := newAccountFixture(t)
+	f.bind("org/one")
+	f.setOrgAccounts(map[string]string{"org": "two@example.com"})
+	if _, _, err := f.run("--account", "two", "logout"); err != nil {
+		t.Fatal(err)
+	}
+	f.checkCalls("two /api/logout")
+	if err := os.MkdirAll(filepath.Join(f.app.Dir, "wiki"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := f.run("session", "select"); err == nil || !strings.Contains(err.Error(), "not logged in") {
+		t.Fatal("fell back to other login or mirror", err)
+	}
+	f.setOrgAccounts(map[string]string{"org": ""})
+	if _, _, err := f.run("pull"); err == nil {
+		t.Fatal("empty preference accepted")
+	}
+	f.checkCalls()
+	f.setOrgAccounts(map[string]string{"org-other": "two"})
+	if _, _, err := f.run("pull"); err != nil {
+		t.Fatal(err)
+	}
+	f.checkCalls("one /api/projects/org/one/snapshot")
+}
+
+func TestOrgAccountDoesNotCrossServers(t *testing.T) {
+	f := newAccountFixture(t)
+	f.bind("org/one")
+	path := filepath.Join(filepath.Dir(f.app.AuthDir), "org-accounts.json")
+	if err := os.WriteFile(path, []byte(`{"https://other.example":{"org":"two"}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := f.run("-n", "org/one", "whoami"); err != nil {
+		t.Fatal(err)
+	}
+	f.checkCalls("one /api/projects", "two /api/projects", "one /api/me")
 }

@@ -76,8 +76,24 @@ func uploadDelta(in sessionHookInput, s *sessionState) error {
 	if err != nil || a.Config.Server != s.Server || a.Config.Namespace != s.Namespace {
 		return errors.New("session binding unavailable")
 	}
-	if err = a.selectCredential(false); err != nil {
+	// Keep the original sender even if the organization settings changed.
+	accounts, err := a.humanLogins()
+	if err != nil {
 		return err
+	}
+	switch {
+	case s.AccountID != "":
+		if err := a.selectNamedAccount(accounts, s.AccountID); err != nil {
+			return err
+		}
+	case legacyLogin(accounts):
+		a.useHuman(accounts[0]) // Pre-upgrade session and login.
+	case len(accounts) > 0:
+		return errors.New("session has no account binding")
+	default:
+		if err := a.selectAgent(false); err != nil {
+			return err
+		}
 	}
 	if a.kind == credentialNone || a.kind == credentialAgent && a.agentRole != "write" {
 		return nil
@@ -119,7 +135,7 @@ func uploadDelta(in sessionHookInput, s *sessionState) error {
 		return err
 	}
 	state, err := readSession(path, time.Now())
-	if err != nil || state.Disabled || state.Namespace != s.Namespace || state.Server != s.Server {
+	if err != nil || state.Disabled || state.Namespace != s.Namespace || state.Server != s.Server || state.AccountID != s.AccountID {
 		return nil
 	}
 	var ack transcript.Cursor

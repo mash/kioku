@@ -147,6 +147,37 @@ kioku whoami
 
 Google と GitHub は Kioku へのログインに使います。Google のスコープは `openid email profile`、GitHub は `read:user user:email` です。ログインは同じ端末のブラウザと loopback、state、PKCE を使います。サーバーはログイン用の資格情報を保持し、アカウント操作時の本人確認に使います。
 
+### 同じサーバーで複数のアカウントを使う
+
+`kioku login` をもう一度実行し、ブラウザで別のアカウントを選びます。同じ Kioku ユーザーで再認証すると、そのユーザーのログインだけが更新されます。旧版のログインは次のログイン時に引き継ぎます。新形式の認証ファイルは v0.6.1 以前の CLI では読めないため、併用するプラグインも先に更新してください。
+
+```bash
+kioku whoami
+kioku project list
+kioku -n company/platform pull
+kioku --account me@example.com -n personal/reader pull
+kioku --account me@example.com logout
+```
+
+- 複数ログイン時に `-n` と `--account` を省くと、`whoami`・`project list`・`org list` は全アカウントの結果を `account_id`・`email` 付きの配列で返します。ログインが1件のときは従来の出力形式です。
+- 組織設定がなく、参加アカウントが一つなら自動で選びます。複数なら `--account` にメールアドレスかユーザー ID を指定してください。メールアドレスが重複する場合は ID を使います。指定はそのコマンドだけに適用されます。
+- 別のアカウントに切り替えるには新しいセッションで `kioku --account ID -n ORG/PROJECT pull` を実行してください。既存の会話の Stop は元のアカウントでのみ送信します。旧形式の会話でアカウントを特定できない場合は送信を見送ります。
+
+#### 組織ごとに使うアカウントを決める
+
+`~/.config/kioku/org-accounts.json` に、サーバーごとに組織名とログインのメールアドレスまたはユーザー ID を指定できます。下の例では、両方のアカウントが同じプロジェクトに参加していても、`company/*` と `personal/*` で使い分けます。
+
+```json
+{
+  "https://kioku.magicians.ee": {
+    "company": "me@company.example",
+    "personal": "me@example.com"
+  }
+}
+```
+
+`--account` を省くと、組織設定を使います。組織名は完全一致で照合します。設定したアカウントが未ログインの場合は停止します。すでに開始したセッションの送信者は変わりません。
+
 ## セッション収集
 
 - 共有範囲は選択したプロジェクトの設定に従います。最初の Stop は利用できる履歴を先頭まで遡ります。機密ファイルと既知の秘密値は除外しますが、すべての機密情報を検出できる保証はありません。送らない作業は先に `kioku session disable` を実行してください。送信先の変更と送信再開には新しいセッションが必要です。

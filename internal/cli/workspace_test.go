@@ -110,11 +110,11 @@ func TestProjectConfigAndCredentialFilesHaveDifferentScopes(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.Config = Config{Server: "https://two.example"}
-	if err := a.loadCredentials(); err != nil || a.Config.Token != "" {
+	if err := a.loadCredentials(true); err != nil || a.Config.Token != "" {
 		t.Fatal("another origin's credential loaded", err)
 	}
 	a.Config = Config{Server: "https://one.example"}
-	if err := a.loadCredentials(); err != nil || a.Config.Token != "one" {
+	if err := a.loadCredentials(true); err != nil || a.Config.Token != "one" {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(a.metadataDir()); !os.IsNotExist(err) {

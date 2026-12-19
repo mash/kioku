@@ -50,6 +50,7 @@ func (a *App) loopback(provider string) error {
 	}
 	result := make(chan error, 1)
 	var accountMessage string
+	var login humanLogin
 	var mu sync.Mutex
 	handled := false
 	server := &http.Server{ReadHeaderTimeout: 10 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -97,8 +98,10 @@ func (a *App) loopback(provider string) error {
 				err = ctx.Err()
 			}
 			if err == nil {
-				attempt.Config.Token = response.Token
-				err = attempt.saveCredentials()
+				login, _, err = attempt.asHuman(humanLogin{Token: response.Token}).identify()
+			}
+			if err == nil {
+				err = attempt.storeLogin(login)
 			}
 		}
 		if err != nil {
@@ -129,7 +132,7 @@ func (a *App) loopback(provider string) error {
 		if err != nil {
 			return err
 		}
-		a.Config.Token = attempt.Config.Token
+		a.useHuman(login)
 		_, _ = fmt.Fprintln(a.Out, accountMessage)
 		return nil
 	case <-ctx.Done():

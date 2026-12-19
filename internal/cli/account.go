@@ -33,8 +33,7 @@ func (a *App) accountRequest(method, path string, input any, clear bool) error {
 		return err
 	}
 	if clear {
-		a.Config.Token = ""
-		if err := a.saveCredentials(); err != nil {
+		if err := a.removeLogin(); err != nil {
 			return err
 		}
 	}

@@ -20,6 +20,9 @@ func (a *App) pullCommand(args []string) (resultErr error) {
 		return usageError("kioku [-n ORG/PROJECT] pull [--description TEXT]")
 	}
 	defer func() { a.recordSessionPull(resultErr) }()
+	if err := a.checkSessionAccount(); err != nil {
+		return err
+	}
 	binding := a.Config.Namespace == "" && a.projectNamespace != ""
 	result, err := a.syncProject()
 	if binding && result.Namespace == "" && err != nil {
@@ -74,10 +77,8 @@ func (a *App) bindPullProject(namespace string) (model.ProjectEntry, error) {
 	if err != nil {
 		return model.ProjectEntry{}, err
 	}
-	for _, project := range projects {
-		if project.Namespace == namespace {
-			return project, nil
-		}
+	if project := findProject(projects, namespace); project != nil {
+		return *project, nil
 	}
 	return model.ProjectEntry{}, fmt.Errorf("project %s not found, or you are not a member", namespace)
 }

@@ -20,6 +20,5 @@ func (a *App) logout() error {
 		}
 		return nil
 	}
-	a.Config.Token = ""
-	return a.saveCredentials()
+	return a.removeLogin()
 }

@@ -215,6 +215,16 @@ func promptHook(in sessionHookInput, s *sessionState, promptDir string, now time
 }
 
 func autoSelect(in sessionHookInput, p projectEntry, words []string, promptDir string, now time.Time) string {
+	// A trigger runs before membership discovery. Defer ambiguous cases to
+	// session select, where the user can choose the account.
+	authDir, err := defaultAuthDir()
+	if err != nil {
+		return ""
+	}
+	a := &App{AuthDir: authDir, Dir: p.Path, Config: Config{Server: p.Server, Namespace: p.Namespace}, backgroundPull: true}
+	if err := a.loadCredentials(false); err != nil {
+		return ""
+	}
 	files, err := readEntryFiles(p.Path)
 	if err != nil {
 		return ""
@@ -229,7 +239,7 @@ func autoSelect(in sessionHookInput, p projectEntry, words []string, promptDir s
 	}
 	wikiInfo, wikiErr := os.Stat(filepath.Join(p.Path, "wiki"))
 	localCopy := wikiErr == nil && wikiInfo.IsDir()
-	s := &sessionState{Server: p.Server, Namespace: p.Namespace, Mode: "local", Path: p.Path}
+	s := &sessionState{AccountID: a.accountID, Server: p.Server, Namespace: p.Namespace, Mode: "local", Path: p.Path}
 	written := false
 	err = updateSession(in.SessionID, now, func(old *sessionState) (*sessionState, bool) {
 		if old != nil {
@@ -241,12 +251,11 @@ func autoSelect(in sessionHookInput, p projectEntry, words []string, promptDir s
 	if err != nil || !written {
 		return ""
 	}
-	if err = startBackgroundPull(in, p, exe); err != nil {
+	if err = startBackgroundPull(in, s, exe); err != nil {
 		s.LastPullAt, s.LastPullResult = now, sessionPullFailure
 	} else {
 		s.LastPullResult = sessionPullPending
 	}
-	a := &App{Dir: p.Path, Config: Config{Server: p.Server, Namespace: p.Namespace}, backgroundPull: true}
 	_ = a.saveSessionSelection(in.SessionID, p.Namespace, now, s.LastPullResult)
 	vars := templateVars(exe, p.Server, p.Namespace, p.Path)
 	vars["words"] = strings.Join(words, ", ")
@@ -317,14 +326,18 @@ func processEnv(exclude ...string) []string {
 	return env
 }
 
-func startBackgroundPull(in sessionHookInput, p projectEntry, exe string) error {
-	log, err := backgroundLog(filepath.Join(p.Path, ".kioku/pull.log"))
+func startBackgroundPull(in sessionHookInput, s *sessionState, exe string) error {
+	log, err := backgroundLog(filepath.Join(s.Path, ".kioku/pull.log"))
 	if err != nil {
 		return err
 	}
 	defer func() { _ = log.Close() }()
-	c := exec.Command(exe, "--server", p.Server, "-n", p.Namespace, "pull")
-	c.Dir = p.Path
+	args := []string{"--server", s.Server, "-n", s.Namespace}
+	if s.AccountID != "" {
+		args = append(args, "--account", s.AccountID)
+	}
+	c := exec.Command(exe, append(args, "pull")...)
+	c.Dir = s.Path
 	c.Env = append(processEnv("CLAUDE_CODE_SESSION_ID", "KIOKU_SESSION_PULL"), "CLAUDE_CODE_SESSION_ID="+in.SessionID, "KIOKU_SESSION_PULL=background")
 	c.Stdout, c.Stderr = log, log
 	return startProcess(c, 0)

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -15,9 +16,15 @@ import (
 	"time"
 
 	"github.com/mash/kioku/internal/buildinfo"
+	"github.com/mash/kioku/internal/model"
 )
 
 type App struct {
+	accountName      string
+	accountID        string
+	accounts         []humanLogin
+	accountProjects  []model.ProjectEntry // Membership result for the selected login, scoped to this command.
+	creating         bool
 	backgroundPull   bool
 	AuthDir          string
 	Dir              string
@@ -61,6 +68,7 @@ func Run(ctx context.Context, args []string, out, errOut io.Writer) error {
 	}
 	global := newFlagSet("kioku", errOut)
 	dir := global.String("C", ".", "working directory (before command)")
+	account := global.String("account", "", "human account email or id (before command)")
 	project := global.String("n", "", "project namespace ORG/PROJECT (before command)")
 	server := global.String("server", os.Getenv("KIOKU_SERVER"), "server origin (before command)")
 	if err = global.Parse(args); err != nil {
@@ -77,7 +85,11 @@ func Run(ctx context.Context, args []string, out, errOut io.Writer) error {
 		len(commands) == 2 && slices.Contains([]string{"help", "--help", "-h"}, commands[1])) {
 		return printHelp(out, viewHelp)
 	}
-	if commands[0] == "session" && (len(commands) < 2 || commands[1] != "select") {
+	cmd, sub := commands[0], ""
+	if len(commands) > 1 {
+		sub = commands[1]
+	}
+	if cmd == "session" && sub != "select" {
 		return runSession(commands[1:], out, errOut)
 	}
 	if os.Getenv("KIOKU_AGENT_TOKEN") != "" {
@@ -85,17 +97,24 @@ func Run(ctx context.Context, args []string, out, errOut io.Writer) error {
 	}
 	a := &App{
 		AuthDir:        authDir,
+		accountName:    *account,
+		creating:       cmd == "project" && sub == "create",
 		backgroundPull: os.Getenv("KIOKU_SESSION_PULL") == "background",
 		Client:         &http.Client{Timeout: 2 * time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 		Out:            out, Err: errOut, ctx: ctx,
 	}
-	var projectSet, dirSet, serverSet bool
+	var projectSet, dirSet, serverSet, accountSet bool
 	global.Visit(func(f *flag.Flag) {
+		accountSet = accountSet || f.Name == "account"
 		projectSet = projectSet || f.Name == "n"
 		dirSet = dirSet || f.Name == "C"
 		serverSet = serverSet || f.Name == "server"
 	})
-	setLanguage := len(commands) >= 2 && commands[0] == "project" && commands[1] == "set"
+	authenticating := cmd == "login" || cmd == "agent" && sub == "login"
+	if accountSet && (*account == "" || authenticating) {
+		return errors.New("use --account EMAIL_OR_ID to select an existing login, not to log in")
+	}
+	setLanguage := cmd == "project" && sub == "set"
 	var origin string
 	if projectSet {
 		if !validNamespace(*project) {
@@ -150,7 +169,7 @@ func Run(ctx context.Context, args []string, out, errOut io.Writer) error {
 		if local.Server != "" && (local.Server != origin || local.Namespace != *project) {
 			return errors.New("-n conflicts with .kioku/config; working directory is already bound to a different project")
 		}
-		if local.Server == "" && !allowsUnboundProject(commands) {
+		if local.Server == "" && !allowsUnboundProject(cmd, sub) {
 			return fmt.Errorf("no project configured; run kioku -n %s pull first", *project)
 		}
 	}
@@ -169,20 +188,18 @@ func Run(ctx context.Context, args []string, out, errOut io.Writer) error {
 	}
 	// Project configuration may come from an untrusted checkout. It cannot
 	// authorize sending login codes or establishing credentials on another server.
-	authenticating := commands[0] == "login" ||
-		(len(commands) >= 2 && commands[0] == "agent" && commands[1] == "login")
 	if authenticating {
 		if err := a.trustAuthenticationServer(); err != nil {
 			return err
 		}
 	}
 	switch {
-	case commands[0] == "status":
+	case cmd == "status", cmd == "version", cmd == "project" && sub == "triggers":
 		// These commands also have local-only paths. Select credentials only when sending.
-	case setLanguage, commands[0] == "session", commands[0] == "login", len(commands) >= 2 && commands[0] == "agent" && commands[1] == "login":
+	case setLanguage, cmd == "session", authenticating:
 		// These commands handle credential selection themselves.
 	default:
-		if commands[0] == "logout" && a.Config.Namespace != "" {
+		if cmd == "logout" && a.Config.Namespace != "" {
 			// logout must not call localLock again: a second flock in one process blocks.
 			unlock, err := a.localLock()
 			if err != nil {
@@ -190,18 +207,22 @@ func Run(ctx context.Context, args []string, out, errOut io.Writer) error {
 			}
 			defer unlock()
 		}
-		if err := a.selectCredential(commands[0] == "logout"); err != nil {
-			if commands[0] == "pull" {
+		if err := a.selectCommandAccount(cmd, sub); err != nil {
+			if cmd == "pull" {
 				a.recordSessionPull(err)
 			}
 			return err
 		}
 	}
-	err = a.dispatch(global.Args())
+	err = a.dispatch(commands)
 	if errors.Is(err, flag.ErrHelp) {
 		return nil
 	}
 	return err
+}
+
+func (a *App) targetNamespace() string {
+	return cmp.Or(a.projectNamespace, a.Config.Namespace)
 }
 
 // The flag value includes KIOKU_SERVER's default from global flag parsing.
@@ -210,25 +231,6 @@ func resolveServer(flag string) (string, error) {
 		flag = defaultServer
 	}
 	return normalizeOrigin(flag)
-}
-
-// selectCredential prefers the human credential. Only without one does a bound
-// directory select its agent credential.
-func (a *App) selectCredential(allowExpiredAgent bool) error {
-	if err := a.loadCredentials(); err != nil {
-		return err
-	}
-	if a.Config.Token != "" {
-		a.kind = credentialHuman
-		return nil
-	}
-	if err := a.loadAgentCredentials(allowExpiredAgent); err != nil {
-		return err
-	}
-	if a.AgentToken != "" {
-		a.kind = credentialAgent
-	}
-	return nil
 }
 
 func (a *App) dispatch(args []string) error {
@@ -272,16 +274,16 @@ func (a *App) dispatch(args []string) error {
 }
 
 // Creation establishes a new project; other project operations require pull.
-func allowsUnboundProject(commands []string) bool {
-	switch commands[0] {
+func allowsUnboundProject(cmd, sub string) bool {
+	switch cmd {
 	case "session":
-		return len(commands) >= 2 && commands[1] == "select"
+		return sub == "select"
 	case "pull", "whoami", "login", "logout":
 		return true
 	case "agent":
-		return len(commands) >= 2 && commands[1] == "login"
+		return sub == "login"
 	case "project":
-		return len(commands) >= 2 && (commands[1] == "create" || commands[1] == "join")
+		return sub == "create" || sub == "join"
 	}
 	return false
 }

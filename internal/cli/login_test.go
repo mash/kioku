@@ -45,6 +45,13 @@ func newLoginFixture(t *testing.T) *loginFixture {
 	startPath, finishPath, header := "/api/auth/loopback", "/api/auth/loopback/token", ""
 	f := &loginFixture{started: make(chan map[string]string, 1)}
 	f.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/me" {
+			if r.Method != "GET" || r.Header.Get("Authorization") != "Bearer "+loopbackTestToken {
+				t.Error("login did not verify the new token")
+			}
+			_ = json.NewEncoder(w).Encode(map[string]string{"id": "user", "email": "user@example.com"})
+			return
+		}
 		if r.Method != "POST" || r.Header.Get("Authorization") != header {
 			t.Error("login sent a credential or wrong method", r.Method)
 		}
@@ -138,12 +145,33 @@ func checkLoginPage(t *testing.T, response loginResponse, status int, text strin
 func checkSavedLogin(t *testing.T, f *loginFixture) {
 	t.Helper()
 	loaded := &App{AuthDir: f.app.AuthDir, Config: Config{Server: f.app.Config.Server}}
-	if err := loaded.loadCredentials(); err != nil || loaded.Config.Token != loopbackTestToken {
+	if err := loaded.loadCredentials(true); err != nil || loaded.Config.Token != loopbackTestToken {
 		t.Fatal("credentials not saved", err)
 	}
 	info, err := os.Stat(loaded.credentialPath())
 	if err != nil || info.Mode().Perm() != 0600 {
 		t.Fatal("unsafe credential permissions", info, err)
+	}
+}
+
+func TestLoopbackAddsAccountWithoutReplacingExistingLogin(t *testing.T) {
+	f := newLoginFixture(t)
+	first := humanLogin{ID: "first", Email: "first@example.com", Token: "first-token"}
+	if err := f.app.storeLogin(first); err != nil {
+		t.Fatal(err)
+	}
+	stubBrowser(t, func(_, _ string) error {
+		start := <-f.started
+		response := fetchLoginPage(loginCallbackURL(start, url.Values{"code": {loopbackTestCode}}))
+		checkLoginPage(t, response, 200, "Logged in:")
+		return nil
+	})
+	if err := f.app.login(nil); err != nil {
+		t.Fatal(err)
+	}
+	logins, err := f.app.humanLogins()
+	if err != nil || len(logins) != 2 || logins[0] != first || logins[1].ID != "user" || logins[1].Token != loopbackTestToken {
+		t.Fatal("second browser login did not preserve both accounts", err)
 	}
 }
 
@@ -457,7 +485,7 @@ func TestLoginReverseCSRFShowsAttackerAccount(t *testing.T) {
 		t.Fatal("reverse login CSRF silently succeeded", out.String())
 	}
 	loaded := &App{AuthDir: victim.AuthDir, Config: Config{Server: ts.URL}}
-	if err := loaded.loadCredentials(); err != nil {
+	if err := loaded.loadCredentials(true); err != nil {
 		t.Fatal(err)
 	}
 	if loaded.Config.Token == "" {

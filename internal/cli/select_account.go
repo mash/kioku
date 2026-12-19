@@ -134,22 +134,6 @@ func (a *App) selectProjectAccount(accounts []humanLogin) error {
 	if len(accounts) == 0 {
 		return nil
 	}
-	if ns != "" && accounts[0].ID != "" && !a.creating {
-		p, err := readProjects(a.projectsPath())
-		if err != nil {
-			return err
-		}
-		if i := p.find(a.Config.Server, ns); i >= 0 && p.Projects[i].AccountID != "" {
-			id := p.Projects[i].AccountID
-			for _, c := range accounts {
-				if c.ID == id {
-					a.useHuman(c)
-					return nil
-				}
-			}
-			return &accountError{fmt.Errorf("account %s for %s is logged out; log in again or use --account EMAIL_OR_ID to pull", id, ns)}
-		}
-	}
 	if len(accounts) == 1 {
 		a.useHuman(accounts[0])
 		return nil
@@ -157,8 +141,7 @@ func (a *App) selectProjectAccount(accounts []humanLogin) error {
 	if ns == "" || a.creating {
 		return accountChoiceError(accounts, "multiple accounts are logged in")
 	}
-	// Probe membership only for a project that has no saved account. A failed
-	// lookup cannot establish that the remaining match is unique.
+	// A failed lookup cannot establish that the remaining match is unique.
 	var matches []humanLogin
 	for _, c := range accounts {
 		client := *a

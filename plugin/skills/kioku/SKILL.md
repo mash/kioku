@@ -109,7 +109,7 @@ Answer “Where do things stand?” from the saved Wiki and original sources.
   The server and namespace go in `P/.kioku/config` and the Wiki goes in `P/wiki/`.
   The CLI uses the target directory's configuration.
   Only the Claude Code hook looks for configuration and the branch name from cwd up to the filesystem root.
-- Local mode: The CLI manages multiple logins per server and remembers the account for each project. Do not display or edit credential files or tokens. The skill manages selection in the conversation. The CLI stores it in the state file for up to 30 days from the last write. The CLI manages projects.json, and the skill only reads it.
+- Local mode: The CLI manages multiple logins per server and keeps the sender fixed for each session. Do not display or edit credential files or tokens. The skill manages selection in the conversation. The CLI stores it in the state file for up to 30 days from the last write. The CLI manages projects.json, and the skill only reads it.
 - The server generates `wiki/`. Read it without editing.
 - Local mode: Do not call the local copy current if pull failed. Do not bypass permission errors by switching accounts or projects.
 - Local mode: With read-only credentials, do not run `generate` or request elevated access.

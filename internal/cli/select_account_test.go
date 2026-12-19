@@ -105,16 +105,17 @@ func (f *accountFixture) checkCalls(want ...string) {
 	f.calls = nil
 }
 
-func (f *accountFixture) accountID(namespace string) string {
+func (f *accountFixture) checkProjectRegistry() {
 	f.t.Helper()
-	p, err := readProjects(f.app.projectsPath())
+	data, err := os.ReadFile(f.app.projectsPath())
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	if i := p.find(f.server.URL, namespace); i >= 0 {
-		return p.Projects[i].AccountID
+	for _, field := range []string{"account_id", "token-", "@example.com"} {
+		if strings.Contains(string(data), field) {
+			f.t.Fatalf("unexpected %q in projects.json", field)
+		}
 	}
-	return ""
 }
 
 func TestUnboundSelectionWaitsForPullToAddEntry(t *testing.T) {
@@ -128,9 +129,7 @@ func TestUnboundSelectionWaitsForPullToAddEntry(t *testing.T) {
 	if _, _, err := f.run("-n", "org/one", "pull"); err != nil {
 		t.Fatal(err)
 	}
-	if f.accountID("org/one") != "one" {
-		t.Fatal("pull forgot selection")
-	}
+	f.checkProjectRegistry()
 }
 
 func TestServerCommandsAggregateAccounts(t *testing.T) {
@@ -193,9 +192,6 @@ func TestVersionDoesNotSelectAnAccount(t *testing.T) {
 				t.Fatal(err)
 			}
 			f.checkCalls()
-			if f.accountID("org/one") != "" {
-				t.Fatal("version remembered an account")
-			}
 		})
 	}
 }
@@ -208,9 +204,6 @@ func TestProjectAccountRouting(t *testing.T) {
 		if _, _, err := f.run("-n", ns, "pull"); err != nil {
 			t.Fatal(err)
 		}
-		if f.accountID(ns) != id {
-			t.Fatal("missing account", ns)
-		}
 		f.checkCalls("one /api/projects", "two /api/projects", id+" /api/projects", id+" /api/projects/"+ns+"/snapshot")
 		if _, _, err := f.run("-n", ns, "whoami"); err != nil {
 			t.Fatal(err)
@@ -221,12 +214,33 @@ func TestProjectAccountRouting(t *testing.T) {
 		if _, _, err := f.run("-n", ns, "project", "set", "--wiki-language", "ja"); err != nil {
 			t.Fatal(err)
 		}
-		f.checkCalls(id+" /api/me", id+" /api/projects", id+" /api/projects/"+ns)
+		f.checkCalls("one /api/projects", "two /api/projects", id+" /api/me",
+			"one /api/projects", "two /api/projects", id+" /api/projects",
+			"one /api/projects", "two /api/projects", id+" /api/projects/"+ns)
 	}
-	data, err := os.ReadFile(f.app.projectsPath())
-	if err != nil || strings.Contains(string(data), "token-") || strings.Contains(string(data), "@example.com") {
-		t.Fatal("unexpected project credential data", err)
+	f.checkProjectRegistry()
+}
+
+func TestOldProjectAccountIgnored(t *testing.T) {
+	f := newAccountFixture(t)
+	f.bind("org/one")
+	path := f.app.projectsPath()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
 	}
+	legacy := strings.Replace(string(data), `"namespace":`, `"account_id":"two","namespace":`, 1)
+	if legacy == string(data) {
+		t.Fatal("missing project entry")
+	}
+	if err := os.WriteFile(path, []byte(legacy), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := f.run("pull", "--description", "new description"); err != nil {
+		t.Fatal(err)
+	}
+	f.checkCalls("one /api/projects", "two /api/projects", "one /api/projects/org/one/snapshot")
+	f.checkProjectRegistry()
 }
 
 func TestAmbiguousSelectionAndLogout(t *testing.T) {
@@ -240,27 +254,22 @@ func TestAmbiguousSelectionAndLogout(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.checkCalls("one /api/projects", "two /api/projects")
-	if _, _, err := f.run("--account", "two@example.com", "pull"); err != nil || f.accountID("org/one") != "two" {
+	if _, _, err := f.run("--account", "two@example.com", "pull"); err != nil {
 		t.Fatal(err)
 	}
 	f.checkCalls("two /api/projects/org/one/snapshot")
-	f.failures["one /api/projects/org/one/snapshot"] = 404
-	if _, _, err := f.run("--account", "one", "pull"); err == nil || f.accountID("org/one") != "two" {
-		t.Fatal("failed override changed choice", err)
+	f.checkProjectRegistry()
+	if _, _, err := f.run("pull"); err == nil || !strings.Contains(err.Error(), "--account") {
+		t.Fatal("explicit choice persisted", err)
 	}
-	f.checkCalls("one /api/projects/org/one/snapshot")
+	f.checkCalls("one /api/projects", "two /api/projects")
 	if _, _, err := f.run("--account", "two", "logout"); err != nil {
 		t.Fatal(err)
 	}
-	f.checkCalls("two /api/logout")
-	if _, _, err := f.run("pull"); err == nil || !strings.Contains(err.Error(), "logged out") {
+	if _, _, err := f.run("pull"); err != nil {
 		t.Fatal(err)
 	}
-	f.checkCalls()
-	if _, _, err := f.run("--account", "one", "whoami"); err != nil {
-		t.Fatal(err)
-	}
-	f.checkCalls("one /api/me")
+	f.checkCalls("two /api/logout", "one /api/projects/org/one/snapshot")
 }
 
 func TestAccountDiscoveryFailsClosed(t *testing.T) {
@@ -333,7 +342,7 @@ func TestStopUsesOriginalAccount(t *testing.T) {
 	}
 	f.checkCalls("one /api/projects/org/one/snapshot", "two /api/projects/org/one/snapshot")
 	s, err := readSession(mustSessionPath(t, "chat"), time.Now())
-	if err != nil || s.AccountID != "one" || f.accountID("org/one") != "two" {
+	if err != nil || s.AccountID != "one" {
 		t.Fatal("wrong session account", err)
 	}
 	in := sessionHookInput{SessionID: "chat", Transcript: filepath.Join(t.TempDir(), "rollout.jsonl")}
@@ -387,7 +396,7 @@ func TestConcurrentAccountLogins(t *testing.T) {
 	}
 }
 
-func TestAccountBindingOnJoinAndCreate(t *testing.T) {
+func TestJoinAndCreateDoNotStoreAccount(t *testing.T) {
 	for name, cmd := range map[string][]string{
 		"org/shared": {"project", "join", "invite"},
 		"org/new":    {"-n", "org/new", "project", "create"},
@@ -398,9 +407,10 @@ func TestAccountBindingOnJoinAndCreate(t *testing.T) {
 				t.Fatal("missing account accepted", err)
 			}
 			f.checkCalls()
-			if _, _, err := f.run(append([]string{"--account", "two"}, cmd...)...); err != nil || f.accountID(name) != "two" {
-				t.Fatal("missing binding", err)
+			if _, _, err := f.run(append([]string{"--account", "two"}, cmd...)...); err != nil {
+				t.Fatal(err)
 			}
+			f.checkProjectRegistry()
 		})
 	}
 }
@@ -417,7 +427,6 @@ func TestTriggerRequiresKnownAccountBeforeBackgroundPull(t *testing.T) {
 	if got := autoSelect(in, p, nil, "../../prompts", time.Now()); got != "" || args != nil {
 		t.Fatal("trigger guessed account")
 	}
-	p.AccountID = "one"
 	f.setOrgAccounts(map[string]string{"org": "two@example.com"})
 	if got := autoSelect(in, p, nil, "../../prompts", time.Now()); got == "" || len(args) < 3 || !reflect.DeepEqual(args[len(args)-3:], []string{"--account", "two", "pull"}) {
 		t.Fatal("trigger lost account", args)
@@ -439,7 +448,7 @@ func (f *accountFixture) setOrgAccounts(rules map[string]string) {
 	}
 }
 
-func TestOrgAccountOverridesSharedMembershipAndPreviousChoice(t *testing.T) {
+func TestExplicitAccountOverridesOrgForOneCommand(t *testing.T) {
 	f := newAccountFixture(t)
 	f.setOrgAccounts(map[string]string{"work": "one@example.com", "personal": "two"})
 	for _, tc := range []struct{ ns, login string }{{"work/a", "one"}, {"personal/a", "two"}, {"personal/b", "two"}} {
@@ -451,7 +460,7 @@ func TestOrgAccountOverridesSharedMembershipAndPreviousChoice(t *testing.T) {
 		if _, _, err := f.run("-n", tc.ns, "whoami"); err != nil {
 			t.Fatal(err)
 		}
-		if _, _, err := f.run("pull"); err != nil || f.accountID(tc.ns) != tc.login {
+		if _, _, err := f.run("pull"); err != nil {
 			t.Fatal("unexpected project login", tc.ns, err)
 		}
 		endpoint := " /api/projects/" + tc.ns + "/snapshot"

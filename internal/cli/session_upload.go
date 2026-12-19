@@ -76,8 +76,7 @@ func uploadDelta(in sessionHookInput, s *sessionState) error {
 	if err != nil || a.Config.Server != s.Server || a.Config.Namespace != s.Namespace {
 		return errors.New("session binding unavailable")
 	}
-	// Stop never discovers a different account. A project may have been
-	// rebound in another terminal since this conversation began.
+	// Keep the original sender even if the organization settings changed.
 	accounts, err := a.humanLogins()
 	if err != nil {
 		return err

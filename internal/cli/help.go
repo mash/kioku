@@ -79,9 +79,8 @@ Run login again to add an account on the same server. Logins live in ~/.config/k
 With multiple logins, whoami, project list and org list show all accounts unless
 you pass -n or --account. Other server-wide commands require an account choice.
 Project commands use --account, then ~/.config/kioku/org-accounts.json
-(server origin -> organization -> email or ID), then the saved project login.
-If no account is configured for a project or organization,
-pull selects the sole member or asks for --account. To choose or change it, run
+(server origin -> organization -> email or ID). Otherwise pull selects the
+sole member or asks for --account. To select a login for one command, run
 kioku --account EMAIL_OR_ID -n ORG/PROJECT pull in a new session.
 Logout removes only the selected account. Stop uses the session's original account.
 Connector agent credentials are stored per project in ~/.config/kioku/agents.

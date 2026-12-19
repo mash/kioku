@@ -167,7 +167,7 @@ func updateSession(sid string, now time.Time, decide func(old *sessionState) (*s
 	return nil
 }
 
-// Do not rebind the shared mirror before rejecting an account change.
+// Reject a change of sender before updating the shared mirror.
 func (a *App) checkSessionAccount() error {
 	path, err := sessionPath(currentSessionID())
 	if err != nil {

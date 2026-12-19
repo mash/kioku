@@ -12,7 +12,6 @@ import (
 )
 
 type projectEntry struct {
-	AccountID   string   `json:"account_id,omitempty"`
 	General     bool     `json:"general,omitempty"`
 	Triggers    []string `json:"triggers,omitempty"`
 	Server      string   `json:"server"`
@@ -140,10 +139,6 @@ func (a *App) addProjectEntry(server, namespace, dir string, description *string
 		}
 		entry := &p.Projects[i]
 		changed := added
-		if a.accountID != "" && entry.AccountID != a.accountID && (!a.backgroundPull || entry.AccountID == "") {
-			entry.AccountID = a.accountID
-			changed = true
-		}
 		if description != nil && entry.Description != *description {
 			entry.Description = *description
 			changed = true

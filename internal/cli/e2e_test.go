@@ -44,7 +44,7 @@ func TestCLIFullWorkflow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := server.New(server.Config{Prompts: rendered, GenerateDebounce: time.Hour, BaseURL: "http://127.0.0.1"}, stateStore, local.Store{Dir: filepath.Join(data, "objects")}, key)
+	s := server.New(server.Config{Prompts: rendered, BaseURL: "http://127.0.0.1"}, stateStore, local.Store{Dir: filepath.Join(data, "objects")}, key)
 	ts := httptest.NewServer(s.Handler())
 	s.Config.BaseURL = ts.URL
 	ctx, cancel := context.WithCancel(context.Background())

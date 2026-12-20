@@ -13,7 +13,7 @@ The selected project's sharing settings apply to all uploaded conversation and t
 
 With a trusted plugin and write credentials, the parent Stop hook uploads filtered session changes. The first upload includes the available history since the start or fork. Do not fetch a document again, launch another agent or create submission files. A tool result is useful only to the extent its actual text is in the transcript. MCP-only sessions can read and search. They do not upload. In Claude Code Cloud, use connector login if the CLI has no credentials.
 
-Use `kioku status` for accepted inputs and pending analysis. Uploads are best effort. Generation is scheduled 12 hours after the last accepted change. `kioku generate --wait` processes inputs already received. The current turn is submitted only after its response.
+Use `kioku status` for accepted inputs and pending analysis. Uploads are best effort. The first accepted change schedules a project's first generation in 1 hour. Later batches are scheduled 12 hours after their first accepted change. Further uploads do not postpone `next_generate_at`. `kioku generate --wait` processes inputs already received. The current turn is submitted only after its response.
 
 Before writing a prompt to configure or generate a View, read [views.md](references/views.md).
 

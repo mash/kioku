@@ -87,6 +87,7 @@ class PackageTests(unittest.TestCase):
         self.assertIn('kioku session disable', text)
         self.assertIn('426', text)
         self.assertIn('checksum', text)
+        self.assertIn('1 hour', text)
         self.assertIn('12 hours', text)
         self.assertNotIn('put file:///PATH', text)
         self.assertNotIn('queue add', text)

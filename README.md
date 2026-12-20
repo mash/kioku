@@ -1,6 +1,6 @@
 # Kioku
 
-Kioku builds a shared project Wiki from Claude Code and Codex session text. The parent Stop hook uploads filtered changes to the selected project. After 12 hours without new input, Kioku extracts sources per session, analyzes changed sources together, then refreshes HTML Views. Members can pull the Wiki or read it through the browser or MCP.
+Kioku builds a shared project Wiki from Claude Code and Codex session text. The parent Stop hook uploads filtered changes to the selected project. The first upload schedules generation in 1 hour. Each subsequent batch starts a fixed 12-hour wait with its first upload. Kioku extracts sources per session, analyzes changed sources together, then refreshes HTML Views. Members can pull the Wiki or read it through the browser or MCP.
 
 **Sharing** applies to the whole project. The first upload includes the available conversation and tool text. Before opening sensitive material, run `kioku session disable`. It stops future uploads in this session. It cannot revoke previous receipts.
 
@@ -75,7 +75,7 @@ Claude Code と Codex の会話・ツール結果をプロジェクトごとに�
 ```mermaid
 flowchart LR
   A[親の Stop] --> B[差分を同期送信]
-  B -->|最終受理から12時間後または手動| C[セッションごとに抽出]
+  B -->|初回1時間後・以降12時間後または手動| C[セッションごとに抽出]
   C --> D[原資料を公開]
   D -->|未分析の変更あり| E[まとめて分析]
   E --> F[Wiki 公開]
@@ -183,7 +183,7 @@ kioku --account me@example.com logout
 - 共有範囲は選択したプロジェクトの設定に従います。最初の Stop は利用できる履歴を先頭まで遡ります。機密ファイルと既知の秘密値は除外しますが、すべての機密情報を検出できる保証はありません。送らない作業は先に `kioku session disable` を実行してください。送信先の変更と送信再開には新しいセッションが必要です。
 - Claude Code は SessionStart、UserPromptSubmit、Stop を使用します。Codex ローカルは SessionStart、Stop を使用します。必要な権限は書き込みです。MCP 単独では一覧・参照・検索と CLI 認証を利用できます。
 - 送信を待つのは最大約10秒です。失敗時は次の Stop でサーバーの受理位置から再試行します。Stop が発生しなかった場合や、履歴に残らなかった本文は回収できません。クラウドの動作確認手順は [CLOUD_AGENTS.md](docs/CLOUD_AGENTS.md) にあります。
-- 最後の受理から12時間後に生成します。更新が続くと延長されます。`status` の `inbox_count` は未処理の差分数、`source_revision` は原資料の更新番号、`analysis_pending` は分析への未反映を示します。
+- プロジェクトの最初の差分を受理すると、1時間後に生成を予約します。以降は、各回の最初の差分を受理した時点から12時間後に予約します。追加の差分が届いても予定は変わりません。`status` の `next_generate_at` で次回の予定を確認できます。`status` の `inbox_count` は未処理の差分数、`source_revision` は原資料の更新番号、`analysis_pending` は分析への未反映を示します。
 
 ## Wiki
 

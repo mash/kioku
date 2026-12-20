@@ -32,7 +32,6 @@ type Config struct {
 	AgentMaxSessions           int
 	AgentJobTimeout            time.Duration
 	AgentMaxSessionCents       int64
-	GenerateDebounce           time.Duration
 	BaseURL                    string
 	Providers                  map[string]auth.Provider
 	SignupAllowlist            SignupAllowlist

@@ -134,6 +134,8 @@ func (o *storageOperations) prepareInput(ctx context.Context, id string, file bo
 			// uploads set their own deadline after this transaction.
 			project := input.Project
 			project.NextGenerateAt = nil
+			// Count the first batch even while extraction is running or if it publishes nothing.
+			project.Data.GenerationStarted = true
 			if err := q.PutProject(project); err != nil {
 				return err
 			}

@@ -62,12 +62,14 @@ Global flags (before command): -n ORG/PROJECT; -C DIRECTORY; --server ORIGIN; --
   project delete --yes                         Delete project and cloud objects
   job status|wait JOB_ID
 
-Stop sends filtered session changes. Generation starts 12 hours after the last upload.
+The first accepted upload schedules generation in 1 hour. Each later batch is due
+12 hours after its first upload. Further uploads do not postpone generation.
+Check next_generate_at in status for the scheduled time.
 Use generate --wait to generate immediately and pull the completed wiki.
 Stop uploads filtered session text to the selected project, including prior history
 on first use. Sharing follows project settings. Run session disable to stop future
-uploads. Start a new session to switch projects. Generation waits 12 hours after
-the last accepted change. Exceeding 64 MiB of Wiki content discards pending input.
+uploads. Start a new session to switch projects.
+Exceeding 64 MiB of Wiki content discards pending input.
 The selected directory's .kioku/config selects server and namespace; no parent search.
 Namespace directory selection resolves server from --server, KIOKU_SERVER, then the default.
 The CLI maintains ~/.config/kioku/projects.json; --description updates its entry.

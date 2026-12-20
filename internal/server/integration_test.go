@@ -48,7 +48,7 @@ func setupWithWorker(t *testing.T, startWorker bool) *fixture {
 		t.Fatal(err)
 	}
 	// Lifecycle tests queue jobs explicitly, including fixtures that start a worker later.
-	s := New(Config{Prompts: defaultPrompts(t), GenerateDebounce: time.Hour, BaseURL: "http://127.0.0.1", Providers: map[string]auth.Provider{}}, stateStore, local.Store{Dir: dir + "/objects"}, key)
+	s := New(Config{Prompts: defaultPrompts(t), BaseURL: "http://127.0.0.1", Providers: map[string]auth.Provider{}}, stateStore, local.Store{Dir: dir + "/objects"}, key)
 	s.Config.Providers["google"] = auth.Provider{Name: "google", Client: &http.Client{Transport: oauthTransport(func(r *http.Request) (*http.Response, error) {
 		uid := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 		var u model.User

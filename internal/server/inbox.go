@@ -129,9 +129,12 @@ func (o *storageOperations) saveDelta(ctx context.Context, item store.InboxRow, 
 		if err != nil {
 			return err
 		}
-		wait := o.config.GenerateDebounce
-		if wait <= 0 {
-			wait = 12 * time.Hour
+		if p.NextGenerateAt != nil {
+			return nil
+		}
+		wait := 12 * time.Hour
+		if p.WikiRevision == nil && !p.Data.GenerationStarted {
+			wait = time.Hour
 		}
 		due := o.now().Add(wait).UnixMilli()
 		p.NextGenerateAt = &due

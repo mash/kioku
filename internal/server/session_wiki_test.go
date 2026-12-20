@@ -50,16 +50,15 @@ func TestSessionReceipt(t *testing.T) {
 	f, token, p, _ := managedFixture(t)
 	now := time.Unix(1800000000, 0)
 	f.s.storage.now = func() time.Time { return now }
-	f.s.Config.GenerateDebounce = 12 * time.Hour
+	due := now.Add(time.Hour)
 	if code := postDelta(t, f, token, p.ID, "chat", "", "one", "first"); code != 202 {
 		t.Fatal(code)
 	}
-	now = now.Add(11 * time.Hour)
+	now = now.Add(30 * time.Minute)
 	if code := postDelta(t, f, token, p.ID, "chat", "one", "two", "second"); code != 202 {
 		t.Fatal(code)
 	}
-	due := now.Add(12 * time.Hour)
-	now = now.Add(10 * time.Hour)
+	now = now.Add(15 * time.Minute)
 	if code := postDelta(t, f, token, p.ID, "chat", "one", "two", "second"); code != 200 {
 		t.Fatal(code)
 	}
@@ -92,6 +91,27 @@ func TestSessionReceipt(t *testing.T) {
 			}
 			return nil
 		}))
+	}
+}
+
+func TestSessionUpdateDeadline(t *testing.T) {
+	f, token, p, _ := managedFixture(t)
+	publishWebWiki(t, f.stateStore, f.s.Blobs, p.ID, map[string]string{"wiki/index.md": "# Index"})
+	now := time.Now().Truncate(time.Millisecond)
+	f.s.storage.now = func() time.Time { return now }
+	due := now.Add(12 * time.Hour)
+	for _, sid := range []string{"first", "second", "overdue"} {
+		if code := postDelta(t, f, token, p.ID, sid, "", "one", "text"); code != 202 {
+			t.Fatal(code)
+		}
+		if got := fixtureProjectsGet(t, f, p.ID).NextGenerateAt; !got.Equal(due) {
+			t.Fatalf("%s: deadline %v, want %v", sid, got, due)
+		}
+		now = now.Add(7 * time.Hour)
+	}
+	generationTick(t, f, now)
+	if got := fixtureProjectsGet(t, f, p.ID).NextGenerateAt; !got.IsZero() {
+		t.Fatalf("queued generation retained deadline %v", got)
 	}
 }
 
@@ -139,6 +159,11 @@ func TestSessionExtractionThenAnalysis(t *testing.T) {
 	if !strings.Contains(input["session.jsonl"], "release in April") || !strings.Contains(input["session.jsonl"], "change to May") || input["WIKI.md"] != "" {
 		t.Fatal(input)
 	}
+	if got := fixtureProjectsGet(t, f, p.ID).NextGenerateAt; !got.IsZero() {
+		t.Fatalf("manual generation retained deadline %v", got)
+	}
+	now := time.Now().Truncate(time.Millisecond)
+	f.s.storage.now = func() time.Time { return now }
 	if code := postDelta(t, f, token, p.ID, "chat", "two", "three", "late change"); code != 202 {
 		t.Fatal(code)
 	}
@@ -173,6 +198,9 @@ func TestSessionExtractionThenAnalysis(t *testing.T) {
 		proj, e := q.Project(p.ID)
 		if e != nil {
 			return e
+		}
+		if want := now.Add(12 * time.Hour); proj.NextGenerateAt == nil || *proj.NextGenerateAt != want.UnixMilli() {
+			t.Fatalf("input received during initial generation should be due at %v, got %v", want, proj.NextGenerateAt)
 		}
 		if proj.Data.SourceRevision != 1 || proj.Data.AnalyzedRevision != 1 {
 			t.Fatal(proj)

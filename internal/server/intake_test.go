@@ -38,7 +38,7 @@ func markAnalysisPending(t *testing.T, f *fixture, pid string) {
 			return e
 		}
 		p.Data.SourceRevision++
-		due := time.Now().Add(f.s.Config.GenerateDebounce).UnixMilli()
+		due := time.Now().Add(time.Hour).UnixMilli()
 		p.NextGenerateAt = &due
 		return q.PutProject(p)
 	}))

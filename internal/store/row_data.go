@@ -10,11 +10,12 @@ type UserData struct {
 	Name string `json:"name"`
 }
 type ProjectData struct {
-	SourceRevision   int64  `json:"source_revision,omitempty"`
-	AnalyzedRevision int64  `json:"analyzed_revision,omitempty"`
-	Name             string `json:"name"`
-	WikiUpdatedAt    *int64 `json:"wiki_updated_at"`
-	WikiLanguage     string `json:"wiki_language"`
+	GenerationStarted bool   `json:"generation_started,omitempty"`
+	SourceRevision    int64  `json:"source_revision,omitempty"`
+	AnalyzedRevision  int64  `json:"analyzed_revision,omitempty"`
+	Name              string `json:"name"`
+	WikiUpdatedAt     *int64 `json:"wiki_updated_at"`
+	WikiLanguage      string `json:"wiki_language"`
 }
 type InviteData struct {
 	Email *string `json:"email"`

@@ -119,7 +119,6 @@ func run() error {
 		TrustedProxy:               trustedNetwork,
 		AnthropicWebhookSigningKey: os.Getenv("ANTHROPIC_WEBHOOK_SIGNING_KEY"),
 		ExtractionModel:            os.Getenv("KIOKU_EXTRACTION_MODEL"),
-		GenerateDebounce:           12 * time.Hour,
 		BaseURL:                    base,
 		Providers:                  providers,
 		SignupAllowlist:            signupAllowlist,

@@ -102,7 +102,7 @@ func openCrashStorage(t *testing.T, root string) (*store.Database, *storageOpera
 	if err != nil {
 		t.Fatal(err)
 	}
-	o := newStorageOperations(db, objects, &Config{MaxWikiBytes: 64 << 20, GenerateDebounce: 10 * time.Second, AgentJobTimeout: time.Hour, AgentMaxSessions: 4, AgentMaxSessionCents: 1000})
+	o := newStorageOperations(db, objects, &Config{MaxWikiBytes: 64 << 20, AgentJobTimeout: time.Hour, AgentMaxSessions: 4, AgentMaxSessionCents: 1000})
 	o.now = func() time.Time { return time.UnixMilli(1000) }
 	return db, o
 }

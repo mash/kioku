@@ -18,7 +18,9 @@ The Stop hook allows about 10 seconds, 32 MiB compressed and 256 MiB expanded. F
 
 ## Scheduling and freshness
 
-Each accepted delta resets the project's automatic generation time to 12 hours later. Continuous work can postpone it indefinitely. `kioku generate --wait` starts immediately and pulls on success. `--rewrite` regenerates analysis while preserving sources. Check `kioku status` for pending input and analysis. Input received during generation waits for the next run.
+The first accepted delta in a new project schedules generation 1 hour later. Each subsequent batch is due 12 hours after its first accepted delta. Further uploads leave the project's deadline unchanged, even if it is overdue. See `next_generate_at` in `kioku status`.
+
+When a manual or automatic run claims its inputs, it consumes the schedule. The first run counts even if extraction fails or publishes no changes. New input received after that point starts the next batch. `kioku generate --wait` starts immediately and pulls on success. `--rewrite` regenerates analysis while preserving sources. Check `kioku status` for pending input and analysis.
 
 1. Pin waiting deltas and group by session. Each extraction gets `JOB.md`, `session.jsonl` and its existing session source, if any. `KIOKU_EXTRACTION_MODEL` defaults to `claude-haiku-4-5`. The agent returns only changed sources. A valid empty archive consumes the input. Source publication and release of those input references commit together. Unreferenced objects are garbage collected separately. Provider cleanup can lag.
 2. Session facts use `source-session-{hash}.md`. Documents use `source-{slug}-{hash}.md` with the first 16 hex digits of SHA-256 of their exact URL or local key. Equal update timestamps do not create new pages. A more recent fetch wins, including partial text. Successful sources are immediately readable. Failed sessions wait for a later generation. After three failures the server drops that input without rewinding the cursor.

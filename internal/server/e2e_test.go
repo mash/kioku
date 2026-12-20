@@ -52,7 +52,7 @@ func newConfiguredE2E(t *testing.T, configureServer func(*Server), configure ...
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	s := New(Config{Prompts: defaultPrompts(t), GenerateDebounce: time.Hour}, db, objects, cipher)
+	s := New(Config{Prompts: defaultPrompts(t)}, db, objects, cipher)
 	ts := httptest.NewUnstartedServer(s.Handler())
 	t.Cleanup(ts.Close)
 	s.Config.BaseURL = "http://" + ts.Listener.Addr().String()

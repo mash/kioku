@@ -1,4 +1,10 @@
 {
+  "jobs.attempts": "生成失敗回数",
+  "jobs.retried": "形式の修正を試行済み",
+  "jobs.held": "隔離済み（手動再試行のみ）",
+  "jobs.next": "次回の自動生成",
+  "jobs.unscheduled": "予定なし",
+  "jobs.retry": "失敗した入力は Wiki に未反映です。kioku generate --wait で再試行できます。",
   "wiki.analysis_pending": "原資料の更新は公開済みです。分析への反映はまだです。",
   "jobs.extracting": "抽出中",
   "jobs.extraction_failures": "抽出失敗",

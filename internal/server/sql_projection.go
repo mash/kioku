@@ -84,6 +84,7 @@ func jobProjections(rows []store.JobRow) []model.Job {
 }
 func jobValue(row store.JobRow) model.Job {
 	j := model.Job{ExtractionFailures: row.Data.ExtractionFailures, Extracting: row.Data.ViewGeneration != nil && row.Data.ViewGeneration.Extracting, ID: row.ID, ProjectID: row.ProjectID, Kind: row.Kind, Status: row.Status, Created: storageDate(row.Created), UserID: row.Data.UserID, AgentID: store.ValueString(row.Data.AgentID), AgentBudgetCents: row.Data.AgentBudgetCents, Automatic: row.Data.Automatic, Error: store.ValueString(row.Data.Error), Revision: store.ValueString(row.Data.Revision), WikiStatus: store.ValueString(row.Data.WikiStatus), Unchanged: row.Data.Unchanged, Views: []model.ViewJobResult{}}
+	j.ExtractionErrors = row.Data.ExtractionErrors
 	for _, v := range row.Data.Views {
 		j.Views = append(j.Views, model.ViewJobResult{ViewID: v.ViewID, Slug: v.Slug, Status: v.Status, Error: store.ValueString(v.Error)})
 	}

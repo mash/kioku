@@ -29,6 +29,7 @@ func (s *Server) jobsPage(w http.ResponseWriter, r *http.Request, uid string) er
 			return err
 		}
 		for _, j := range jobProjections(rows) {
+			j.NextGenerateAt = project.NextGenerateAt
 			text, raw := webDiagnostic(lang, strings.ReplaceAll(j.Error, project.ID, "[project]"))
 			j.Error = text
 			j.Status = webStatus(lang, "job", j.Status)

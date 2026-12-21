@@ -126,7 +126,8 @@ func (s *Server) job(w http.ResponseWriter, r *http.Request, uid string) error {
 	pid, id := r.PathValue("project"), r.PathValue("job")
 	var job model.Job
 	if err := s.Store.Read(r.Context(), func(q *store.Queries) error {
-		if _, err := sqlMember(q, pid, uid); err != nil {
+		project, err := sqlMember(q, pid, uid)
+		if err != nil {
 			return err
 		}
 		j, err := q.Job(id)
@@ -140,6 +141,7 @@ func (s *Server) job(w http.ResponseWriter, r *http.Request, uid string) error {
 			return fail(404, "job not found")
 		}
 		job = jobValue(j)
+		job.NextGenerateAt = optionalDate(project.NextGenerateAt)
 		return nil
 	}); err != nil {
 		return err

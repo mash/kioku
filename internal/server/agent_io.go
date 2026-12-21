@@ -181,6 +181,10 @@ func (s *Server) validateWikiOutput(ctx context.Context, job store.JobRow, body 
 	sid := ""
 	if job.Kind == "extract" {
 		sid = job.Data.ViewTask.SessionID
+		pages, err = wiki.ExtractionPages(pages, sid)
+		if err != nil {
+			return 0, &agentgen.OutputError{Problems: []string{err.Error()}}
+		}
 	}
 	if err = wiki.ValidateStage(pages, previous, sid); err != nil {
 		return 0, &agentgen.OutputError{Problems: []string{err.Error()}}

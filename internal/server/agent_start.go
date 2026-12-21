@@ -177,6 +177,9 @@ func (s *Server) startAgentJob(ctx context.Context, job store.JobRow, deferred .
 		runSpec.ModelID = s.Config.ExtractionModel
 		runSpec.System = prompts.ExtractSystem + "\nWrite session facts in " + language + ". Preserve the original language of documents."
 		runSpec.FirstMessage = stageRunnerMessage(vars.InputURL, vars.OutputURL, offline, "session.jsonl")
+		if reason := job.Data.ViewTask.Correction; reason != "" {
+			runSpec.FirstMessage += "\nYour previous archive failed validation: " + reason + ". Rebuild it from the same input. Correct this problem and check every file against the format rules before submitting."
+		}
 	} else if job.ParentID != nil {
 		runSpec.System = viewRunnerSystem + prompts.ViewLanguage(language)
 		runSpec.FirstMessage = viewRunnerMessage(vars.InputURL, vars.OutputURL, offline)

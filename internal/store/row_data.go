@@ -43,23 +43,24 @@ type AuditData struct {
 	Detail string `json:"detail"`
 }
 type JobData struct {
-	Extracted          bool             `json:"extracted,omitempty"`
-	ExtractionFailures int              `json:"extraction_failures,omitempty"`
-	SourceRevision     int64            `json:"source_revision,omitempty"`
-	Run                *RunData         `json:"run"`
-	UserID             string           `json:"user_id"`
-	AgentID            *string          `json:"agent_id"`
-	AgentBudgetCents   int64            `json:"agent_budget_cents"`
-	Automatic          bool             `json:"automatic"`
-	WikiLanguage       string           `json:"wiki_language,omitempty"`
-	Rewrite            bool             `json:"rewrite,omitempty"`
-	Error              *string          `json:"error"`
-	Revision           *string          `json:"revision"`
-	WikiStatus         *string          `json:"wiki_status"`
-	Unchanged          bool             `json:"unchanged"`
-	Views              []ViewResultData `json:"views"`
-	ViewGeneration     *GenerationData  `json:"view_generation"`
-	ViewTask           *ViewTaskData    `json:"view_task"`
+	ExtractionErrors   []model.ExtractionFailure `json:"extraction_errors,omitempty"`
+	Extracted          bool                      `json:"extracted,omitempty"`
+	ExtractionFailures int                       `json:"extraction_failures,omitempty"`
+	SourceRevision     int64                     `json:"source_revision,omitempty"`
+	Run                *RunData                  `json:"run"`
+	UserID             string                    `json:"user_id"`
+	AgentID            *string                   `json:"agent_id"`
+	AgentBudgetCents   int64                     `json:"agent_budget_cents"`
+	Automatic          bool                      `json:"automatic"`
+	WikiLanguage       string                    `json:"wiki_language,omitempty"`
+	Rewrite            bool                      `json:"rewrite,omitempty"`
+	Error              *string                   `json:"error"`
+	Revision           *string                   `json:"revision"`
+	WikiStatus         *string                   `json:"wiki_status"`
+	Unchanged          bool                      `json:"unchanged"`
+	Views              []ViewResultData          `json:"views"`
+	ViewGeneration     *GenerationData           `json:"view_generation"`
+	ViewTask           *ViewTaskData             `json:"view_task"`
 }
 type RunData struct {
 	UsesProviderFiles bool    `json:"uses_provider_files"`
@@ -87,8 +88,9 @@ type GenerationData struct {
 	Next       int   `json:"next"`
 }
 type ViewTaskData struct {
-	SessionID string `json:"session_id,omitempty"`
-	ViewID    string `json:"view_id"`
+	Correction string `json:"correction,omitempty"`
+	SessionID  string `json:"session_id,omitempty"`
+	ViewID     string `json:"view_id"`
 }
 type ViewData struct {
 	Title          *string `json:"title"`

@@ -127,3 +127,24 @@ func TestSessionJobWaitRecordsPull(t *testing.T) {
 		t.Fatal(s)
 	}
 }
+
+func TestWaitExtractionFailure(t *testing.T) {
+	sessionTestEnv(t)
+	a, _, _, _ := syncFixture(t)
+	for _, revision := range []string{"", "old"} {
+		out := a.Out.(*bytes.Buffer)
+		out.Reset()
+		j := model.Job{ID: "job", Status: "completed", Unchanged: true, Revision: revision, ExtractionFailures: 1, ExtractionErrors: []model.ExtractionFailure{{Reason: "invalid source_url", Attempts: 3, Quarantined: true}}}
+		if err := a.waitGeneration(j, ""); err == nil || !strings.Contains(err.Error(), "generate --wait") {
+			t.Fatal(err)
+		}
+		for _, want := range []string{"not applied", "invalid source_url", "quarantined", "none scheduled"} {
+			if !strings.Contains(out.String(), want) {
+				t.Fatal(out)
+			}
+		}
+		if strings.Contains(out.String(), "Local Wiki sync:") != (revision != "") {
+			t.Fatal(out)
+		}
+	}
+}

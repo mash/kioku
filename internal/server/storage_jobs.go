@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -100,6 +101,18 @@ func (o *storageOperations) prepareInput(ctx context.Context, id string, file bo
 		}
 		if input.Job.ParentID == nil && !input.Job.Data.Extracted {
 			input.Inbox, err = q.AvailableInbox(input.Project.ID, false)
+			if input.Job.Data.Automatic {
+				// Do not publish a later delta ahead of a quarantined one.
+				held := map[string]bool{}
+				for _, item := range input.Inbox {
+					if item.Data.Failures >= extractionLimit {
+						held[item.Data.SessionID] = true
+					}
+				}
+				input.Inbox = slices.DeleteFunc(input.Inbox, func(row store.InboxRow) bool {
+					return held[row.Data.SessionID]
+				})
+			}
 			for _, item := range input.Inbox {
 				if item.Data.SessionID == "" {
 					return fail(409, "process legacy inbox before cutover")

@@ -9,7 +9,12 @@
     <td><a href="/api/projects/{{$.Data.Namespace}}/jobs/{{.ID}}">{{.ID}}</a></td>
     <td>{{if .Extracting}}{{msg $lang "jobs.extracting"}}{{else}}{{.Status}}{{end}}{{if .ExtractionFailures}} · {{msg $lang "jobs.extraction_failures"}} {{.ExtractionFailures}}{{end}}</td>
     <td>{{.Created.Format "2006-01-02 15:04 UTC"}}</td>
-    <td{{if .RawError}} lang=""{{end}}>{{if .Error}}{{.Error}}{{else}}—{{end}}</td>
+    <td{{if .RawError}} lang=""{{end}}>{{if .Error}}{{.Error}}{{else if not .ExtractionFailures}}—{{end}}
+      {{- if .ExtractionFailures}}
+        {{range .ExtractionErrors}}<div><span lang="en">{{.Reason}}</span> · {{msg $lang "jobs.attempts"}} {{.Attempts}}{{if .Retried}} · {{msg $lang "jobs.retried"}}{{end}}{{if .Quarantined}} · {{msg $lang "jobs.held"}}{{end}}</div>{{end}}
+        <div>{{msg $lang "jobs.next"}} · {{if .NextGenerateAt.IsZero}}{{msg $lang "jobs.unscheduled"}}{{else}}{{.NextGenerateAt.Format "2006-01-02 15:04 UTC"}}{{end}}</div>
+        <div>{{msg $lang "jobs.retry"}}</div>
+      {{end}}</td>
   </tr>{{end}}</tbody>
 </table></div>
 {{else}}<p>{{msg $lang "jobs.empty"}}</p>{{end}}

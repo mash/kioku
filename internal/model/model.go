@@ -47,24 +47,33 @@ type ProjectEntry struct {
 // MaxJSONRequestBytes bounds API request bodies such as View settings.
 const MaxJSONRequestBytes = 16 << 20
 
+type ExtractionFailure struct {
+	Reason      string `json:"reason"`
+	Attempts    int    `json:"attempts"`
+	Retried     bool   `json:"retried,omitempty"`
+	Quarantined bool   `json:"quarantined,omitempty"`
+}
+
 type Job struct {
-	ExtractionFailures int             `json:"extraction_failures,omitempty"`
-	Extracting         bool            `json:"extracting,omitempty"`
-	AgentBudgetCents   int64           `json:"agent_budget_cents"`
-	Run                *AgentRun       `json:"run,omitempty"`
-	Unchanged          bool            `json:"unchanged"`
-	Kind               string          `json:"kind"`
-	Automatic          bool            `json:"automatic"`
-	AgentID            string          `json:"agent_id"`
-	ID                 string          `json:"id"`
-	ProjectID          string          `json:"-"`
-	UserID             string          `json:"user_id"`
-	Status             string          `json:"status"`
-	Error              string          `json:"error"`
-	Revision           string          `json:"revision"`
-	Created            time.Time       `json:"created"`
-	WikiStatus         string          `json:"wiki_status,omitempty"`
-	Views              []ViewJobResult `json:"views,omitempty"`
+	ExtractionErrors   []ExtractionFailure `json:"extraction_errors,omitempty"`
+	NextGenerateAt     time.Time           `json:"next_generate_at,omitzero"`
+	ExtractionFailures int                 `json:"extraction_failures,omitempty"`
+	Extracting         bool                `json:"extracting,omitempty"`
+	AgentBudgetCents   int64               `json:"agent_budget_cents"`
+	Run                *AgentRun           `json:"run,omitempty"`
+	Unchanged          bool                `json:"unchanged"`
+	Kind               string              `json:"kind"`
+	Automatic          bool                `json:"automatic"`
+	AgentID            string              `json:"agent_id"`
+	ID                 string              `json:"id"`
+	ProjectID          string              `json:"-"`
+	UserID             string              `json:"user_id"`
+	Status             string              `json:"status"`
+	Error              string              `json:"error"`
+	Revision           string              `json:"revision"`
+	Created            time.Time           `json:"created"`
+	WikiStatus         string              `json:"wiki_status,omitempty"`
+	Views              []ViewJobResult     `json:"views,omitempty"`
 }
 
 type ViewJobResult struct {

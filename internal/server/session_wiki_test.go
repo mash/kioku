@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mash/kioku/internal/model"
 	"github.com/mash/kioku/internal/store"
 	"github.com/mash/kioku/internal/transcript"
 	"github.com/mash/kioku/internal/wiki"
@@ -268,7 +269,7 @@ func TestSessionExtractionRetryLimit(t *testing.T) {
 			if e != nil {
 				return e
 			}
-			if n < 3 && (len(rows) != 1 || rows[0].Data.Failures != n || rows[0].RunID != nil) || n == 3 && len(rows) != 0 {
+			if len(rows) != 1 || rows[0].Data.Failures != n || rows[0].RunID != nil {
 				t.Fatal(n, rows)
 			}
 			_, _, last, e := q.TranscriptCursor("retry")
@@ -278,6 +279,100 @@ func TestSessionExtractionRetryLimit(t *testing.T) {
 			return e
 		}))
 	}
+	body := browserPage(t, f, "/"+p.Namespace+"/jobs", token).Body.String()
+	checkPageText(t, body, []string{"生成失敗回数 3", "隔離済み", "予定なし"}, nil)
+
+	// A later automatic batch must not bypass quarantine for this session.
+	if code := postDelta(t, f, token, p.ID, "retry", "first", "later", "next"); code != 202 {
+		t.Fatal(code)
+	}
+	ctx := t.Context()
+	generationTick(t, f, time.Now().Add(13*time.Hour))
+	fixtureCheck(t, f.s.runQueuedJobs(ctx))
+	fixtureCheck(t, f.stateStore.Read(ctx, func(q *store.Queries) error {
+		rows, err := q.ProjectInbox(p.ID)
+		if len(rows) != 2 || rows[0].RunID != nil || rows[1].RunID != nil {
+			t.Fatal(rows)
+		}
+		return err
+	}))
+	parent := managedJob(t, f, token, p.ID, false)
+	child := nextExtraction(t, f, parent.ID)
+	input := readInput(t, ma.Input(*child.Data.Run.InputFileID))["session.jsonl"]
+	if !strings.Contains(input, "first") || !strings.Contains(input, "later") {
+		t.Fatal(input)
+	}
+	ma.SetOutput(*child.SessionID, outputArchive(t, map[string]string{"wiki/session.md": "Reprocessed."}))
+	ma.SetStatus(*child.SessionID, "idle", "end_turn", 1)
+	fixtureCheck(t, f.s.reconcileAgentJob(ctx, child))
+	fixtureCheck(t, f.stateStore.Read(ctx, func(q *store.Queries) error {
+		rows, err := q.ProjectInbox(p.ID)
+		if len(rows) != 0 {
+			t.Fatal(rows)
+		}
+		return err
+	}))
+}
+
+func nextExtraction(t *testing.T, f *fixture, parent string) store.JobRow {
+	t.Helper()
+	ctx := t.Context()
+	fixtureCheck(t, f.s.runQueuedJobs(ctx))
+	var child store.JobRow
+	fixtureCheck(t, f.stateStore.Read(ctx, func(q *store.Queries) error {
+		var err error
+		child, err = q.GenerationChild(parent)
+		return err
+	}))
+	if child.Kind != "extract" || child.SessionID == nil {
+		t.Fatal(child)
+	}
+	return child
+}
+
+func TestSessionExtractionCorrection(t *testing.T) {
+	for _, succeed := range []bool{false, true} {
+		f, token, p, ma := managedFixture(t)
+		ctx := t.Context()
+		if code := postDelta(t, f, token, p.ID, "chat", "", "1", "release"); code != 202 {
+			t.Fatal(code)
+		}
+		parent := managedJob(t, f, token, p.ID, false)
+		first := nextExtraction(t, f, parent.ID)
+		bad := map[string]string{"wiki/private-name.yaml": "bad"}
+		ma.SetOutput(*first.SessionID, outputArchive(t, bad))
+		ma.SetStatus(*first.SessionID, "idle", "end_turn", 1)
+		fixtureCheck(t, f.s.reconcileAgentJob(ctx, first))
+		retry := nextExtraction(t, f, parent.ID)
+		if retry.Data.ViewTask.Correction != "invalid wiki filename" || retry.ID == first.ID {
+			t.Fatal(retry)
+		}
+		files := bad
+		if succeed {
+			files = map[string]string{"wiki/session.md": "- Approved [release](document-1.md).", "wiki/document-1.md": "---\nsource_url: https://example.com/doc\nfetched_at: 2026-01-01T00:00:00Z\n---\nRelease"}
+		}
+		ma.SetOutput(*retry.SessionID, outputArchive(t, files))
+		ma.SetStatus(*retry.SessionID, "idle", "end_turn", 1)
+		fixtureCheck(t, f.s.reconcileAgentJob(ctx, retry))
+		fixtureCheck(t, f.s.runQueuedJobs(ctx))
+		var j model.Job
+		if code := f.request("GET", "/api/projects/"+p.ID+"/jobs/"+parent.ID, token, nil, &j); code != 200 {
+			t.Fatal(code)
+		}
+		if !succeed {
+			if j.ExtractionFailures != 1 || len(j.ExtractionErrors) != 1 || !j.ExtractionErrors[0].Retried || j.ExtractionErrors[0].Reason != "invalid wiki filename" || j.ExtractionErrors[0].Attempts != 1 {
+				t.Fatal(j)
+			}
+			continue
+		}
+		pages := f.readWiki("/api/projects/"+p.ID, token)
+		path := wiki.Origin{Session: "chat"}.Path()
+		doc := wiki.Origin{URL: "https://example.com/doc"}.Path()
+		if j.ExtractionFailures != 0 || !strings.Contains(pages[path], strings.TrimPrefix(doc, "wiki/")) || !strings.Contains(pages[doc], "Release") {
+			t.Fatal(j, pages)
+		}
+	}
+
 }
 
 func TestSessionDocumentFreshness(t *testing.T) {

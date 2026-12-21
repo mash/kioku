@@ -15,6 +15,7 @@ import (
 	"github.com/mash/kioku/internal/runner"
 	"github.com/mash/kioku/internal/runner/claudemanaged"
 	"github.com/mash/kioku/internal/store"
+	"github.com/mash/kioku/internal/wiki"
 )
 
 func (s *Server) reconcileAgentJobs(ctx context.Context) error {
@@ -265,6 +266,9 @@ func (s *Server) finalizeAgentJobLocked(ctx context.Context, job store.JobRow, s
 		}
 	} else {
 		pages, err := agentgen.ReadAcceptedOutput(bytes.NewReader(body))
+		if err == nil && job.Kind == "extract" {
+			pages, err = wiki.ExtractionPages(pages, job.Data.ViewTask.SessionID)
+		}
 		if err != nil {
 			return s.failAgentJobLocked(ctx, job, "stored agent output is invalid", &status)
 		}

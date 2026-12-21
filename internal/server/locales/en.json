@@ -1,4 +1,10 @@
 {
+  "jobs.attempts": "Failed generations",
+  "jobs.retried": "Correction attempted",
+  "jobs.held": "Quarantined (manual retry only)",
+  "jobs.next": "Next automatic project generation",
+  "jobs.unscheduled": "None scheduled",
+  "jobs.retry": "Failed inputs were not applied to the Wiki. Retry with kioku generate --wait.",
   "wiki.analysis_pending": "Sources have been published. Analysis is pending.",
   "jobs.extracting": "Extracting",
   "jobs.extraction_failures": "Extraction failures",

@@ -50,6 +50,7 @@ func restoreSelection(in sessionHookInput, now time.Time) {
 		if p, err := sessionPath(parent); err == nil && cut != "" {
 			if s, err := readSession(p, now); err == nil {
 				s.Boundary = cut
+				s.Segment = ""
 				_ = saveSession(in.SessionID, now, s)
 				return
 			}
@@ -96,13 +97,17 @@ func uploadDelta(in sessionHookInput, s *sessionState) error {
 		}
 	}
 	if a.kind == credentialNone || a.kind == credentialAgent && a.agentRole != "write" {
-		return nil
+		return errors.New("session upload requires write access")
 	}
 	prefix, err := a.projectPath()
 	if err != nil {
 		return err
 	}
-	base := prefix + "/sessions/" + in.SessionID
+	wireID := in.SessionID
+	if s.Segment != "" {
+		wireID = s.Segment
+	}
+	base := prefix + "/sessions/" + wireID
 	var cursor transcript.Cursor
 	if _, err = a.request("GET", base+"/cursor", nil, &cursor); err != nil {
 		return err
@@ -114,8 +119,11 @@ func uploadDelta(in sessionHookInput, s *sessionState) error {
 	}
 	var buf bytes.Buffer
 	raw, err := json.Marshal(delta)
-	if err != nil || len(raw) > transcript.MaxExpanded {
+	if err != nil {
 		return err
+	}
+	if len(raw) > transcript.MaxExpanded {
+		return errors.New("session delta is too large")
 	}
 	gz, err := gzip.NewWriterLevel(&buf, gzip.BestSpeed)
 	if err != nil {
@@ -128,14 +136,14 @@ func uploadDelta(in sessionHookInput, s *sessionState) error {
 		return err
 	}
 	if buf.Len() > transcript.MaxCompressed {
-		return nil
+		return errors.New("compressed session delta is too large")
 	}
 	path, err := sessionPath(in.SessionID)
 	if err != nil {
 		return err
 	}
 	state, err := readSession(path, time.Now())
-	if err != nil || state.Disabled || state.Namespace != s.Namespace || state.Server != s.Server || state.AccountID != s.AccountID {
+	if err != nil || state.Disabled || state.Namespace != s.Namespace || state.Server != s.Server || state.AccountID != s.AccountID || state.Segment != s.Segment || state.Boundary != s.Boundary {
 		return nil
 	}
 	var ack transcript.Cursor

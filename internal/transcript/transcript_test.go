@@ -42,7 +42,7 @@ func TestClaudeDelta(t *testing.T) {
 	f.Cursor = "missing"
 	f.Boundary = "call"
 	d, err = f.Read(t.Context())
-	if err != nil || len(d.Context) != 0 || len(d.Events) != 2 {
+	if err != nil || len(d.Context) != 0 || len(d.Events) != 1 || d.Events[0].ID != "final" {
 		t.Fatal(d, err)
 	}
 	f.Boundary = "missing-boundary"
@@ -154,5 +154,85 @@ func TestSessionRejectsMismatchedHistory(t *testing.T) {
 `)
 	if _, err := f.Read(t.Context()); err == nil {
 		t.Fatal("accepted a different session")
+	}
+}
+
+func TestCodexSwitchBoundary(t *testing.T) {
+	const prefix = `{"type":"response_item","payload":{"id":"a","type":"message","role":"user","content":[{"type":"input_text","text":"old message"}]}}
+{"type":"response_item","payload":{"id":"b","type":"function_call","call_id":"read","name":"fetch","arguments":"{}"}}
+`
+	f := fixture(t, prefix)
+	cut, err := LatestID(t.Context(), f.Path, f.Session)
+	if err != nil || cut != "b" {
+		t.Fatal(cut, err)
+	}
+	f.Boundary = cut
+	if err := os.WriteFile(f.Path, []byte(prefix+`{"type":"response_item","payload":{"id":"c","type":"function_call_output","call_id":"read","output":"private result"}}
+{"type":"response_item","payload":{"id":"d","type":"message","role":"assistant","content":[{"type":"output_text","text":"new"}]}}
+{"incomplete":`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LatestID(t.Context(), f.Path, f.Session); err == nil {
+		t.Fatal("partial record at switch")
+	}
+	d, err := f.Read(t.Context())
+	if err != nil || len(d.Events) != 1 || d.Events[0].Text != "new" || len(d.Context) != 0 {
+		t.Fatal(d, err)
+	}
+}
+
+// These are the old capture queue failure modes. A Stop consumes actual tool
+// results in one delta, without running a second MCP client or fetching links.
+func TestSessionToolEvidence(t *testing.T) {
+	f := fixture(t, "")
+	dir := filepath.Join(filepath.Dir(f.Path), f.Session, "tool-results")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "long.txt")
+	long := strings.Repeat("資料の本文です。\n", 52000) + "end of document"
+	if err := os.WriteFile(path, []byte(long), 0600); err != nil {
+		t.Fatal(err)
+	}
+	log, err := os.Create(f.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	enc := json.NewEncoder(log)
+	calls := []struct {
+		id, tool string
+		input    map[string]any
+		result   string
+	}{
+		{"first", "mcp__artifacts__read_artifact", map[string]any{"slug": "plan", "offset": 0, "limit": 100}, "first part"},
+		{"second", "mcp__artifacts__read_artifact", map[string]any{"slug": "plan", "offset": 100}, "second part"},
+		{"cached", "mcp__gmail__get_thread", map[string]any{"id": "thread"}, "<persisted-output>\nSaved to " + path + "\npreview only"},
+		{"issue", "Bash", map[string]any{"command": "gh issue view 42 --repo example/private"}, "private issue text"},
+		{"pr", "Bash", map[string]any{"command": "gh pr view 33 --repo example/private"}, "private pull request text"},
+	}
+	for _, c := range calls {
+		if err := enc.Encode(map[string]any{"type": "assistant", "uuid": c.id, "message": map[string]any{"content": []any{map[string]any{"type": "tool_use", "id": c.id, "name": c.tool, "input": c.input}}}}); err != nil {
+			t.Fatal(err)
+		}
+		if err := enc.Encode(map[string]any{"type": "user", "uuid": c.id + "-result", "message": map[string]any{"content": []any{map[string]any{"type": "tool_result", "tool_use_id": c.id, "content": c.result}}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := log.Close(); err != nil {
+		t.Fatal(err)
+	}
+	d, err := f.Read(t.Context())
+	if err != nil || !d.Valid() || len(d.Events) != 2*len(calls) {
+		t.Fatal(err, len(d.Events))
+	}
+	for i, c := range calls {
+		input, output := d.Events[2*i], d.Events[2*i+1]
+		want := c.result
+		if c.id == "cached" {
+			want = long
+		}
+		if input.Tool != c.tool || input.Call != c.id || output.Call != c.id || output.Text != want {
+			t.Fatalf("missing evidence for %s (got %d bytes)", c.id, len(output.Text))
+		}
 	}
 }

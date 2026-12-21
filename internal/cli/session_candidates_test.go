@@ -198,8 +198,8 @@ func TestPromptHookAcceptanceExamples(t *testing.T) {
 			}
 			got := runPromptHook(t, input)
 			if tc.name == "I13_other_server" {
-				if !strings.Contains(got, testKiokuCommand(defaultServer)+" session disable") || strings.Contains(got, "session select") {
-					t.Fatal("expected fixed project and local disable instructions", got)
+				if !strings.Contains(got, testKiokuCommand(defaultServer)+" session disable") || !strings.Contains(got, "session select --switch") {
+					t.Fatal("expected explicit switch and local disable instructions", got)
 				}
 			}
 			if tc.blocked {

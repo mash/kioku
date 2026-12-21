@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"compress/gzip"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -15,9 +16,12 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/mash/kioku/internal/transcript"
 )
 
 type accountFixture struct {
+	uploads  []transcript.Delta
 	t        *testing.T
 	app      *App
 	server   *httptest.Server
@@ -50,7 +54,19 @@ func newAccountFixture(t *testing.T) *accountFixture {
 		}
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/append"):
-			_, _ = fmt.Fprint(w, `{"last_message_uuid":"event"}`)
+			gz, err := gzip.NewReader(r.Body)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			defer func() { _ = gz.Close() }()
+			var d transcript.Delta
+			if err := json.NewDecoder(gz).Decode(&d); err != nil || !d.Valid() {
+				t.Error(err, d)
+				return
+			}
+			f.uploads = append(f.uploads, d)
+			_ = json.NewEncoder(w).Encode(transcript.Cursor{Last: d.Last})
 		case r.URL.Path == "/api/me":
 			_ = json.NewEncoder(w).Encode(map[string]string{"id": id, "email": id + "@example.com"})
 		case r.URL.Path == "/api/join":
@@ -530,4 +546,99 @@ func TestOrgAccountDoesNotCrossServers(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.checkCalls("one /api/projects", "two /api/projects", "one /api/me")
+}
+
+func TestSessionSwitch(t *testing.T) {
+	for _, flush := range []bool{false, true} {
+		f := newAccountFixture(t)
+		t.Setenv("CODEX_THREAD_ID", "chat")
+		f.bind("org/one")
+		if _, _, err := f.run("--account", "one", "session", "select"); err != nil {
+			t.Fatal(err)
+		}
+		oldDir := f.app.Dir
+		f.app.Dir = t.TempDir()
+		f.bind("org/shared")
+		switchTo := []string{"--account", "one", "session", "select", "--switch"}
+		if _, _, err := f.run(switchTo...); err == nil {
+			t.Fatal("switch without transcript")
+		}
+		log := filepath.Join(t.TempDir(), "rollout.jsonl")
+		in := sessionHookInput{SessionID: "chat", Transcript: log, Event: "SessionStart"}
+		f.app.Out = io.Discard
+		raw, _ := json.Marshal(map[string]string{"session_id": in.SessionID, "transcript_path": log, "hook_event_name": in.Event})
+		if err := f.app.sessionHook([]string{"--prompts", "../../prompts"}, strings.NewReader(string(raw))); err != nil {
+			t.Fatal(err)
+		}
+		before := `{"type":"user","uuid":"first","message":{"content":"previous private text"}}
+{"type":"assistant","uuid":"boundary","message":{"content":[{"type":"tool_use","id":"read","name":"Read","input":{"file_path":"old"}}]}}
+`
+		write := func(content string) {
+			t.Helper()
+			if err := os.WriteFile(log, []byte(content), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		write(before)
+		if _, _, err := f.run("--account", "two", "session", "select", "--switch"); err == nil {
+			t.Fatal("switch changed sender")
+		}
+		if _, _, err := f.run("--account", "one", "session", "select"); err == nil {
+			t.Fatal("implicit switch")
+		}
+		if flush {
+			switchTo = append(switchTo, "--send-previous")
+		}
+		if _, _, err := f.run(switchTo...); err != nil {
+			t.Fatal(err)
+		}
+		state := func() *sessionState {
+			s, err := readSession(mustSessionPath(t, "chat"), time.Now())
+			if err != nil {
+				t.Fatal(err)
+			}
+			return s
+		}
+		s := state()
+		if s.Namespace != "org/shared" || s.Boundary != "boundary" || s.Segment == "" {
+			t.Fatal(s)
+		}
+		expected := []string{"one /api/projects/org/one/snapshot", "one /api/projects/org/shared/snapshot"}
+		if flush {
+			expected = append(expected, "one /api/projects/org/one/sessions/chat/cursor", "one /api/projects/org/one/sessions/chat/append")
+		}
+		f.checkCalls(expected...)
+		after := `{"type":"user","uuid":"result","message":{"content":[{"type":"tool_result","tool_use_id":"read","content":"private result"}]}}
+{"type":"user","uuid":"compact","isCompactSummary":true,"message":{"content":"private summary"}}
+{"type":"user","uuid":"next","message":{"content":"future only"}}
+`
+		write(before + after)
+		if err := uploadDelta(in, s); err != nil {
+			t.Fatal(err)
+		}
+		base := "one /api/projects/org/shared/sessions/" + s.Segment
+		f.checkCalls(base+"/cursor", base+"/append")
+		d := f.uploads[len(f.uploads)-1]
+		if len(d.Context) != 0 || len(d.Events) != 1 || d.Events[0].Text != "future only" {
+			t.Fatal(d)
+		}
+		write(after)
+		if err := uploadDelta(in, s); err == nil {
+			t.Fatal("missing boundary permitted replay")
+		}
+		write(before + after)
+		f.app.Dir = oldDir
+		if _, _, err := f.run("--account", "one", "session", "select", "--switch"); err != nil {
+			t.Fatal(err)
+		}
+		if again := state(); again.Segment == s.Segment || again.Boundary != "next" || again.Segment == "" {
+			t.Fatal(again)
+		}
+		if err := disable("chat", time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := f.run(switchTo...); err == nil {
+			t.Fatal("switched disabled session")
+		}
+	}
 }

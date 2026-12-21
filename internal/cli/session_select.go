@@ -79,14 +79,30 @@ func fitEntry(files []entryFile, tail string, limit int) string {
 }
 
 func (a *App) sessionSelect(args []string, now time.Time) error {
-	if len(args) != 0 {
-		return usageError("kioku [-n ORG/PROJECT] session select")
+	f := newFlagSet("session select", a.Err)
+	switching := f.Bool("switch", false, "start a new upload segment for another project")
+	sendPrevious := f.Bool("send-previous", false, "send pending history to the previous project before switching")
+	if err := f.Parse(args); err != nil {
+		return err
 	}
-	if sid := currentSessionID(); sid != "" {
-		if p, e := sessionPath(sid); e == nil {
-			if old, e := readSession(p, now); e == nil && old.Namespace != "" && (old.Server != a.Config.Server || a.projectNamespace != "" && old.Namespace != a.projectNamespace) {
-				return errors.New("start a new session to change project")
-			}
+	if f.NArg() != 0 || *sendPrevious && !*switching {
+		return usageError("kioku [-n ORG/PROJECT] session select [--switch [--send-previous]]")
+	}
+	sid := currentSessionID()
+	var previous *sessionState
+	var log string
+	if *switching {
+		var err error
+		previous, log, err = activeSelection(sid, now)
+		if err != nil {
+			return err
+		}
+		if previous.Server != a.Config.Server || previous.Namespace == a.targetNamespace() {
+			return errors.New("select a different project on the same server")
+		}
+	} else if path, err := sessionPath(sid); err == nil {
+		if old, err := readSession(path, now); err == nil && old.Namespace != "" && (old.Server != a.Config.Server || old.Namespace != a.targetNamespace()) {
+			return errors.New("use session select --switch to change project")
 		}
 	}
 	// syncWiki creates wiki/ before contacting the server; only a preexisting copy is a fallback.
@@ -98,13 +114,16 @@ func (a *App) sessionSelect(args []string, now time.Time) error {
 		return pullErr
 	}
 	if pullErr == nil {
+		if previous != nil && previous.AccountID != a.accountID {
+			return errors.New("start a new session to change account")
+		}
 		if err := a.checkSessionAccount(); err != nil {
 			return err
 		}
 		_, pullErr = a.syncProject()
 	}
 	ns := a.targetNamespace()
-	if pullErr != nil && (!localCopy || !validNamespace(ns)) {
+	if pullErr != nil && (*switching || !localCopy || !validNamespace(ns)) {
 		return pullErr
 	}
 	if !validNamespace(ns) {
@@ -115,11 +134,13 @@ func (a *App) sessionSelect(args []string, now time.Time) error {
 		result = sessionPullFailure
 		_, _ = fmt.Fprintf(a.Err, "warning: pull failed: %v; using the local copy\n", pullErr)
 	}
-	if sid := currentSessionID(); sid != "" {
-		err := updateSession(sid, now, func(*sessionState) (*sessionState, bool) {
-			return &sessionState{AccountID: a.accountID, Server: a.Config.Server, Namespace: ns, Mode: "local", Path: a.Dir, LastPullAt: now, LastPullResult: result}, true
-		})
-		if err != nil {
+	next := &sessionState{AccountID: a.accountID, Server: a.Config.Server, Namespace: ns, Mode: "local", Path: a.Dir, LastPullAt: now, LastPullResult: result}
+	if *switching {
+		if err := switchSelection(sid, now, previous, next, log, *sendPrevious); err != nil {
+			return err
+		}
+	} else if sid != "" {
+		if err := saveSession(sid, now, next); err != nil {
 			_, _ = fmt.Fprintf(a.Err, "warning: could not update session state: %v\n", err)
 		}
 	}

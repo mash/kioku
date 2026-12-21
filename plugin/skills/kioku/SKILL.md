@@ -9,7 +9,7 @@ For a submission request such as “Send feedback to Kioku,” read only [feedba
 
 ## Session sharing
 
-The selected project's sharing settings apply to all uploaded conversation and tool text. Confirm the destination before selecting. If the user prohibits saving or sharing is uncertain, run `kioku session disable` immediately, before reading restricted material. This persists through resume and compaction. Start a new session to change project or resume sharing. Disabling does not revoke earlier receipts.
+The selected project's sharing settings apply to all uploaded conversation and tool text. Confirm the destination before selecting. If the user prohibits saving or sharing is uncertain, run `kioku session disable` immediately, before reading restricted material. This persists through resume and compaction. Start a new session to resume sharing after disabling. Disabling does not revoke earlier receipts.
 
 With a trusted plugin and write credentials, the parent Stop hook uploads filtered session changes. The first upload includes the available history since the start or fork. Do not fetch a document again, launch another agent or create submission files. A tool result is useful only to the extent its actual text is in the transcript. MCP-only sessions can read and search. They do not upload. In Claude Code Cloud, use connector login if the CLI has no credentials.
 
@@ -86,7 +86,7 @@ The Claude Code UserPromptSubmit hook matches trigger words when there is no sel
 If exactly one project matches and its account is clear, the hook selects it, starts a background pull, and supplies the entry for the local copy. If the user's message explicitly names another namespace, follow the hook's instructions to reselect it.
 When a candidate list appears, prefer the namespace in the first message even if it is not listed. If none is specified, choose a namespace when exactly one description fits. If no candidate fits unambiguously, follow the hook's instructions to find the account's General namespace in the entry with `"general": true`. If there are multiple General entries or the CLI requests `--account`, follow [account selection](references/selection.md#choose-an-account) before continuing. Otherwise select it with `kioku -n NAMESPACE session select`.
 On the turn you select a project, start your reply with one line in the user's language giving the namespace, reason for selecting it, and what you actually read. Say you loaded the Wiki only after reading the relevant current pages. Report a pending pull, an outdated local copy, or a missing entry as such. If General has no entry yet, report that you selected General.
-If the user corrects the selection, disable the current session and explain how to start a new one. Do not change the destination mid-session. A pending or failed pull may leave a stale copy.
+Only when the user explicitly requests a different project and authorizes sharing, run `kioku -n NAMESPACE session select --switch` and read the new entry. Pending history is skipped. Add `--send-previous` only if the user explicitly requests uploading earlier text to the previous project. If the switch fails or sharing is unclear, immediately run `kioku session disable` before further work. A pending or failed pull may leave a stale copy.
 
 In other local-mode environments, follow [selection.md](references/selection.md) at the start to confirm the project and authentication method.
 Prefer an existing human login. Use [connector.md](references/connector.md) only when needed.

@@ -18,7 +18,7 @@ codex plugin add kioku@kioku
 In Codex desktop, use the local marketplace to install Kioku. Review and trust
 its SessionStart and Stop hooks using Codex's hook settings, then start a new session.
 Installation does not automatically trust the hook. Hook definitions changed by
-an update may require review again. SessionStart provides context and restores selection on resume. The parent Stop hook uploads filtered conversation and tool text, including history on first selection. This requires a transcript path, message identifiers and write credentials. The selected project determines access for every input. Run `kioku session disable` before opening material that should stay local. Start a new session to switch projects. No hook installs code or performs login.
+an update may require review again. SessionStart provides context and restores selection on resume. The parent Stop hook uploads filtered conversation and tool text, including history on first selection. This requires a transcript path, message identifiers and write credentials. The selected project determines access for every input. Run `kioku session disable` before opening material that should stay local. Only on explicit user request, switch future uploads with kioku -n ORG/PROJECT session select --switch. Disable uploads if the destination is uncertain or switching fails. No hook installs code or performs login.
 
 If the hook is not trusted, explicitly invoke the kioku skill. It resolves the
 bundled CLI relative to its own SKILL.md. A missing/corrupt binary requires

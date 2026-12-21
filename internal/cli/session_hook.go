@@ -61,6 +61,9 @@ func (a *App) sessionHook(args []string, input io.Reader) error {
 		return nil
 	}
 	path, err := sessionPath(in.SessionID)
+	if err == nil {
+		rememberTranscript(path, in.Transcript)
+	}
 	now := time.Now().UTC()
 
 	if in.Event == "SessionStart" {

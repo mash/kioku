@@ -26,7 +26,7 @@ Without `-n`, the CLI uses `.kioku/config` in cwd (the working directory) or `-C
 
 To select the account's General, use the namespace of the entry with `"general": true` from `kioku project list` for the signed-in account, or from the connector's `projects_list`. Do not identify it by slug or display name.
 
-In Claude Code or Codex with the local plugin, respect the saved CLI selection. Use the existing hook selection if present. Otherwise choose the explicit namespace first, then an unambiguous match by trigger, repository or description, then the account’s General. Authenticate as below and run `kioku -n "$NAMESPACE" session select`. Read the resulting Wiki entry and open relevant pages. Report the selection and actual retrieval status. Do not reselect after resume, fork or compaction. Use a new session to switch projects.
+In Claude Code or Codex with the local plugin, respect the saved CLI selection. Use the existing hook selection if present. Otherwise choose the explicit namespace first, then an unambiguous match by trigger, repository or description, then the account’s General. Authenticate as below and run `kioku -n "$NAMESPACE" session select`. Read the resulting Wiki entry and open relevant pages. Report the selection and actual retrieval status. Do not reselect after resume, fork or compaction. To switch an active selection on explicit user request, use `kioku -n NAMESPACE session select --switch` on the same server and account. Only later messages are eligible. Earlier uploads remain in their original project. Use `--send-previous` only with explicit permission for pending history. If switching fails and the previous selection is wrong, disable uploads immediately.
 
 ## Confirm descriptions and create projects
 

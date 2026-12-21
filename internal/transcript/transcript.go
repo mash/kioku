@@ -229,6 +229,10 @@ func (f File) external(s string) string {
 
 // Read complete lines in reverse. Never acknowledge an incomplete trailing record.
 func reverse(ctx context.Context, path string, visit func(record) bool) error {
+	return reverseLog(ctx, path, false, visit)
+}
+
+func reverseLog(ctx context.Context, path string, requireComplete bool, visit func(record) bool) error {
 	file, err := os.Open(path)
 	if err != nil {
 		return err
@@ -255,6 +259,9 @@ func reverse(ctx context.Context, path string, visit func(record) bool) error {
 		}
 		copy(b[end-start:], tail)
 		if trailing {
+			if requireComplete && b[len(b)-1] != '\n' {
+				return errors.New("incomplete transcript at switch boundary")
+			}
 			b = b[:bytes.LastIndexByte(b, '\n')+1]
 		}
 		trailing = len(b) == 0
@@ -304,6 +311,29 @@ func (r record) role() string {
 	}
 	return r.Type
 }
+
+// LatestID establishes an exclusive cut even when the last message is
+// filtered from uploads. Never fall back to sending the entire transcript.
+func LatestID(ctx context.Context, path, session string) (string, error) {
+	var id string
+	err := reverseLog(ctx, path, true, func(r record) bool {
+		if r.id() == "" {
+			return true
+		}
+		if r.Session == "" || r.Session == session {
+			id = r.id()
+		}
+		return false
+	})
+	if err != nil {
+		return "", err
+	}
+	if id == "" || len(id) > 256 {
+		return "", errors.New("session switch boundary unavailable")
+	}
+	return id, nil
+}
+
 func (f File) Read(ctx context.Context) (Delta, error) {
 	d := Delta{Base: f.Cursor}
 	var rows, prev []record
@@ -444,6 +474,10 @@ func (f File) addChild(ctx context.Context, d *Delta, a string) {
 func (f File) events(r record, calls map[string]bool) []Event {
 	var out []Event
 	emit := func(k, s, name, call string) {
+		// Compaction summaries may include speech before the boundary.
+		if k == "summary" && f.Boundary != "" {
+			return
+		}
 		if k == "user" && (strings.HasPrefix(s, "<environment_context>") || strings.HasPrefix(s, "# AGENTS.md instructions") || strings.HasPrefix(s, "<system-reminder>")) {
 			return
 		}

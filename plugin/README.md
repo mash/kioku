@@ -8,7 +8,7 @@ CLI は接続先と namespace（organization/project 形式のプロジェクト
 
 Claude Code の Local と Cloud は同じプラグインを使います。SessionStart で CLI を準備し、再開時には選択状態を復元します。UserPromptSubmit は未選択時にプロジェクトを選び、選択後は Wiki の参照先を案内します。親の Stop で本文の差分を同期送信します。子の Stop は送信しません。
 
-会話とツールのテキストは、最初の送信時に過去の履歴を含めてプロジェクトの共有範囲で扱われます。送らない作業では先に `kioku session disable` を実行してください。送信先の変更や送信再開は新セッションから行います。受理済みデータは取り消しません。
+会話とツールのテキストは、最初の送信時に過去の履歴を含めてプロジェクトの共有範囲で扱われます。送らない作業では先に `kioku session disable` を実行してください。送信先は同じアカウントで `kioku -n ORG/PROJECT session select --switch` を実行すると、その後の発言から変更できます。無効化後の再開は新セッションから行います。受理済みデータは取り消しません。
 
 認証と選択には [Kioku Skill](skills/kioku/SKILL.md) を使います。手順と制約は [クラウドの運用](../docs/CLOUD_AGENTS.md) にあります。
 

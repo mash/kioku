@@ -29,6 +29,7 @@ const (
 
 // Only CLI project operations write selection and pull results.
 type sessionState struct {
+	Segment        string            `json:"segment,omitempty"`
 	AccountID      string            `json:"account_id,omitempty"`
 	Disabled       bool              `json:"disabled,omitempty"`
 	Boundary       string            `json:"fork_boundary,omitempty"`
@@ -77,6 +78,9 @@ func readSession(path string, now time.Time) (*sessionState, error) {
 	if s.Disabled && s.Namespace == "" {
 		return &s, nil
 	}
+	if s.Segment != "" && (!safeID(s.Segment) || s.Boundary == "") {
+		return nil, errors.New("invalid session segment")
+	}
 	if s.Mode != "local" || !filepath.IsAbs(s.Path) || !validNamespace(s.Namespace) {
 		return nil, errors.New("invalid session state")
 	}
@@ -105,6 +109,11 @@ func saveSession(sid string, now time.Time, s *sessionState) error {
 
 // updateSession serializes selection, writes it atomically, and prunes expired files.
 func updateSession(sid string, now time.Time, decide func(old *sessionState) (*sessionState, bool)) error {
+	return writeSession(sid, now, nil, decide)
+}
+
+// A switch must still be replacing the selection checked before the pull.
+func writeSession(sid string, now time.Time, switchingFrom *sessionState, decide func(old *sessionState) (*sessionState, bool)) error {
 	path, err := sessionPath(sid)
 	if err != nil {
 		return err
@@ -127,9 +136,14 @@ func updateSession(sid string, now time.Time, decide func(old *sessionState) (*s
 	if !write {
 		return nil
 	}
-	if old != nil {
+	if switchingFrom != nil {
+		if old == nil || old.Disabled || old.Namespace != switchingFrom.Namespace || old.Segment != switchingFrom.Segment ||
+			old.Server != s.Server || old.AccountID != s.AccountID || s.Namespace == old.Namespace || s.Boundary == "" || !safeID(s.Segment) {
+			return errors.New("session changed or switch is not allowed")
+		}
+	} else if old != nil {
 		if old.Namespace != "" && (old.Namespace != s.Namespace || old.Server != s.Server) {
-			return errors.New("start a new session to change project")
+			return errors.New("use session select --switch to change project")
 		}
 		if old.AccountID != "" {
 			if s.AccountID != "" && s.AccountID != old.AccountID {
@@ -140,7 +154,7 @@ func updateSession(sid string, now time.Time, decide func(old *sessionState) (*s
 		if old.Disabled {
 			s.Disabled = true
 		}
-		s.Boundary = old.Boundary
+		s.Boundary, s.Segment = old.Boundary, old.Segment
 	}
 	b, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
@@ -154,7 +168,8 @@ func updateSession(sid string, now time.Time, decide func(old *sessionState) (*s
 		return err
 	}
 	for _, entry := range entries {
-		if !strings.HasSuffix(entry.Name(), ".json") || !safeID(strings.TrimSuffix(entry.Name(), ".json")) {
+		name := strings.TrimSuffix(entry.Name(), ".transcript")
+		if !strings.HasSuffix(name, ".json") || !safeID(strings.TrimSuffix(name, ".json")) {
 			continue
 		}
 		info, err := entry.Info()

@@ -81,32 +81,19 @@ type record struct {
 		Session string `json:"sessionId"`
 		Message string `json:"messageUuid"`
 	} `json:"forkedFrom"`
-	Result completedAgentID `json:"toolUseResult"`
+	Result toolMetadata `json:"toolUseResult"`
 }
 
-// Claude tools return different shapes of metadata, including arrays for MCP.
-// Only a completed child reference matters here. Tool text comes from message.content.
-type completedAgentID string
-
-func (id *completedAgentID) UnmarshalJSON(data []byte) error {
-	*id = ""
-	if len(data) == 0 || data[0] != '{' {
-		return nil
-	}
-	var child struct {
-		Agent  string `json:"agentId"`
-		Status string `json:"status"`
-	}
-	if json.Unmarshal(data, &child) == nil && child.Status == "completed" {
-		*id = completedAgentID(child.Agent)
-	}
-	return nil
+type toolCall struct {
+	allowed, publish bool
+	path             string
 }
 
 type block struct {
 	Type, Role, Name, ID, Text        string
 	Call                              string `json:"call_id"`
 	Use                               string `json:"tool_use_id"`
+	IsError                           bool   `json:"is_error"`
 	Content, Input, Output, Arguments json.RawMessage
 	Namespace, Status                 string
 	Action                            json.RawMessage
@@ -393,9 +380,11 @@ func (f File) Read(ctx context.Context) (Delta, error) {
 	}
 	slices.Reverse(prev)
 	slices.Reverse(rows)
-	calls := map[string]bool{}
+	calls := map[string]toolCall{}
+	history := f
+	history.Cwd = "" // Context never needs to reopen a published file.
 	for _, r := range prev {
-		for _, e := range f.events(r, calls) {
+		for _, e := range history.events(r, calls) {
 			if e.Kind == "user" || e.Kind == "assistant" {
 				d.Context = append(d.Context, e)
 			}
@@ -412,7 +401,7 @@ func (f File) Read(ctx context.Context) (Delta, error) {
 		}
 		d.Last = r.id()
 		d.Events = append(d.Events, events...)
-		if a := string(r.Result); idPattern.MatchString(a) && !children[a] {
+		if a := r.Result.Agent; idPattern.MatchString(a) && !children[a] {
 			children[a] = true
 			f.addChild(ctx, &d, a)
 		}
@@ -473,7 +462,7 @@ func (f File) addChild(ctx context.Context, d *Delta, a string) {
 		return
 	}
 	slices.Reverse(rows)
-	calls := map[string]bool{}
+	calls := map[string]toolCall{}
 	for _, r := range rows {
 		for _, e := range f.events(r, calls) {
 			if slices.ContainsFunc(d.Events, func(other Event) bool { return other.ID == e.ID || other.Kind == "result" && other.Text == e.Text }) {
@@ -484,7 +473,7 @@ func (f File) addChild(ctx context.Context, d *Delta, a string) {
 		}
 	}
 }
-func (f File) events(r record, calls map[string]bool) []Event {
+func (f File) events(r record, calls map[string]toolCall) []Event {
 	var out []Event
 	emit := func(k, s, name, call string) {
 		// Compaction summaries may include speech before the boundary.
@@ -499,12 +488,12 @@ func (f File) events(r record, calls map[string]bool) []Event {
 			if calls == nil || call == "" {
 				return
 			}
-			calls[call] = s != "" && !sensitive.MatchString(name)
-			if !calls[call] {
+			calls[call] = toolCall{allowed: s != "" && !sensitive.MatchString(name)}
+			if !calls[call].allowed {
 				return
 			}
 		}
-		if k == "result" && (calls == nil || !calls[call]) {
+		if k == "result" && (calls == nil || !calls[call].allowed) {
 			return
 		}
 		if s != "" {
@@ -556,15 +545,43 @@ func (f File) events(r record, calls map[string]bool) []Event {
 		if json.Unmarshal(r.Message.Content, &parts) != nil {
 			return nil
 		}
+		// Record-level metadata cannot identify one of multiple results.
+		results := 0
+		for _, p := range parts {
+			if p.Type == "tool_result" {
+				results++
+			}
+		}
 		for _, p := range parts {
 			switch p.Type {
 			case "text":
 				emit(r.role(), p.Text, "", "")
 			case "tool_use":
 				emit("input", text(p.Input), p.Name, p.ID)
+				if p.Name == "Artifact" && calls[p.ID].allowed {
+					calls[p.ID] = artifactCall(p.Input)
+				}
 			case "tool_result":
-				if calls != nil && calls[p.Use] {
+				call := calls[p.Use]
+				if !call.allowed {
+					continue
+				}
+				if !call.publish {
 					emit("result", f.external(text(p.Content)), "", p.Use)
+					continue
+				}
+				var metadata toolMetadata
+				if results == 1 {
+					metadata = r.Result
+				}
+				if url := metadata.publishedURL(p.Content); !p.IsError && url != "" {
+					body := url
+					if metadata.Published == url {
+						if html := f.publishedHTML(call.path, metadata.Path, r.Time); html != "" {
+							body = html
+						}
+					}
+					out = append(out, Event{ID: r.id(), Time: r.Time, Kind: "result", Call: p.Use, Text: body, SourceURL: url})
 				}
 			}
 		}

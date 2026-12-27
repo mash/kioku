@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/mash/kioku/internal/atomicfile"
-	"github.com/mash/kioku/internal/auth"
 	"github.com/mash/kioku/internal/transcript"
 )
 
@@ -69,6 +68,6 @@ func switchSelection(sid string, now time.Time, old, next *sessionState) error {
 	// The server binds each wire ID to a single project and sender. A fresh
 	// segment also prevents an A -> B -> A switch from reusing A's cursor.
 	next.Boundary = cut
-	next.Segment = auth.Token()
+	next.Segment = newToken()
 	return writeSession(sid, now, old, func(*sessionState) (*sessionState, bool) { return next, true })
 }

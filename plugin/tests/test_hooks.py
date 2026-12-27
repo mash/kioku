@@ -521,8 +521,10 @@ class SessionHooksTest(unittest.TestCase):
             for source in ('compact', 'resume'):
                 self.assertEqual(self.hook('SessionStart', source=source),
                                  (self.root / 'prompts/hook-compact.txt').read_text())
-            self.assertEqual(self.prompt_context(prompt='https://example.com/doc'), self.list_header())
-            self.assertEqual(self.prompt_context(prompt='https://example.com'), self.list_header())
+            for prompt in ('https://example.com/doc', 'https://example.com'):
+                message = self.prompt_context(prompt=prompt)
+                self.assertIn('uploads are disabled', message)
+                self.assertTrue(message.endswith(self.list_header()))
 
     def test_session_start_falls_back_when_an_older_cli_is_silent(self):
         older = self.work / 'older-kioku'

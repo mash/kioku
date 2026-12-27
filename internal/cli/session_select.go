@@ -136,6 +136,9 @@ func (a *App) sessionSelect(args []string, now time.Time) error {
 	}
 	vars := templateVars(exe, a.Config.Server, ns, a.Dir)
 	tail := prompts.Render(prompts.HookSelect, vars)
+	if next.Disabled {
+		tail += "\n" + prompts.HookDisabled
+	}
 	if result == sessionPullFailure {
 		tail += "\n" + prompts.HookPullFailed
 	}

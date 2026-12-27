@@ -43,6 +43,14 @@ func restoreSelection(in sessionHookInput, now time.Time) {
 		return
 	}
 	switch in.Source {
+	case "startup":
+		// Remember an unselected session so a resume can distinguish it
+		// from a lost state file. Never replace an existing selection.
+		if os.IsNotExist(err) {
+			_ = updateSession(in.SessionID, now, func(old *sessionState) (*sessionState, bool) {
+				return &sessionState{Mode: "unselected"}, old == nil
+			})
+		}
 	case "fork":
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()

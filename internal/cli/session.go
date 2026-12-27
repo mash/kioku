@@ -75,7 +75,7 @@ func readSession(path string, now time.Time) (*sessionState, error) {
 	if err := json.Unmarshal(b, &s); err != nil {
 		return nil, err
 	}
-	if s.Disabled && s.Namespace == "" {
+	if s.Namespace == "" && (s.Disabled || s.Mode == "unselected") {
 		return &s, nil
 	}
 	if s.Segment != "" && (!safeID(s.Segment) || s.Boundary == "") {
@@ -288,6 +288,9 @@ func renderSessionContext(s *sessionState, action sessionAction) string {
 	case sessionContinue:
 		pull = prompts.Render(prompts.HookPullSucceededStatus, map[string]string{"timestamp": s.LastPullAt.Format(time.RFC3339)})
 		tail = prompts.HookKeepSelection
+	}
+	if s.Disabled {
+		tail += " " + prompts.HookDisabled
 	}
 	return prompts.Render(prompts.HookSessionContext, map[string]string{
 		"namespace": s.Namespace, "mode": s.Mode, "server": s.Server,

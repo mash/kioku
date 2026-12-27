@@ -327,6 +327,7 @@ func TestPromptHookSelectionTransitions(t *testing.T) {
 				return nil
 			}
 			input := map[string]any{"session_id": "session-1", "hook_event_name": "UserPromptSubmit", "cwd": root, "prompt": "Tesla"}
+			restoreSelection(sessionHookInput{SessionID: "session-1", Source: "startup"}, time.Now())
 			initial := runPromptHook(t, input)
 			if scenario == "I12_start_failure" && !strings.Contains(initial, failedPullText) {
 				t.Fatal(initial)

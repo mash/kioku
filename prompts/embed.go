@@ -13,7 +13,7 @@ import (
 //go:embed hook-pull-pending.txt hook-pull-resume.txt hook-select.txt hook-entry-truncated.txt hook-missing-entry.txt
 //go:embed hook-pull-failed.txt hook-pull-not-run.txt hook-pull-not-run-status.txt hook-pull-pending-status.txt hook-first-pull.txt
 //go:embed hook-pull-failed-status.txt hook-pull-succeeded-status.txt hook-keep-selection.txt hook-cwd-hint.txt hook-trigger-hint.txt hook-pull-running-entry.txt
-//go:embed hook-no-description.txt hook-project-hint.txt hook-project-trigger-words.txt hook-project-list-truncated.txt hook-session-context.txt
+//go:embed hook-no-description.txt hook-project-hint.txt hook-project-trigger-words.txt hook-project-list-truncated.txt hook-session-context.txt hook-disabled.txt
 //go:embed extract-agent.md
 var defaults embed.FS
 
@@ -82,6 +82,7 @@ var (
 	HookProjectHint          = embeddedPrompt("hook-project-hint.txt")
 	HookProjectTriggerWords  = embeddedPrompt("hook-project-trigger-words.txt")
 	HookProjectListTruncated = embeddedPrompt("hook-project-list-truncated.txt")
+	HookDisabled             = embeddedPrompt("hook-disabled.txt")
 	HookSessionContext       = embeddedPrompt("hook-session-context.txt")
 
 	ExtractSystem = embeddedPrompt("extract-agent.md")

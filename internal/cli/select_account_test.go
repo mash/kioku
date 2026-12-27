@@ -653,3 +653,67 @@ func TestSessionSwitch(t *testing.T) {
 		t.Fatal("switched disabled session")
 	}
 }
+
+func TestFirstSelectionAfterResume(t *testing.T) {
+	for _, tc := range []struct {
+		name, source  string
+		disable, lost bool
+	}{
+		{name: "resume", source: "resume"},
+		{name: "compact", source: "compact"},
+		{name: "disabled", source: "resume", disable: true},
+		{name: "lost", source: "compact", lost: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newAccountFixture(t)
+			f.bind("org/one")
+			t.Setenv("CLAUDE_CODE_SESSION_ID", "chat")
+			log := filepath.Join(t.TempDir(), "chat.jsonl")
+			if err := os.WriteFile(log, []byte(`{"type":"user","uuid":"first","message":{"content":"first request"}}
+`), 0600); err != nil {
+				t.Fatal(err)
+			}
+			hook := func(event, source string) string {
+				t.Helper()
+				raw, err := json.Marshal(map[string]string{"hook_event_name": event, "session_id": "chat", "source": source, "transcript_path": log})
+				if err != nil {
+					t.Fatal(err)
+				}
+				var out strings.Builder
+				f.app.Out = &out
+				if err := f.app.sessionHook([]string{"--prompts", "../../prompts"}, strings.NewReader(string(raw))); err != nil {
+					t.Fatal(err)
+				}
+				return out.String()
+			}
+			if !tc.lost {
+				hook("SessionStart", "startup")
+			}
+			if tc.disable {
+				if err := disable("chat", time.Now()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			hook("SessionStart", tc.source)
+			out, _, err := f.run("--account", "one", "session", "select")
+			if err != nil {
+				t.Fatal(err)
+			}
+			disabled := tc.disable || tc.lost
+			turn := hook("UserPromptSubmit", "")
+			if strings.Contains(out, "uploads are disabled") != disabled || strings.Contains(turn, "uploads are disabled") != disabled || strings.Contains(turn, "Stop uploads") == disabled {
+				t.Fatal(out, turn)
+			}
+			hook("Stop", "")
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			if disabled {
+				if len(f.uploads) != 0 {
+					t.Fatal("disabled session uploaded")
+				}
+			} else if len(f.uploads) != 1 || f.uploads[0].Events[0].Text != "first request" {
+				t.Fatal(f.uploads)
+			}
+		})
+	}
+}

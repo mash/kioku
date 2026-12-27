@@ -152,6 +152,9 @@ func promptTurnContext(promptDir string, s *sessionState) string {
 
 func promptHook(in sessionHookInput, s *sessionState, promptDir string, now time.Time) string {
 	if s != nil && s.Namespace != "" {
+		if s.Disabled {
+			return sessionContext(s)
+		}
 		return promptTurnContext(promptDir, s)
 	}
 	var ps []projectEntry
@@ -210,6 +213,9 @@ func promptHook(in sessionHookInput, s *sessionState, promptDir string, now time
 		return ""
 	}
 	header = prompts.Render(header, vars)
+	if s != nil && s.Disabled {
+		header = prompts.HookDisabled + "\n" + header
+	}
 	list := renderProjectList(vars["kioku"], ps, hints, contextLimit-utf8.RuneCountInString(header)-1)
 	if list == "" {
 		return header
@@ -245,7 +251,7 @@ func autoSelect(in sessionHookInput, p projectEntry, words []string, promptDir s
 	s := &sessionState{AccountID: a.accountID, Server: p.Server, Namespace: p.Namespace, Mode: "local", Path: p.Path}
 	written := false
 	err = updateSession(in.SessionID, now, func(old *sessionState) (*sessionState, bool) {
-		if old != nil {
+		if old != nil && (old.Disabled || old.Namespace != "") {
 			return nil, false
 		}
 		written = true

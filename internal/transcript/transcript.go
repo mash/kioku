@@ -84,6 +84,7 @@ type record struct {
 
 type toolCall struct {
 	allowed, publish bool
+	path             string
 }
 
 type block struct {
@@ -367,8 +368,10 @@ func (f File) Read(ctx context.Context) (Delta, error) {
 	slices.Reverse(prev)
 	slices.Reverse(rows)
 	calls := map[string]toolCall{}
+	history := f
+	history.Cwd = "" // Context never needs to reopen a published file.
 	for _, r := range prev {
-		for _, e := range f.events(r, calls) {
+		for _, e := range history.events(r, calls) {
 			if e.Kind == "user" || e.Kind == "assistant" {
 				d.Context = append(d.Context, e)
 			}
@@ -528,8 +531,8 @@ func (f File) events(r record, calls map[string]toolCall) []Event {
 				emit(r.role(), p.Text, "", "")
 			case "tool_use":
 				emit("input", text(p.Input), p.Name, p.ID)
-				if p.Name == "Artifact" && calls[p.ID].allowed && isPublish(p.Input) {
-					calls[p.ID] = toolCall{allowed: true, publish: true}
+				if p.Name == "Artifact" && calls[p.ID].allowed {
+					calls[p.ID] = artifactCall(p.Input)
 				}
 			case "tool_result":
 				call := calls[p.Use]
@@ -545,7 +548,13 @@ func (f File) events(r record, calls map[string]toolCall) []Event {
 					metadata = r.Result
 				}
 				if url := metadata.publishedURL(p.Content); !p.IsError && url != "" {
-					out = append(out, Event{ID: r.id(), Time: r.Time, Kind: "result", Call: p.Use, Text: url, SourceURL: url})
+					body := url
+					if metadata.Published == url {
+						if html := f.publishedHTML(call.path, metadata.Path, r.Time); html != "" {
+							body = html
+						}
+					}
+					out = append(out, Event{ID: r.id(), Time: r.Time, Kind: "result", Call: p.Use, Text: body, SourceURL: url})
 				}
 			}
 		}

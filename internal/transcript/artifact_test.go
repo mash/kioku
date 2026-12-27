@@ -2,8 +2,11 @@ package transcript
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestArtifactPublish(t *testing.T) {
@@ -59,5 +62,57 @@ func TestArtifactPublishRequiresMatchingSuccessfulCall(t *testing.T) {
 	b, _ := json.Marshal(d)
 	if err != nil || !d.Valid() || strings.Contains(string(b), "wrong") {
 		t.Fatal(d, err)
+	}
+}
+
+func TestPublishedHTMLScope(t *testing.T) {
+	f := File{Cwd: t.TempDir()}
+	write := func(dir, name, body string) string {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	const body = "<h1>Test</h1>"
+	const at = "2026-01-01T00:00:00Z"
+	plan := write(f.Cwd, "plan.html", body)
+	then := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
+	if err := os.Chtimes(plan, then, then); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.publishedHTML("plan.html", plan, at); got != body {
+		t.Fatal(got)
+	}
+	other := write(f.Cwd, "design.HTM", body)
+	private := write(f.Cwd, "private.txt", body)
+	outside := write(t.TempDir(), "plan.html", body)
+	for _, path := range []string{other, outside, private} {
+		if err := os.Chtimes(path, then, then); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := f.publishedHTML(other, other, at); got != body {
+		t.Fatal(got)
+	}
+	for _, tc := range []struct{ input, reported, stamp string }{
+		{plan, "", at}, {plan, other, at}, {outside, outside, at}, {private, private, at},
+		{plan, plan, ""}, {plan, plan, "2024-01-01T00:00:00Z"},
+	} {
+		if got := f.publishedHTML(tc.input, tc.reported, tc.stamp); got != "" {
+			t.Fatal(tc, got)
+		}
+	}
+	dir := filepath.Join(f.Cwd, "child")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "plan.html")
+	if err := os.Symlink(plan, link); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.publishedHTML(link, link, at); got != "" {
+		t.Fatal(got)
 	}
 }

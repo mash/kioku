@@ -717,3 +717,45 @@ func TestFirstSelectionAfterResume(t *testing.T) {
 		})
 	}
 }
+
+func TestStopPublishedHTML(t *testing.T) {
+	f := newAccountFixture(t)
+	f.bind("org/one")
+	t.Setenv("CODEX_THREAD_ID", "chat")
+	if _, _, err := f.run("--account", "one", "session", "select"); err != nil {
+		t.Fatal(err)
+	}
+	s, err := readSession(mustSessionPath(t, "chat"), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "roadmap.html")
+	if err := os.WriteFile(path, []byte("<h1>Plans</h1> token=hidden"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	const url = "https://claude.ai/artifact/plan"
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := fmt.Sprintf(`{"type":"assistant","uuid":"a","message":{"content":[{"type":"tool_use","id":"p","name":"Artifact","input":{"action":"publish","file_path":"roadmap.html"}}]}}
+{"type":"user","uuid":"b","timestamp":%q,"toolUseResult":{"url":%q,"path":%q},"message":{"content":[{"type":"tool_result","tool_use_id":"p","content":"Published"}]}}
+`, info.ModTime().Add(time.Second).Format(time.RFC3339Nano), url, path)
+	in := sessionHookInput{SessionID: "chat", Cwd: dir, Transcript: filepath.Join(dir, "chat.jsonl")}
+	if err := os.WriteFile(in.Transcript, []byte(log), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := uploadDelta(in, s); err != nil {
+		t.Fatal(err)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.uploads) != 1 || len(f.uploads[0].Events) != 2 {
+		t.Fatal(f.uploads)
+	}
+	got := f.uploads[0].Events[1]
+	if got.Text != "<h1>Plans</h1> [redacted]" || got.SourceURL != url {
+		t.Fatal(got)
+	}
+}

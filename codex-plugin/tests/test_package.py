@@ -244,6 +244,16 @@ class PackageTests(unittest.TestCase):
         arch = {'arm64': 'arm64', 'aarch64': 'arm64', 'x86_64': 'amd64', 'amd64': 'amd64'}[platform.machine()]
         return plugin / f'libexec/{os_name}-{arch}/kioku'
 
+    def test_nested_codex_uses_its_own_thread(self):
+        plugin = self.build()
+        binary = self.host_binary(plugin)
+        binary.write_text('#!/bin/sh\necho "${CLAUDE_CODE_SESSION_ID:-$CODEX_THREAD_ID}"\n')
+        binary.with_name('SHA256SUM').write_text(hashlib.sha256(binary.read_bytes()).hexdigest())
+        result = subprocess.run([str(plugin / 'bin/kioku'), 'session', 'select'],
+                                env=dict(os.environ, CLAUDE_CODE_SESSION_ID='parent', CODEX_THREAD_ID='child'),
+                                text=True, capture_output=True, check=True)
+        self.assertEqual(result.stdout.strip(), 'child')
+
     def test_corruption_rejected_before_execute(self):
         plugin = self.build()
         self.host_binary(plugin).write_text('#!/bin/sh\necho should-not-execute\n')

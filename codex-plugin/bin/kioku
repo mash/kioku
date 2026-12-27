@@ -28,4 +28,7 @@ else
     fail 'SHA-256 verification requires sha256sum or shasum'
 fi
 [ "${ACTUAL%% *}" = "$EXPECTED" ] || fail 'bundled CLI checksum mismatch; reinstall the plugin'
+# codex exec may inherit the caller's Claude session. Selection and
+# disable must target this Codex thread, just like its Stop hook.
+unset CLAUDE_CODE_SESSION_ID
 exec "$CLI" "$@"

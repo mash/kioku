@@ -20,6 +20,17 @@ its SessionStart and Stop hooks using Codex's hook settings, then start a new se
 Installation does not automatically trust the hook. Hook definitions changed by
 an update may require review again. SessionStart provides context and restores selection on resume. The parent Stop hook uploads filtered conversation and tool text, including history on first selection. This requires a transcript path, message identifiers and write credentials. The selected project determines access for every input. Run `kioku session disable` before opening material that should stay local. Only on explicit user request, switch future uploads with kioku -n ORG/PROJECT session select. Disable uploads if the destination is uncertain or switching fails. No hook installs code or performs login.
 
+Stop reads MCP and command results (including `gh`) already in the transcript.
+For tool calls without item IDs it uses the call ID and event type together.
+Native Web open/find actions with an item ID can supply a page link. They do
+not supply a document body. Kioku never reopens the URL. No PostToolUse hook
+or separate capture process is required.
+
+When launching `codex exec` from Claude Code, the Codex plugin uses its own
+thread for project selection and upload. It does not inherit the parent's
+selection. The child needs its own trusted hooks, project selection and Stop
+event. Output printed to the parent can still appear in the parent transcript.
+
 If the hook is not trusted, explicitly invoke the kioku skill. It resolves the
 bundled CLI relative to its own SKILL.md. A missing/corrupt binary requires
 reinstallation, not switching to a different CLI from PATH. The launcher checks

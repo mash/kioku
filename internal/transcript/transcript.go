@@ -15,6 +15,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/mash/kioku/internal/source"
 )
 
 const MaxCompressed = 32 << 20
@@ -106,6 +108,8 @@ type block struct {
 	Call                              string `json:"call_id"`
 	Use                               string `json:"tool_use_id"`
 	Content, Input, Output, Arguments json.RawMessage
+	Namespace, Status                 string
+	Action                            json.RawMessage
 	Parent                            string `json:"forked_from_id"`
 }
 
@@ -295,7 +299,16 @@ func reverseLog(ctx context.Context, path string, requireComplete bool, visit fu
 }
 func (r record) id() string {
 	if r.Type == "response_item" {
-		return r.Payload.ID
+		p := r.Payload
+		if p.ID == "" && idPattern.MatchString(p.Call) {
+			// Codex can omit the item ID. The call ID alone is shared
+			// by the input and output and cannot distinguish their cursors.
+			switch p.Type {
+			case "function_call", "custom_tool_call", "function_call_output", "custom_tool_call_output":
+				return p.Type + "-" + p.Call
+			}
+		}
+		return p.ID
 	}
 	if r.Type == "user" || r.Type == "assistant" {
 		return r.UUID
@@ -511,7 +524,21 @@ func (f File) events(r record, calls map[string]bool) []Event {
 			if len(raw) == 0 {
 				raw = p.Input
 			}
-			emit("input", text(raw), p.Name, p.Call)
+			name := p.Name
+			if p.Namespace != "" {
+				name = p.Namespace + "." + name
+			}
+			emit("input", text(raw), name, p.Call)
+		case "web_search_call":
+			// Native Web actions record a URL, not a copy of the page.
+			var action struct{ Type, URL string }
+			if p.Status != "completed" || json.Unmarshal(p.Action, &action) != nil ||
+				action.Type != "open_page" && action.Type != "find_in_page" ||
+				source.ValidateHTTPS(action.URL) != nil || clean(action.URL, f.Wiki) != action.URL {
+				break
+			}
+			out = append(out, Event{ID: p.ID, Time: r.Time, Kind: "input", Tool: "web_search." + action.Type,
+				Call: p.ID, Text: action.URL, SourceURL: action.URL})
 		case "function_call_output", "custom_tool_call_output":
 			if calls != nil {
 				emit("result", text(p.Output), "", p.Call)

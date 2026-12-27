@@ -236,3 +236,40 @@ func TestSessionToolEvidence(t *testing.T) {
 		}
 	}
 }
+
+func TestCodexDocumentCalls(t *testing.T) {
+	f := fixture(t, `{"type":"response_item","payload":{"type":"function_call","namespace":"mcp__notion","name":"fetch","call_id":"c","arguments":"{\"url\":\"https://example.org/doc\"}"}}
+{"type":"response_item","payload":{"type":"function_call_output","call_id":"c","output":[{"type":"input_text","text":"actual text"},{"type":"input_image","image_url":"hidden"}]}}
+{"type":"response_item","payload":{"type":"custom_tool_call","name":"exec","call_id":"shell","input":"gh issue view 1 -R example/repo"}}
+{"type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"shell","output":"issue text"}}
+`)
+	d, err := f.Read(t.Context())
+	if err != nil || !d.Valid() || len(d.Events) != 4 || d.Events[0].Tool != "mcp__notion.fetch" || d.Events[1].Text != "actual text" || d.Events[3].Text != "issue text" {
+		t.Fatal(d, err)
+	}
+	f.Cursor = d.Events[0].ID
+	after, err := f.Read(t.Context())
+	if err != nil || !after.Valid() || len(after.Events) != 3 || after.Events[0] != d.Events[1] {
+		t.Fatal(after, err)
+	}
+	f.Boundary, f.Cursor = f.Cursor, ""
+	after, err = f.Read(t.Context())
+	if err != nil || !after.Valid() || len(after.Events) != 2 || after.Events[0] != d.Events[2] {
+		t.Fatal(after, err)
+	}
+}
+
+func TestCodexWebReferences(t *testing.T) {
+	f := fixture(t, `{"type":"response_item","payload":{"id":"a","type":"web_search_call","status":"completed","action":{"type":"open_page","url":"https://example.org/page"},"encrypted_content":"hidden"}}
+{"type":"response_item","payload":{"id":"b","type":"web_search_call","status":"completed","action":{"type":"find_in_page","url":"https://example.org/doc","pattern":"hidden"}}}
+{"type":"response_item","payload":{"id":"c","type":"web_search_call","status":"completed","action":{"type":"search","query":"hidden"}}}
+{"type":"response_item","payload":{"id":"d","type":"web_search_call","status":"completed","action":{"type":"open_page","url":"https://example.org/doc?signature=hidden"}}}
+{"type":"response_item","payload":{"id":"e","type":"web_search_call","status":"completed","action":{"type":"open_page","url":"https://hidden@example.org/doc"}}}
+{"type":"response_item","payload":{"id":"f","type":"web_search_call","status":"failed","action":{"type":"open_page","url":"https://example.org/hidden"}}}
+`)
+	d, err := f.Read(t.Context())
+	b, _ := json.Marshal(d)
+	if err != nil || !d.Valid() || len(d.Events) != 2 || d.Events[0].SourceURL != "https://example.org/page" || d.Events[1].SourceURL != "https://example.org/doc" || strings.Contains(string(b), "hidden") {
+		t.Fatal(d, err)
+	}
+}

@@ -97,7 +97,7 @@ func uploadDelta(in sessionHookInput, s *sessionState) error {
 		}
 	}
 	if a.kind == credentialNone || a.kind == credentialAgent && a.agentRole != "write" {
-		return errors.New("session upload requires write access")
+		return nil
 	}
 	prefix, err := a.projectPath()
 	if err != nil {
@@ -119,11 +119,8 @@ func uploadDelta(in sessionHookInput, s *sessionState) error {
 	}
 	var buf bytes.Buffer
 	raw, err := json.Marshal(delta)
-	if err != nil {
+	if err != nil || len(raw) > transcript.MaxExpanded {
 		return err
-	}
-	if len(raw) > transcript.MaxExpanded {
-		return errors.New("session delta is too large")
 	}
 	gz, err := gzip.NewWriterLevel(&buf, gzip.BestSpeed)
 	if err != nil {
@@ -136,7 +133,7 @@ func uploadDelta(in sessionHookInput, s *sessionState) error {
 		return err
 	}
 	if buf.Len() > transcript.MaxCompressed {
-		return errors.New("compressed session delta is too large")
+		return nil
 	}
 	path, err := sessionPath(in.SessionID)
 	if err != nil {

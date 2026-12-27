@@ -22,6 +22,7 @@ import (
 
 type accountFixture struct {
 	uploads  []transcript.Delta
+	cursors  map[string]string
 	t        *testing.T
 	app      *App
 	server   *httptest.Server
@@ -37,7 +38,7 @@ func newAccountFixture(t *testing.T) *accountFixture {
 	home := projectRunHome(t)
 	t.Setenv("CODEX_THREAD_ID", "")
 	t.Setenv("XDG_STATE_HOME", "")
-	f := &accountFixture{t: t, projects: map[string][]map[string]any{
+	f := &accountFixture{t: t, cursors: map[string]string{}, projects: map[string][]map[string]any{
 		"one": {{"namespace": "org/one", "name": "one"}},
 		"two": {{"namespace": "org/two", "name": "two"}},
 	}, orgs: map[string][]map[string]any{}, failures: map[string]int{}}
@@ -53,6 +54,8 @@ func newAccountFixture(t *testing.T) *accountFixture {
 			return
 		}
 		switch {
+		case strings.HasSuffix(r.URL.Path, "/cursor"):
+			_ = json.NewEncoder(w).Encode(transcript.Cursor{Last: f.cursors[strings.TrimSuffix(key, "/cursor")]})
 		case strings.HasSuffix(r.URL.Path, "/append"):
 			gz, err := gzip.NewReader(r.Body)
 			if err != nil {
@@ -65,6 +68,7 @@ func newAccountFixture(t *testing.T) *accountFixture {
 				t.Error(err, d)
 				return
 			}
+			f.cursors[strings.TrimSuffix(key, "/append")] = d.Last
 			f.uploads = append(f.uploads, d)
 			_ = json.NewEncoder(w).Encode(transcript.Cursor{Last: d.Last})
 		case r.URL.Path == "/api/me":
@@ -549,96 +553,103 @@ func TestOrgAccountDoesNotCrossServers(t *testing.T) {
 }
 
 func TestSessionSwitch(t *testing.T) {
-	for _, flush := range []bool{false, true} {
-		f := newAccountFixture(t)
-		t.Setenv("CODEX_THREAD_ID", "chat")
-		f.bind("org/one")
+	f := newAccountFixture(t)
+	t.Setenv("CODEX_THREAD_ID", "chat")
+	f.bind("org/one")
+	oldDir := f.app.Dir
+	log := filepath.Join(t.TempDir(), "rollout.jsonl")
+	in := sessionHookInput{SessionID: "chat", Transcript: log, Event: "SessionStart"}
+	f.app.Out = io.Discard
+	raw, _ := json.Marshal(map[string]string{"session_id": in.SessionID, "transcript_path": log, "hook_event_name": in.Event})
+	if err := f.app.sessionHook([]string{"--prompts", "../../prompts"}, strings.NewReader(string(raw))); err != nil {
+		t.Fatal(err)
+	}
+	write := func(content string) {
+		t.Helper()
+		if err := os.WriteFile(log, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	selectProject := func() *sessionState {
+		t.Helper()
 		if _, _, err := f.run("--account", "one", "session", "select"); err != nil {
 			t.Fatal(err)
 		}
-		oldDir := f.app.Dir
-		f.app.Dir = t.TempDir()
-		f.bind("org/shared")
-		switchTo := []string{"--account", "one", "session", "select", "--switch"}
-		if _, _, err := f.run(switchTo...); err == nil {
-			t.Fatal("switch without transcript")
-		}
-		log := filepath.Join(t.TempDir(), "rollout.jsonl")
-		in := sessionHookInput{SessionID: "chat", Transcript: log, Event: "SessionStart"}
-		f.app.Out = io.Discard
-		raw, _ := json.Marshal(map[string]string{"session_id": in.SessionID, "transcript_path": log, "hook_event_name": in.Event})
-		if err := f.app.sessionHook([]string{"--prompts", "../../prompts"}, strings.NewReader(string(raw))); err != nil {
+		s, err := readSession(mustSessionPath(t, "chat"), time.Now())
+		if err != nil {
 			t.Fatal(err)
 		}
-		before := `{"type":"user","uuid":"first","message":{"content":"previous private text"}}
-{"type":"assistant","uuid":"boundary","message":{"content":[{"type":"tool_use","id":"read","name":"Read","input":{"file_path":"old"}}]}}
-`
-		write := func(content string) {
-			t.Helper()
-			if err := os.WriteFile(log, []byte(content), 0600); err != nil {
-				t.Fatal(err)
-			}
-		}
-		write(before)
-		if _, _, err := f.run("--account", "two", "session", "select", "--switch"); err == nil {
-			t.Fatal("switch changed sender")
-		}
-		if _, _, err := f.run("--account", "one", "session", "select"); err == nil {
-			t.Fatal("implicit switch")
-		}
-		if flush {
-			switchTo = append(switchTo, "--send-previous")
-		}
-		if _, _, err := f.run(switchTo...); err != nil {
-			t.Fatal(err)
-		}
-		state := func() *sessionState {
-			s, err := readSession(mustSessionPath(t, "chat"), time.Now())
-			if err != nil {
-				t.Fatal(err)
-			}
-			return s
-		}
-		s := state()
-		if s.Namespace != "org/shared" || s.Boundary != "boundary" || s.Segment == "" {
-			t.Fatal(s)
-		}
-		expected := []string{"one /api/projects/org/one/snapshot", "one /api/projects/org/shared/snapshot"}
-		if flush {
-			expected = append(expected, "one /api/projects/org/one/sessions/chat/cursor", "one /api/projects/org/one/sessions/chat/append")
-		}
-		f.checkCalls(expected...)
-		after := `{"type":"user","uuid":"result","message":{"content":[{"type":"tool_result","tool_use_id":"read","content":"private result"}]}}
-{"type":"user","uuid":"compact","isCompactSummary":true,"message":{"content":"private summary"}}
-{"type":"user","uuid":"next","message":{"content":"future only"}}
-`
-		write(before + after)
+		return s
+	}
+	checkUpload := func(s *sessionState, base, want string) {
+		t.Helper()
 		if err := uploadDelta(in, s); err != nil {
 			t.Fatal(err)
 		}
-		base := "one /api/projects/org/shared/sessions/" + s.Segment
-		f.checkCalls(base+"/cursor", base+"/append")
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if len(f.uploads) == 0 {
+			t.Fatal("missing upload")
+		}
 		d := f.uploads[len(f.uploads)-1]
-		if len(d.Context) != 0 || len(d.Events) != 1 || d.Events[0].Text != "future only" {
+		if d.Base != base || len(d.Events) != 1 || d.Events[0].Text != want || (base == "" && len(d.Context) != 0) {
 			t.Fatal(d)
 		}
-		write(after)
-		if err := uploadDelta(in, s); err == nil {
-			t.Fatal("missing boundary permitted replay")
-		}
-		write(before + after)
-		f.app.Dir = oldDir
-		if _, _, err := f.run("--account", "one", "session", "select", "--switch"); err != nil {
-			t.Fatal(err)
-		}
-		if again := state(); again.Segment == s.Segment || again.Boundary != "next" || again.Segment == "" {
-			t.Fatal(again)
-		}
-		if err := disable("chat", time.Now()); err != nil {
-			t.Fatal(err)
-		}
-		if _, _, err := f.run(switchTo...); err == nil {
-			t.Fatal("switched disabled session")
-		}
+	}
+
+	const first = `{"type":"user","uuid":"first","message":{"content":"first request"}}
+`
+	write(first)
+	checkUpload(selectProject(), "", "first request")
+	f.checkCalls("one /api/projects/org/one/snapshot", "one /api/projects/org/one/sessions/chat/cursor", "one /api/projects/org/one/sessions/chat/append")
+
+	const before = first + `{"type":"user","uuid":"private","message":{"content":"unsent"}}
+{"type":"assistant","uuid":"boundary","message":{"content":[{"type":"tool_use","id":"read","name":"Read","input":{"file_path":"old"}}]}}
+`
+	write(before)
+	f.app.Dir = t.TempDir()
+	f.bind("org/shared")
+	if _, _, err := f.run("--account", "two", "session", "select"); err == nil {
+		t.Fatal("switch changed sender")
+	}
+	s := selectProject()
+	if s.Namespace != "org/shared" || s.Boundary != "boundary" || s.Segment == "" {
+		t.Fatal(s)
+	}
+	// The switch itself sends nothing to either project.
+	f.checkCalls("one /api/projects/org/shared/snapshot")
+	const after = `{"type":"user","uuid":"result","message":{"content":[{"type":"tool_result","tool_use_id":"read","content":"private result"}]}}
+{"type":"user","uuid":"compact","isCompactSummary":true,"message":{"content":"private summary"}}
+{"type":"user","uuid":"next","message":{"content":"future only"}}
+`
+	write(before + after)
+	checkUpload(s, "", "future only")
+	base := "one /api/projects/org/shared/sessions/" + s.Segment
+	f.checkCalls(base+"/cursor", base+"/append")
+
+	const all = before + after + `{"type":"user","uuid":"more","message":{"content":"pending on same project"}}
+`
+	write(all)
+	same := selectProject()
+	if same.Segment != s.Segment || same.Boundary != s.Boundary {
+		t.Fatal(same)
+	}
+	checkUpload(same, "next", "pending on same project")
+	f.checkCalls("one /api/projects/org/shared/snapshot", base+"/cursor", base+"/append")
+	write(after)
+	if err := uploadDelta(in, same); err == nil {
+		t.Fatal("missing boundary permitted replay")
+	}
+	write(all)
+	f.app.Dir = oldDir
+	if again := selectProject(); again.Segment == s.Segment || again.Boundary != "more" || again.Segment == "" {
+		t.Fatal(again)
+	}
+	if err := disable("chat", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	f.app.Dir = s.Path
+	if _, _, err := f.run("--account", "one", "session", "select"); err == nil {
+		t.Fatal("switched disabled session")
 	}
 }

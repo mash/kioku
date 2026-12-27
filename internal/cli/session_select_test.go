@@ -138,7 +138,7 @@ func TestSessionSelect(t *testing.T) {
 			}
 			want := prefix +
 				"Kioku: Selected org/project (P=" + a.Dir + "). Any Wiki entry shown above is from " + a.Dir + "/wiki/. Read the relevant pages starting at index.md when it is available.\n" +
-				"Start your reply with one line in the user's language naming org/project, why you selected it, and what you actually read. Report a pending pull, an outdated local copy, or a missing entry as such. Say you loaded the Wiki only after reading the relevant current pages. Only on explicit user request, switch future uploads with " + kiokuCommand(exe, a.Config.Server) + " -n ORG/PROJECT session select --switch. If sharing is uncertain or the switch fails, run " + kiokuCommand(exe, defaultServer) + " session disable before handling more material and start a new session."
+				"Start your reply with one line in the user's language naming org/project, why you selected it, and what you actually read. Report a pending pull, an outdated local copy, or a missing entry as such. Say you loaded the Wiki only after reading the relevant current pages. Only on explicit user request, switch future uploads with " + kiokuCommand(exe, a.Config.Server) + " -n ORG/PROJECT session select. If sharing is uncertain or the switch fails, run " + kiokuCommand(exe, defaultServer) + " session disable before handling more material and start a new session."
 			result := sessionPullSuccess
 			if tc.failure || tc.broken {
 				want += "\nThe last pull failed. Treat the local copy as outdated and follow the recovery steps in the kioku skill."

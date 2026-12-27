@@ -33,7 +33,7 @@ Global flags (before command): -n ORG/PROJECT; -C DIRECTORY; --server ORIGIN; --
   -n cannot be combined with project join.
 
   version                             Show client build information
-  session select [--switch [--send-previous]]  Select and read the wiki entry
+  session select                      Select and read the wiki entry
   session list                        List local projects and trigger words
   session hook [--event EVENT] --prompts DIR     Handle Claude Code hook JSON on stdin
   agent login CODE | list|revoke      Manage project-scoped agent credentials
@@ -68,9 +68,8 @@ Check next_generate_at in status for the scheduled time.
 Use generate --wait to generate immediately and pull the completed wiki.
 Stop uploads filtered session text to the selected project, including prior history
 on first use. Sharing follows project settings. Run session disable to stop future
-uploads. Use -n ORG/PROJECT session select --switch to share only future messages
-on the same server and account. Add --send-previous only to send pending history
-to the old project. Disabled sessions cannot switch or resume uploads.
+uploads. Selecting the same project keeps the upload position. Selecting another
+project on the same server and account shares only messages after the switch.
 Exceeding 64 MiB of Wiki content discards pending input.
 The selected directory's .kioku/config selects server and namespace; no parent search.
 Namespace directory selection resolves server from --server, KIOKU_SERVER, then the default.

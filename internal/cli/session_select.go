@@ -79,31 +79,13 @@ func fitEntry(files []entryFile, tail string, limit int) string {
 }
 
 func (a *App) sessionSelect(args []string, now time.Time) error {
-	f := newFlagSet("session select", a.Err)
-	switching := f.Bool("switch", false, "start a new upload segment for another project")
-	sendPrevious := f.Bool("send-previous", false, "send pending history to the previous project before switching")
-	if err := f.Parse(args); err != nil {
-		return err
-	}
-	if f.NArg() != 0 || *sendPrevious && !*switching {
-		return usageError("kioku [-n ORG/PROJECT] session select [--switch [--send-previous]]")
+	if len(args) != 0 {
+		return usageError("kioku [-n ORG/PROJECT] session select")
 	}
 	sid := currentSessionID()
-	var previous *sessionState
-	var log string
-	if *switching {
-		var err error
-		previous, log, err = activeSelection(sid, now)
-		if err != nil {
-			return err
-		}
-		if previous.Server != a.Config.Server || previous.Namespace == a.targetNamespace() {
-			return errors.New("select a different project on the same server")
-		}
-	} else if path, err := sessionPath(sid); err == nil {
-		if old, err := readSession(path, now); err == nil && old.Namespace != "" && (old.Server != a.Config.Server || old.Namespace != a.targetNamespace()) {
-			return errors.New("use session select --switch to change project")
-		}
+	previous, err := a.switchFrom(sid, now)
+	if err != nil {
+		return err
 	}
 	// syncWiki creates wiki/ before contacting the server; only a preexisting copy is a fallback.
 	info, err := os.Stat(filepath.Join(a.Dir, "wiki"))
@@ -123,7 +105,7 @@ func (a *App) sessionSelect(args []string, now time.Time) error {
 		_, pullErr = a.syncProject()
 	}
 	ns := a.targetNamespace()
-	if pullErr != nil && (*switching || !localCopy || !validNamespace(ns)) {
+	if pullErr != nil && (previous != nil || !localCopy || !validNamespace(ns)) {
 		return pullErr
 	}
 	if !validNamespace(ns) {
@@ -135,8 +117,8 @@ func (a *App) sessionSelect(args []string, now time.Time) error {
 		_, _ = fmt.Fprintf(a.Err, "warning: pull failed: %v; using the local copy\n", pullErr)
 	}
 	next := &sessionState{AccountID: a.accountID, Server: a.Config.Server, Namespace: ns, Mode: "local", Path: a.Dir, LastPullAt: now, LastPullResult: result}
-	if *switching {
-		if err := switchSelection(sid, now, previous, next, log, *sendPrevious); err != nil {
+	if previous != nil {
+		if err := switchSelection(sid, now, previous, next); err != nil {
 			return err
 		}
 	} else if sid != "" {

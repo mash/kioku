@@ -21,35 +21,48 @@ func rememberTranscript(path, log string) {
 	_ = atomicfile.Write(path+".transcript", []byte(log), 0600)
 }
 
-func activeSelection(sid string, now time.Time) (*sessionState, string, error) {
+// Only changing projects needs a new cursor. Initial selection includes the
+// first message, and selecting the current project preserves its upload state.
+func (a *App) switchFrom(sid string, now time.Time) (*sessionState, error) {
 	path, err := sessionPath(sid)
 	if err != nil {
-		return nil, "", err
+		// Selection also works outside a host session.
+		return nil, nil
 	}
-	s, err := readSession(path, now)
-	if err != nil || s.Disabled || s.Namespace == "" {
-		return nil, "", errors.New("switch requires an active selection with sharing enabled")
+	old, err := readSession(path, now)
+	if os.IsNotExist(err) {
+		return nil, nil
 	}
-	b, err := readRegular(path + ".transcript")
-	if err != nil || !filepath.IsAbs(string(b)) {
-		return nil, "", errors.New("no transcript from the parent hook; resume the session before switching")
+	if err != nil {
+		return nil, err
 	}
-	return s, string(b), nil
+	if old.Namespace == "" {
+		return nil, nil
+	}
+	if old.Server != a.Config.Server {
+		return nil, errors.New("start a new session to change server")
+	}
+	if old.Namespace == a.targetNamespace() {
+		return nil, nil
+	}
+	if old.Disabled {
+		return nil, errors.New("cannot switch projects while sharing is disabled")
+	}
+	return old, nil
 }
 
-func switchSelection(sid string, now time.Time, old, next *sessionState, log string, sendPrevious bool) error {
-	if sendPrevious {
-		cwd, err := os.Getwd()
-		if err != nil {
-			return err
-		}
-		if err := uploadDelta(sessionHookInput{SessionID: sid, Transcript: log, Cwd: cwd}, old); err != nil {
-			return err
-		}
+func switchSelection(sid string, now time.Time, old, next *sessionState) error {
+	path, err := sessionPath(sid)
+	if err != nil {
+		return err
+	}
+	log, err := readRegular(path + ".transcript")
+	if err != nil || !filepath.IsAbs(string(log)) {
+		return errors.New("no transcript from the parent hook; resume the session before switching")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	cut, err := transcript.LatestID(ctx, log, sid)
+	cut, err := transcript.LatestID(ctx, string(log), sid)
 	if err != nil {
 		return err
 	}

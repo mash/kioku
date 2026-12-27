@@ -143,7 +143,7 @@ func writeSession(sid string, now time.Time, switchingFrom *sessionState, decide
 		}
 	} else if old != nil {
 		if old.Namespace != "" && (old.Namespace != s.Namespace || old.Server != s.Server) {
-			return errors.New("use session select --switch to change project")
+			return errors.New("use session select to change project")
 		}
 		if old.AccountID != "" {
 			if s.AccountID != "" && s.AccountID != old.AccountID {

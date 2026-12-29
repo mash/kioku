@@ -45,7 +45,7 @@ Manage issued agent credentials with `kioku agent list` and `kioku agent revoke 
 | Read | Its own identity metadata, its selected project, the project's Wiki pages, View settings, pending input counts, jobs, and technical usage, and its own logout |
 | Write | Everything above, plus session cursor and append and explicit generation in the same project |
 
-Both roles are denied account administration, organization enumeration/creation, project creation/deletion, membership changes, ownership changes and issuing credentials. Write agents may send filtered session history, including tool inputs and results. The entire session follows the project's sharing settings. Run `kioku session disable` to stop future uploads. See the sharing policy in [account administration](ACCOUNT_ADMIN.md#project-source-authorization-policy).
+Both roles are denied account administration, organization enumeration/creation, project creation/deletion, membership changes, ownership changes and issuing credentials. Write agents may send filtered session history, including tool inputs and results. The entire session follows the project's sharing settings. Run `kioku session disable` to pause uploads. With explicit permission, `kioku session enable` resumes sharing only subsequent records with the selected project. See the sharing policy in [account administration](ACCOUNT_ADMIN.md#project-source-authorization-policy).
 
 Published source pages are readable by project members. Writes may consume the organization's existing budget; an agent cannot increase that budget.
 

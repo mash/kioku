@@ -85,6 +85,7 @@ class PackageTests(unittest.TestCase):
             self.assertNotIn('Claude', text.replace('Claude Code', '').replace('Claude Chat', ''))
         text = (plugin / 'skills/kioku/SKILL.md').read_text()
         self.assertIn('kioku session disable', text)
+        self.assertIn('kioku session enable', text)
         self.assertIn('426', text)
         self.assertIn('checksum', text)
         self.assertIn('1 hour', text)

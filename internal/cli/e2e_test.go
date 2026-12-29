@@ -184,6 +184,11 @@ func TestCLIFullWorkflow(t *testing.T) {
 	if out := must("status"); !strings.Contains(out, `"inbox_count": 2`) {
 		t.Fatal(out)
 	}
+	must("session", "enable")
+	stop("four")
+	if out := must("status"); !strings.Contains(out, `"inbox_count": 3`) {
+		t.Fatal(out)
+	}
 	t.Setenv("CLAUDE_CODE_SESSION_ID", "")
 	t.Setenv("CODEX_THREAD_ID", "codex-session")
 	must("session", "select")
@@ -197,7 +202,7 @@ func TestCLIFullWorkflow(t *testing.T) {
 	if b, err := hook.CombinedOutput(); err != nil || len(b) != 0 {
 		t.Fatal(err, string(b))
 	}
-	if out := must("status"); !strings.Contains(out, `"inbox_count": 3`) {
+	if out := must("status"); !strings.Contains(out, `"inbox_count": 4`) {
 		t.Fatal(out)
 	}
 	must("logout")

@@ -34,6 +34,8 @@ Global flags (before command): -n ORG/PROJECT; -C DIRECTORY; --server ORIGIN; --
 
   version                             Show client build information
   session select                      Select and read the wiki entry
+  session disable                     Pause uploads for this session
+  session enable                      Resume from now on for the selected project
   session list                        List local projects and trigger words
   session hook [--event EVENT] --prompts DIR     Handle Claude Code hook JSON on stdin
   agent login CODE | list|revoke      Manage project-scoped agent credentials
@@ -53,7 +55,6 @@ Global flags (before command): -n ORG/PROJECT; -C DIRECTORY; --server ORIGIN; --
   org transfer --yes ORG EMAIL_OR_ID    Transfer organization ownership
   org add-owner --yes ORG EMAIL_OR_ID   Add an organization co-owner
   project share remove EMAIL_OR_ID
-  session disable                    Stop uploads for the rest of this session
   view list|show|set         Inspect and update View settings
   generate [--rewrite] [--wait]         Generate Wiki (--rewrite rewrites all non-source pages; --wait also pulls)
   pull [--description TEXT]           Bind on first pull; fetch one project
@@ -68,7 +69,10 @@ Check next_generate_at in status for the scheduled time.
 Use generate --wait to generate immediately and pull the completed wiki.
 Stop uploads filtered session text to the selected project, including prior history
 on first use. Sharing follows project settings. Run session disable to stop future
-uploads. Selecting the same project keeps the upload position. Selecting another
+uploads. Only run session enable with explicit permission. It skips all pending
+history and requires a selected project and a complete transcript boundary.
+Use session enable without global flags. It keeps the original sender and project.
+Selecting the same project keeps the upload position. Selecting another
 project on the same server and account shares only messages after the switch.
 Exceeding 64 MiB of Wiki content discards pending input.
 The selected directory's .kioku/config selects server and namespace; no parent search.

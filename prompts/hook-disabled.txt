@@ -1,1 +1,1 @@
-Kioku uploads are disabled for this session. Selecting a project does not enable uploads. Start a new session to share again.
+Kioku uploads are disabled for this session. Selecting a project does not enable uploads. Only with explicit user permission to resume sharing with the selected project, run kioku session enable. It skips all earlier history.

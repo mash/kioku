@@ -89,8 +89,22 @@ func Run(ctx context.Context, args []string, out, errOut io.Writer) error {
 	if len(commands) > 1 {
 		sub = commands[1]
 	}
+	var projectSet, dirSet, serverSet, accountSet bool
+	global.Visit(func(f *flag.Flag) {
+		accountSet = accountSet || f.Name == "account"
+		projectSet = projectSet || f.Name == "n"
+		dirSet = dirSet || f.Name == "C"
+		serverSet = serverSet || f.Name == "server"
+	})
 	if cmd == "session" && sub != "select" {
-		return runSession(commands[1:], out, errOut)
+		local := &App{Out: out, Err: errOut, accountName: *account, projectNamespace: *project}
+		if serverSet {
+			local.Config.Server = *server
+		}
+		if dirSet {
+			local.Dir = *dir
+		}
+		return local.runSession(commands[1:])
 	}
 	if os.Getenv("KIOKU_AGENT_TOKEN") != "" {
 		return errors.New("KIOKU_AGENT_TOKEN is no longer supported; unset it and use kioku agent login")
@@ -103,13 +117,6 @@ func Run(ctx context.Context, args []string, out, errOut io.Writer) error {
 		Client:         &http.Client{Timeout: 2 * time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 		Out:            out, Err: errOut, ctx: ctx,
 	}
-	var projectSet, dirSet, serverSet, accountSet bool
-	global.Visit(func(f *flag.Flag) {
-		accountSet = accountSet || f.Name == "account"
-		projectSet = projectSet || f.Name == "n"
-		dirSet = dirSet || f.Name == "C"
-		serverSet = serverSet || f.Name == "server"
-	})
 	authenticating := cmd == "login" || cmd == "agent" && sub == "login"
 	if accountSet && (*account == "" || authenticating) {
 		return errors.New("use --account EMAIL_OR_ID to select an existing login, not to log in")

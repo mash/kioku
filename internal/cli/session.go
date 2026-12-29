@@ -5,7 +5,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -27,10 +26,11 @@ const (
 	sessionPullFailure sessionPullResult = "failure"
 )
 
-// Only CLI project operations write selection and pull results.
+// Project operations preserve the current sharing state and upload boundary.
 type sessionState struct {
 	Segment        string            `json:"segment,omitempty"`
 	AccountID      string            `json:"account_id,omitempty"`
+	EnabledAt      time.Time         `json:"enabled_at,omitzero"`
 	Disabled       bool              `json:"disabled,omitempty"`
 	Boundary       string            `json:"fork_boundary,omitempty"`
 	Server         string            `json:"server,omitempty"`
@@ -78,7 +78,7 @@ func readSession(path string, now time.Time) (*sessionState, error) {
 	if s.Namespace == "" && (s.Disabled || s.Mode == "unselected") {
 		return &s, nil
 	}
-	if s.Segment != "" && (!safeID(s.Segment) || s.Boundary == "") {
+	if s.Segment != "" && !safeID(s.Segment) || (s.Segment != "" || !s.EnabledAt.IsZero()) && s.Boundary == "" {
 		return nil, errors.New("invalid session segment")
 	}
 	if s.Mode != "local" || !filepath.IsAbs(s.Path) || !validNamespace(s.Namespace) {
@@ -107,13 +107,35 @@ func saveSession(sid string, now time.Time, s *sessionState) error {
 	return updateSession(sid, now, func(*sessionState) (*sessionState, bool) { return s, true })
 }
 
-// updateSession serializes selection, writes it atomically, and prunes expired files.
+// Ordinary selection and pull updates cannot resume sharing or move its boundary.
 func updateSession(sid string, now time.Time, decide func(old *sessionState) (*sessionState, bool)) error {
-	return writeSession(sid, now, nil, decide)
+	return editSession(sid, now, func(old *sessionState) (*sessionState, error) {
+		s, write := decide(old)
+		if !write {
+			return nil, nil
+		}
+		if old != nil {
+			if old.Namespace != "" && (old.Namespace != s.Namespace || old.Server != s.Server) {
+				return nil, errors.New("use session select to change project")
+			}
+			if old.AccountID != "" {
+				if s.AccountID != "" && s.AccountID != old.AccountID {
+					return nil, errors.New("start a new session to change account")
+				}
+				s.AccountID = old.AccountID
+			}
+			if old.Disabled {
+				s.Disabled = true
+			}
+			s.Boundary, s.Segment, s.EnabledAt = old.Boundary, old.Segment, old.EnabledAt
+		}
+		return s, nil
+	})
 }
 
-// A switch must still be replacing the selection checked before the pull.
-func writeSession(sid string, now time.Time, switchingFrom *sessionState, decide func(old *sessionState) (*sessionState, bool)) error {
+// Hold the lock across the read, decision and atomic replacement. A nil
+// replacement leaves the state untouched.
+func editSession(sid string, now time.Time, edit func(*sessionState) (*sessionState, error)) error {
 	path, err := sessionPath(sid)
 	if err != nil {
 		return err
@@ -132,29 +154,9 @@ func writeSession(sid string, now time.Time, switchingFrom *sessionState, decide
 	if errors.As(readErr, &pathErr) && !os.IsNotExist(readErr) {
 		return readErr
 	}
-	s, write := decide(old)
-	if !write {
-		return nil
-	}
-	if switchingFrom != nil {
-		if old == nil || old.Disabled || old.Namespace != switchingFrom.Namespace || old.Segment != switchingFrom.Segment ||
-			old.Server != s.Server || old.AccountID != s.AccountID || s.Namespace == old.Namespace || s.Boundary == "" || !safeID(s.Segment) {
-			return errors.New("session changed or switch is not allowed")
-		}
-	} else if old != nil {
-		if old.Namespace != "" && (old.Namespace != s.Namespace || old.Server != s.Server) {
-			return errors.New("use session select to change project")
-		}
-		if old.AccountID != "" {
-			if s.AccountID != "" && s.AccountID != old.AccountID {
-				return errors.New("start a new session to change account")
-			}
-			s.AccountID = old.AccountID
-		}
-		if old.Disabled {
-			s.Disabled = true
-		}
-		s.Boundary, s.Segment = old.Boundary, old.Segment
+	s, err := edit(old)
+	if err != nil || s == nil {
+		return err
 	}
 	b, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
@@ -310,6 +312,11 @@ func (a *App) session(args []string) error {
 		return usageError("kioku session hook [--event EVENT] --prompts DIR")
 	}
 	switch args[0] {
+	case "enable":
+		if len(args) != 1 {
+			return usageError("kioku session enable")
+		}
+		return a.enable(currentSessionID(), time.Now().UTC())
 	case "disable":
 		if len(args) != 1 {
 			return usageError("kioku session disable")
@@ -344,8 +351,8 @@ func (a *App) session(args []string) error {
 }
 
 // Session utilities require neither a project directory nor credentials.
-func runSession(args []string, out, errOut io.Writer) error {
-	err := (&App{Out: out, Err: errOut}).session(args)
+func (a *App) runSession(args []string) error {
+	err := a.session(args)
 	if errors.Is(err, flag.ErrHelp) {
 		return nil
 	}

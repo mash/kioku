@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func fixture(t *testing.T, data string) File {
@@ -270,6 +271,30 @@ func TestCodexWebReferences(t *testing.T) {
 	d, err := f.Read(t.Context())
 	b, _ := json.Marshal(d)
 	if err != nil || !d.Valid() || len(d.Events) != 2 || d.Events[0].SourceURL != "https://example.org/page" || d.Events[1].SourceURL != "https://example.org/doc" || strings.Contains(string(b), "hidden") {
+		t.Fatal(d, err)
+	}
+}
+
+func TestEnabledSessionChildHistory(t *testing.T) {
+	f := fixture(t, `{"type":"user","uuid":"cut","message":{"content":"private"}}
+{"type":"user","uuid":"summary","isCompactSummary":true,"message":{"content":"private summary"}}
+{"type":"user","uuid":"parent","message":{"content":"public"},"toolUseResult":{"status":"completed","agentId":"b"}}
+`)
+	f.Boundary = "cut"
+	f.NotBefore = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	dir := filepath.Join(filepath.Dir(f.Path), f.Session, "subagents")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	const child = `{"type":"user","uuid":"old","timestamp":"2025-12-31T23:59:59Z","message":{"content":"private"}}
+{"type":"user","uuid":"unknown","message":{"content":"private"}}
+{"type":"assistant","uuid":"new","timestamp":"2026-01-01T00:00:01Z","message":{"content":"safe"}}
+`
+	if err := os.WriteFile(filepath.Join(dir, "agent-b.jsonl"), []byte(child), 0600); err != nil {
+		t.Fatal(err)
+	}
+	d, err := f.Read(t.Context())
+	if err != nil || !d.Valid() || len(d.Events) != 2 || d.Events[0].ID != "parent" || d.Events[1].ID != "new" {
 		t.Fatal(d, err)
 	}
 }

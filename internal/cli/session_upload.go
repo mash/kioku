@@ -120,7 +120,7 @@ func uploadDelta(in sessionHookInput, s *sessionState) error {
 	if _, err = a.request("GET", base+"/cursor", nil, &cursor); err != nil {
 		return err
 	}
-	f := transcript.File{Path: in.Transcript, Cwd: in.Cwd, Session: in.SessionID, Cursor: cursor.Last, Boundary: s.Boundary, Wiki: filepath.Join(s.Path, "wiki")}
+	f := transcript.File{Path: in.Transcript, Cwd: in.Cwd, Session: in.SessionID, Cursor: cursor.Last, Boundary: s.Boundary, NotBefore: s.EnabledAt, Wiki: filepath.Join(s.Path, "wiki")}
 	delta, err := f.Read(ctx)
 	if err != nil || !delta.Valid() {
 		return err

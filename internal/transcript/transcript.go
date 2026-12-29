@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/mash/kioku/internal/source"
@@ -68,7 +69,10 @@ func (d Delta) Valid() bool {
 	return last == d.Last
 }
 
-type File struct{ Path, Session, Cursor, Boundary, Wiki, Cwd string }
+type File struct {
+	Path, Session, Cursor, Boundary, Wiki, Cwd string
+	NotBefore                                  time.Time
+}
 type record struct {
 	Type    string `json:"type"`
 	UUID    string `json:"uuid"`
@@ -251,7 +255,7 @@ func reverseLog(ctx context.Context, path string, requireComplete bool, visit fu
 		copy(b[end-start:], tail)
 		if trailing {
 			if requireComplete && b[len(b)-1] != '\n' {
-				return errors.New("incomplete transcript at switch boundary")
+				return errors.New("incomplete transcript at upload boundary")
 			}
 			b = b[:bytes.LastIndexByte(b, '\n')+1]
 		}
@@ -329,9 +333,22 @@ func LatestID(ctx context.Context, path, session string) (string, error) {
 		return "", err
 	}
 	if id == "" || len(id) > 256 {
-		return "", errors.New("session switch boundary unavailable")
+		return "", errors.New("session upload boundary unavailable")
 	}
 	return id, nil
+}
+
+// A host may flush older records after enable. The parent log also has an
+// exclusive ID boundary, but a separate child log has no corresponding ID.
+func (f File) eligible(r record, child bool) bool {
+	if f.NotBefore.IsZero() {
+		return true
+	}
+	if r.Time == "" {
+		return !child
+	}
+	stamp, err := time.Parse(time.RFC3339Nano, r.Time)
+	return err == nil && !stamp.Before(f.NotBefore)
 }
 
 func (f File) Read(ctx context.Context) (Delta, error) {
@@ -353,6 +370,9 @@ func (f File) Read(ctx context.Context) (Delta, error) {
 		if r.Session != "" && r.Session != f.Session || r.Fork.Session != "" {
 			mismatch = true
 			return false
+		}
+		if !f.eligible(r, false) {
+			return true
 		}
 		if id == f.Cursor {
 			found = true
@@ -454,7 +474,7 @@ func (f File) addChild(ctx context.Context, d *Delta, a string) {
 	}
 	var rows []record
 	if reverse(ctx, path, func(r record) bool {
-		if r.id() != "" {
+		if r.id() != "" && f.eligible(r, true) {
 			rows = append(rows, r)
 		}
 		return true

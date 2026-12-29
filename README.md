@@ -2,7 +2,7 @@
 
 Kioku builds a shared project Wiki from Claude Code and Codex session text. The parent Stop hook uploads filtered changes to the selected project. The first upload schedules generation in 1 hour. Each subsequent batch starts a fixed 12-hour wait with its first upload. Kioku extracts sources per session, analyzes changed sources together, then refreshes HTML Views. Members can pull the Wiki or read it through the browser or MCP.
 
-**Sharing** applies to the whole project. The first upload includes the available conversation and tool text. Before opening sensitive material, run `kioku session disable`. It stops future uploads in this session. It cannot revoke previous receipts.
+**Sharing** applies to the whole project. The first upload includes the available conversation and tool text. Before opening sensitive material, run `kioku session disable`. This pauses uploads and leaves previous receipts in place. With explicit permission, run `kioku session enable` to share only subsequent records with the selected project.
 
 The repository has three parts:
 
@@ -180,7 +180,8 @@ kioku --account me@example.com logout
 
 ## セッション収集
 
-- 共有範囲は選択したプロジェクトの設定に従います。最初の Stop は利用できる履歴を先頭まで遡ります。機密ファイルと既知の秘密値は除外しますが、すべての機密情報を検出できる保証はありません。送らない作業は先に `kioku session disable` を実行してください。無効化後の再開には新しいセッションが必要です。
+- 共有範囲は選択したプロジェクトの設定に従います。最初の Stop は利用できる履歴を先頭まで遡ります。機密ファイルと既知の秘密値は除外しますが、すべての機密情報を検出できる保証はありません。送らない作業は先に `kioku session disable` を実行してください。受理済みの情報は取り消せません。
+- 同じセッションで送信を再開するときは、送信先を確認し、本人が明示的に許可したら `kioku session enable` を実行します。実行後の発言とツールの記録だけが対象です。停止前の未送信分、停止中の履歴、再開を指示した発言は送りません。送信先が未選択の場合やログの区切りを確認できない場合は停止を維持します。
 - `kioku -n ORG/PROJECT session select` で同じプロジェクトを選び直すと、送信位置を維持します。同じサーバー・アカウントで別のプロジェクトを選ぶと、切り替え後の発言から送信します。切り替え前の未送信分はどちらにも送らず、受理済みの内容は元のプロジェクトに残します。切り替えに失敗すると元の選択が残るので、誤選択の場合はすぐに `kioku session disable` を実行してください。
 - Claude Code は SessionStart、UserPromptSubmit、Stop を使用します。Codex ローカルは SessionStart、Stop を使用します。必要な権限は書き込みです。MCP 単独では一覧・参照・検索と CLI 認証を利用できます。
 - 送信を待つのは最大約10秒です。失敗時は次の Stop でサーバーの受理位置から再試行します。Stop が発生しなかった場合や、履歴に残らなかった本文は回収できません。クラウドの動作確認手順は [CLOUD_AGENTS.md](docs/CLOUD_AGENTS.md) にあります。

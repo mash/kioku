@@ -524,6 +524,7 @@ class SessionHooksTest(unittest.TestCase):
             for prompt in ('https://example.com/doc', 'https://example.com'):
                 message = self.prompt_context(prompt=prompt)
                 self.assertIn('uploads are disabled', message)
+                self.assertIn('kioku session enable', message)
                 self.assertTrue(message.endswith(self.list_header()))
 
     def test_session_start_falls_back_when_an_older_cli_is_silent(self):
